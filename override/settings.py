@@ -511,3 +511,9 @@ if 'it' in ESC_LANGUAGES:
 
 # goocr: scambio rapido con Claude
 INSTALLED_APPS += ['goocr_claude']
+
+# goocr: pannello di avanzamento lavori
+MIDDLEWARE += ['goocr_claude.stato.PannelloMiddleware']
+
+# goocr: ora italiana
+TIME_ZONE = 'Europe/Rome'

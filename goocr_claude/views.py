@@ -63,15 +63,40 @@ def _ritaglio(im, line):
     return crop.resize((w, ALTEZZA_RIGA), Image.LANCZOS)
 
 
+LATO_MINIATURA = 1800   # px del lato lungo della pagina intera
+
+
+def _miniatura(im, numerate):
+    """Pagina intera ridotta, con il numero di ogni riga accanto al suo inizio (in rosso)."""
+    scala = min(1.0, LATO_MINIATURA / max(im.width, im.height))
+    pag = im.resize((int(im.width * scala), int(im.height * scala)), Image.LANCZOS).convert('RGB')
+    d = ImageDraw.Draw(pag)
+    font = _font(22)
+    for n, line, _c in numerate:
+        pts = line.baseline or line.mask
+        x, y = min(pts, key=lambda p: p[0])
+        x, y = int(x * scala), int(y * scala)
+        testo = str(n)
+        box = d.textbbox((0, 0), testo, font=font)
+        w, h = box[2] - box[0], box[3] - box[1]
+        bx, by = max(0, x - w - 8), max(0, y - h - 6)
+        d.rectangle((bx - 2, by - 2, bx + w + 4, by + h + 6), fill=(255, 255, 255), outline=(200, 0, 0))
+        d.text((bx, by - box[1]), testo, fill=(200, 0, 0), font=font)
+    buf = io.BytesIO()
+    pag.save(buf, format='JPEG', quality=82, optimize=True)
+    return buf.getvalue()
+
+
 def _fogli(part):
     """Restituisce [(nome_file, png_bytes)] e l'elenco [(n, line_pk)]."""
     lines = list(part.lines.all())
     with Image.open(part.image.file.name) as im:
         im = ImageOps.exif_transpose(im).convert('L')
         ritagli = [(l, _ritaglio(im, l)) for l in lines]
-    ritagli = [(l, c) for l, c in ritagli if c is not None]
-    numerate = [(n, l, c) for n, (l, c) in enumerate(ritagli, start=1)]
-    fogli = []
+        ritagli = [(l, c) for l, c in ritagli if c is not None]
+        numerate = [(n, l, c) for n, (l, c) in enumerate(ritagli, start=1)]
+        pagina = _miniatura(im, numerate)
+    fogli = [(f'p{part.pk}_pagina_intera.jpg', pagina)]
     font = _font(40)
     for k in range(0, len(numerate), RIGHE_PER_FOGLIO):
         gruppo = numerate[k:k + RIGHE_PER_FOGLIO]
@@ -115,7 +140,8 @@ def pacchetto(request, doc_pk):
             for nome, dati in fogli:
                 z.writestr(nome, dati)
             manifest['pagine'].append({'part': part.pk, 'titolo': part.title,
-                                       'fogli': [n for n, _ in fogli],
+                                       'pagina_intera': fogli[0][0],
+                                       'fogli': [n for n, _ in fogli[1:]],
                                        'righe': [{'n': n, 'line': lpk} for n, lpk in righe]})
         z.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=1))
     nome = f'claude_{slugify(doc.name)[:40]}_{len(manifest["pagine"])}pag.zip'
@@ -167,7 +193,7 @@ def documento(request, doc_pk):
         f'<td>{p.order + 1}</td><td>{p.title}</td><td>{p.lines.count()}</td></tr>' for p in parts)
     t = Template('<!doctype html><meta charset=utf-8><title>Claude - {{ nome }}</title>' + STILE +
                  '<h1>Scambio con Claude: {{ nome }}</h1>' + esito +
-                 '<div class="box"><b>1. Scarica il pacchetto</b> e allegalo in chat a Claude.'
+                 '<div class="box"><b>1. Scarica il pacchetto</b> e allegalo in chat a Claude. Contiene, per ogni pagina, la pagina intera ridotta con i numeri delle righe e i fogli con le righe ritagliate.'
                  '<form method="get" action="pacchetto/">'
                  '<p><button type="button" onclick="document.querySelectorAll(\'[name=p]\').forEach(c=>c.checked=true)">tutte</button> '
                  '<button type="button" onclick="document.querySelectorAll(\'[name=p]\').forEach(c=>c.checked=false)">nessuna</button></p>'

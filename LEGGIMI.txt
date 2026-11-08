@@ -1,0 +1,24 @@
+goocr - estensioni
+
+Installazione (terminale Ubuntu, a lotto finito):
+  cd ~/progetti/goocr
+  DL="$(wslpath "$(cmd.exe /c echo %USERPROFILE% 2>/dev/null | tr -d '\r')")/Downloads"
+  cp docker-compose.gpu.yml docker-compose.gpu.yml.$(date +%Y%m%d-%H%M).bak
+  python3 -m zipfile -e "$DL/goocr_tutto.zip" .
+  bash installa_goocr.sh
+
+Contenuto:
+  goocr_claude/         app Django: pannello lavori, interruttore GPU, scambio con Claude
+  docker-compose.gpu.yml  servizi con scheda video, montaggi, controllo di salute
+  installa_goocr.sh     impostazioni, riavvio e verifiche
+
+Interruttore GPU (menu nel pannello in basso a destra):
+  auto   scheda video; processore mentre un addestramento è in corso
+  sempre scheda video anche durante l'addestramento (rischio memoria piena)
+  mai    sempre processore
+Ogni lavoro scrive nel registro su quale dispositivo è girato.
+
+Per tornare indietro:
+  cp override/settings.py.<data>.bak override/settings.py
+  cp docker-compose.gpu.yml.<data>.bak docker-compose.gpu.yml
+  docker compose up -d

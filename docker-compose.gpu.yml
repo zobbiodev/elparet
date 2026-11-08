@@ -1,10 +1,20 @@
 # goocr: configurazione per un PC con una scheda video NVIDIA (RTX 4050, 6 GB)
-# Le cartelle sotto x-goocr-volumes sono montate in tutti i servizi Django e Celery.
+# - x-goocr-volumes: traduzione italiana, impostazioni e app goocr montate in tutti i servizi
+# - celery-gpu (addestramento) e celery-main (segmentazione/trascrizione) vedono la scheda video;
+#   l'interruttore "GPU" nel pannello decide se l'inferenza usa la scheda o il processore.
 
 x-goocr-volumes: &goocr-volumes
   - ./app/locale/it:/usr/src/app/locale/it:ro
   - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro
   - ./goocr_claude:/usr/src/app/apps/goocr_claude:ro
+
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
 
 services:
   web:
@@ -19,6 +29,11 @@ services:
     volumes: *goocr-volumes
   celery-main:
     volumes: *goocr-volumes
+    environment:
+      - KRAKEN_INFERENCE_DEVICE=cuda:0
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    deploy: *gpu
   celery-live:
     volumes: *goocr-volumes
   celery-low-priority:
@@ -31,17 +46,17 @@ services:
       - KRAKEN_TRAINING_DEVICE=cuda:0
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
+    deploy: *gpu
   flower:
     profiles: ["extra"]
   mail:
     profiles: ["extra"]
   nginx:
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     restart: unless-stopped
     depends_on: [web, channelserver]
