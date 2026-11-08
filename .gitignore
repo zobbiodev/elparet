@@ -30,3 +30,4 @@ venv/
 schema.yaml
 .vscode
 *.mo
+.env
