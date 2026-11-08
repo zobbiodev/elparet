@@ -1,0 +1,180 @@
+import io
+import json
+import zipfile
+
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponse
+from django.shortcuts import redirect
+from django.template import RequestContext, Template
+from django.utils.text import slugify
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+ALTEZZA_RIGA = 96        # px di ogni ritaglio nel foglio
+LARGHEZZA_MAX = 1500     # px del ritaglio
+RIGHE_PER_FOGLIO = 14
+COLONNA_NUMERO = 90      # px a sinistra per il numero della riga
+MARGINE = 0.25
+TRASCRIZIONE = 'Claude'
+
+STILE = """<style>
+body{font:14px system-ui,sans-serif;margin:12px;color:#222}h1{font-size:20px;margin:0 0 8px}
+table{border-collapse:collapse}td,th{padding:2px 8px;border-bottom:1px solid #ddd;text-align:left}
+textarea{width:100%;height:220px;font:12px monospace}button{padding:6px 14px;margin:6px 0;cursor:pointer}
+.ok{background:#e6f4ea;padding:6px}.err{background:#fde7e9;padding:6px}.box{border:1px solid #ccc;padding:8px 10px;margin:10px 0}
+</style>"""
+
+
+def _documenti(user):
+    from core.models import Document
+    return Document.objects.for_user(user)
+
+
+def _documento(user, pk):
+    try:
+        return _documenti(user).get(pk=pk)
+    except Exception:
+        raise Http404
+
+
+def _font(size):
+    try:
+        return ImageFont.load_default(size=size)
+    except TypeError:
+        return ImageFont.load_default()
+
+
+def _ritaglio(im, line):
+    pts = line.mask or line.baseline or []
+    if not pts:
+        return None
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    if not line.mask:
+        y0 -= 40
+        y1 += 15
+    h = max(y1 - y0, 10)
+    box = (max(0, int(x0 - h * 0.3)), max(0, int(y0 - h * MARGINE)),
+           min(im.width, int(x1 + h * 0.3)), min(im.height, int(y1 + h * MARGINE)))
+    if box[2] - box[0] < 5 or box[3] - box[1] < 5:
+        return None
+    crop = im.crop(box)
+    w = min(LARGHEZZA_MAX, max(32, int(crop.width * ALTEZZA_RIGA / crop.height)))
+    return crop.resize((w, ALTEZZA_RIGA), Image.LANCZOS)
+
+
+def _fogli(part):
+    """Restituisce [(nome_file, png_bytes)] e l'elenco [(n, line_pk)]."""
+    lines = list(part.lines.all())
+    with Image.open(part.image.file.name) as im:
+        im = ImageOps.exif_transpose(im).convert('L')
+        ritagli = [(l, _ritaglio(im, l)) for l in lines]
+    ritagli = [(l, c) for l, c in ritagli if c is not None]
+    numerate = [(n, l, c) for n, (l, c) in enumerate(ritagli, start=1)]
+    fogli = []
+    font = _font(40)
+    for k in range(0, len(numerate), RIGHE_PER_FOGLIO):
+        gruppo = numerate[k:k + RIGHE_PER_FOGLIO]
+        larghezza = COLONNA_NUMERO + max(c.width for _, _, c in gruppo) + 10
+        passo = ALTEZZA_RIGA + 14
+        foglio = Image.new('L', (larghezza, passo * len(gruppo) + 10), 255)
+        d = ImageDraw.Draw(foglio)
+        for i, (n, _l, c) in enumerate(gruppo):
+            y = 5 + i * passo
+            d.text((8, y + ALTEZZA_RIGA // 2 - 22), str(n), fill=0, font=font)
+            foglio.paste(c, (COLONNA_NUMERO, y))
+            d.line((0, y + ALTEZZA_RIGA + 7, larghezza, y + ALTEZZA_RIGA + 7), fill=170)
+        buf = io.BytesIO()
+        foglio.save(buf, format='PNG', optimize=True)
+        fogli.append((f'p{part.pk}_righe_{gruppo[0][0]:03d}-{gruppo[-1][0]:03d}.png', buf.getvalue()))
+    return fogli, [(n, l.pk) for n, l, _c in numerate]
+
+
+@login_required
+def elenco(request):
+    righe = ''.join(
+        f'<tr><td><a href="{d.pk}/">{d.name}</a></td><td>{d.parts.count()}</td></tr>'
+        for d in _documenti(request.user).order_by('-pk'))
+    t = Template('<!doctype html><meta charset=utf-8><title>Claude - documenti</title>' + STILE +
+                 '<h1>Scambio con Claude: scegli il documento</h1>'
+                 '<table><tr><th>Documento</th><th>Pagine</th></tr>' + righe + '</table>'
+                 '<p><a href="/">torna a eScriptorium</a></p>')
+    return HttpResponse(t.render(RequestContext(request)))
+
+
+@login_required
+def pacchetto(request, doc_pk):
+    doc = _documento(request.user, doc_pk)
+    pks = [int(x) for x in request.GET.getlist('p') if x.isdigit()]
+    parts = doc.parts.filter(pk__in=pks).order_by('order') if pks else doc.parts.none()
+    manifest = {'formato': 'goocr-claude-1', 'documento': doc.name, 'documento_id': doc.pk, 'pagine': []}
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as z:
+        for part in parts:
+            fogli, righe = _fogli(part)
+            for nome, dati in fogli:
+                z.writestr(nome, dati)
+            manifest['pagine'].append({'part': part.pk, 'titolo': part.title,
+                                       'fogli': [n for n, _ in fogli],
+                                       'righe': [{'n': n, 'line': lpk} for n, lpk in righe]})
+        z.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=1))
+    nome = f'claude_{slugify(doc.name)[:40]}_{len(manifest["pagine"])}pag.zip'
+    resp = HttpResponse(buf.getvalue(), content_type='application/zip')
+    resp['Content-Disposition'] = f'attachment; filename="{nome}"'
+    return resp
+
+
+def _importa(doc, testo, user):
+    """Formato: {"righe": {"<id riga>": "testo", ...}} (gli id vengono dal manifest)."""
+    from core.models import Line, LineTranscription, Transcription
+    dati = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
+    righe = dati['righe']
+    trascrizione, _ = Transcription.objects.get_or_create(document=doc, name=TRASCRIZIONE, archived=False)
+    parti = set()
+    for line_pk, contenuto in righe.items():
+        line = Line.objects.select_related('document_part').get(
+            pk=int(line_pk), document_part__document=doc)
+        lt, creata = LineTranscription.objects.get_or_create(line=line, transcription=trascrizione)
+        if not creata:
+            lt.new_version()
+        lt.version_author = user.username
+        lt.version_source = 'claude (chat)'
+        lt.content = str(contenuto)
+        lt.graphs = None
+        lt.avg_confidence = None
+        lt.save()
+        parti.add(line.document_part)
+    for part in parti:
+        part.workflow_state = max(part.workflow_state, part.WORKFLOW_STATE_TRANSCRIBING)
+        part.calculate_progress()
+        part.save()
+    return len(righe)
+
+
+@login_required
+def documento(request, doc_pk):
+    doc = _documento(request.user, doc_pk)
+    esito = ''
+    if request.method == 'POST':
+        try:
+            n = _importa(doc, request.POST.get('risposta', ''), request.user)
+            esito = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}".</p>'
+        except Exception as e:
+            esito = f'<p class="err">Errore: {type(e).__name__}: {e}</p>'
+    parts = list(doc.parts.order_by('order'))
+    righe = ''.join(
+        f'<tr><td><input type="checkbox" name="p" value="{p.pk}"></td>'
+        f'<td>{p.order + 1}</td><td>{p.title}</td><td>{p.lines.count()}</td></tr>' for p in parts)
+    t = Template('<!doctype html><meta charset=utf-8><title>Claude - {{ nome }}</title>' + STILE +
+                 '<h1>Scambio con Claude: {{ nome }}</h1>' + esito +
+                 '<div class="box"><b>1. Scarica il pacchetto</b> e allegalo in chat a Claude.'
+                 '<form method="get" action="pacchetto/">'
+                 '<p><button type="button" onclick="document.querySelectorAll(\'[name=p]\').forEach(c=>c.checked=true)">tutte</button> '
+                 '<button type="button" onclick="document.querySelectorAll(\'[name=p]\').forEach(c=>c.checked=false)">nessuna</button></p>'
+                 '<table><tr><th></th><th>N.</th><th>Pagina</th><th>Righe</th></tr>' + righe + '</table>'
+                 '<button>Scarica pacchetto</button></form></div>'
+                 '<div class="box"><b>2. Incolla la risposta di Claude</b> (il blocco JSON) e premi Importa.'
+                 '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea>'
+                 '<button>Importa nella trascrizione "Claude"</button></form></div>'
+                 '<p><a href="/document/{{ pk }}/images/">torna al documento</a> | <a href="../">altri documenti</a></p>')
+    return HttpResponse(t.render(RequestContext(request, {'nome': doc.name, 'pk': doc.pk})))

@@ -508,3 +508,6 @@ if 'test' in sys.argv:
 # goocr: lingua italiana
 if 'it' in ESC_LANGUAGES:
     LANGUAGES.append(('it', 'Italiano'))
+
+# goocr: scambio rapido con Claude
+INSTALLED_APPS += ['goocr_claude']
