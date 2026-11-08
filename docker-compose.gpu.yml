@@ -19,3 +19,17 @@ services:
   nginx:
     restart: unless-stopped
     depends_on: [web, channelserver]
+  web:
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    volumes:
+      - ./app/locale/it:/usr/src/app/locale/it:ro
+      - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro
+  channelserver:
+    volumes:
+      - ./app/locale/it:/usr/src/app/locale/it:ro
+      - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro
