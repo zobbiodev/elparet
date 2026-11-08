@@ -18,6 +18,8 @@ x-gpu: &gpu
 
 services:
   web:
+    environment:
+      - KRAKEN_INFERENCE_DEVICE=cuda:0
     volumes: *goocr-volumes
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/', timeout=5)"]
