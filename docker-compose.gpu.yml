@@ -16,3 +16,6 @@ services:
     profiles: ["extra"]
   mail:
     profiles: ["extra"]
+  nginx:
+    restart: unless-stopped
+    depends_on: [web, channelserver]
