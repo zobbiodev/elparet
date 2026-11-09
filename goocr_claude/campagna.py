@@ -82,7 +82,7 @@ def _scegli(user, progetto_id, trascr, n_pagine, max_per_reg, righe_min):
     if progetto_id:
         docs = docs.filter(project_id=progetto_id)
     candidati = []
-    for part in DocumentPart.objects.filter(document__in=docs).select_related('document'):
+    for part in DocumentPart.objects.filter(document__in=docs, order__gte=2).select_related('document'):
         q = LineTranscription.objects.filter(line__document_part=part)
         st = q.filter(transcription__name=trascr).exclude(content='').aggregate(
             conf=Avg('avg_confidence'), n=Count('pk'))
@@ -92,6 +92,16 @@ def _scegli(user, progetto_id, trascr, n_pagine, max_per_reg, righe_min):
         if claude >= st['n'] * 0.5:
             continue                     # pagina già letta da Claude
         candidati.append((st['conf'] or 0, st['n'], part))
+    # per ogni registro: pagine nel quartile basso di confidenza, non le peggiori in assoluto
+    from collections import defaultdict
+    per_doc = defaultdict(list)
+    for c in candidati:
+        per_doc[c[2].document_id].append(c)
+    candidati = []
+    for lista in per_doc.values():
+        lista.sort(key=lambda c: c[0])
+        inizio = len(lista) // 10          # scarta il 10% peggiore (macchie, pagine rovinate)
+        candidati += lista[inizio:inizio + max(1, len(lista) // 4)]
     candidati.sort(key=lambda c: c[0])
     scelte, per_reg = [], {}
     for conf, n, part in candidati:
@@ -196,7 +206,7 @@ def campagne(request):
                  f'<tr><td>Trascrizione del modello</td><td><select name="trascrizione">{opt_t}</select></td></tr>'
                  '<tr><td>Pagine da scegliere</td><td><input name="pagine" value="24" size="4"> le più incerte</td></tr>'
                  '<tr><td>Massimo per registro</td><td><input name="per_registro" value="2" size="4"> pagine</td></tr>'
-                 '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="5" size="4"> (salta le pagine quasi vuote)</td></tr>'
+                 '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="15" size="4"> (salta le pagine quasi vuote)</td></tr>'
                  '<tr><td>Dimensione lotto</td><td>max <input name="righe_lotto" value="150" size="4"> righe e '
                  '<input name="pagine_lotto" value="6" size="3"> pagine</td></tr>'
                  '</table><button>Scegli le pagine e crea i lotti</button></form>'
@@ -244,7 +254,7 @@ def campagna(request, cid):
                  '<table><tr><th>N.</th><th>Pagine (confidenza modello)</th><th>Righe</th><th></th><th>Stato</th></tr>' + righe + '</table></div>'
                  '<div class="box"><b>3. Incolla qui la risposta di Claude</b> (di qualsiasi lotto, anche un blocco alla volta)'
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><button>Importa</button></form></div>'
-                 '<p><a href="../">tutte le campagne</a></p>')
+                 '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
     return HttpResponse(t.render(RequestContext(request, {'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
                                                           'prompt': PROMPT})))
 
