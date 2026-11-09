@@ -123,7 +123,7 @@ def elenco(request):
     t = Template('<!doctype html><meta charset=utf-8><title>Claude - documenti</title>' + STILE +
                  '<h1>Scambio con Claude: scegli il documento</h1>'
                  '<table><tr><th>Documento</th><th>Pagine</th></tr>' + righe + '</table>'
-                 '<p><a href="/">torna a eScriptorium</a></p>')
+                 '<p><a href="campagna/"><b>Campagne automatiche (pagine scelte da goocr, a lotti)</b></a> | <a href="/">torna a eScriptorium</a></p>')
     return HttpResponse(t.render(RequestContext(request)))
 
 
