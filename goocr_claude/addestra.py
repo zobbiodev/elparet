@@ -82,7 +82,17 @@ def addestra(request):
             from api.serializers import CollectionRecognizeSerializer
             pagine = _pagine_claude(request.user, int(p.get('righe_min', 5)))
             ogni = max(0, int(p.get('ogni', 10)))
-            prova = [pg for i, pg in enumerate(pagine) if ogni and i % ogni == ogni // 2]
+            prec = prove[0] if prove else None
+            if prec:
+                # banco di prova fisso: le pagine di prova precedenti restano di prova, e si aggiungono
+                # pagine nuove (lette da Claude dopo l'ultimo addestramento, mai viste da nessun modello)
+                vecchie = set(prec['parti'])
+                viste = vecchie | set(prec.get('usate', []))
+                nuove = [pg for pg in pagine if pg.pk not in viste]
+                prova = [pg for pg in pagine if pg.pk in vecchie] + \
+                        [pg for i, pg in enumerate(nuove) if ogni and i % ogni == ogni // 2]
+            else:
+                prova = [pg for i, pg in enumerate(pagine) if ogni and i % ogni == ogni // 2]
             usate = [pg for pg in pagine if pg not in prova]
             if len(usate) < 5:
                 raise ValueError('troppo poche pagine lette da Claude')
@@ -102,6 +112,7 @@ def addestra(request):
             s.process()
             s.model.train_from_collection(collection_pk=coll.pk, task_group_pk=s.task_group.pk, user=request.user)
             prove.insert(0, {'nome': nome, 'creata': time.strftime('%d/%m %H:%M'), 'parti': [pg.pk for pg in prova],
+                             'usate': [pg.pk for pg in usate] + (prec.get('usate', []) if prec else []),
                              'etichette': [f'{pg.document.name} p.{pg.order + 1}' for pg in prova]})
             cache.set(_chiave(request.user), prove[:10], timeout=None)
             msg = (f'<p class="ok">Addestramento di <b>{html.escape(nome)}</b> avviato su {len(usate)} pagine '
