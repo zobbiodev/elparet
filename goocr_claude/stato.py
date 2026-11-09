@@ -4,6 +4,7 @@
 - /goocr/claude/stato/<id>.json registro completo di un lavoro
 - PannelloMiddleware            aggiunge il pannello in fondo a ogni pagina HTML
 """
+import re
 from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
@@ -107,6 +108,47 @@ def registro(request, pk):
 
 
 PANNELLO = r"""
+
+<div id="gt" style="position:fixed;left:10px;bottom:10px;z-index:99998;width:calc(100vw - 560px);min-width:420px;
+font:12px system-ui,sans-serif;background:#fff;color:#222;border:1px solid #bbb;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:none">
+ <div id="gt-h" style="padding:5px 8px;cursor:pointer;display:flex;gap:10px;align-items:center">
+  <b id="gt-t" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Tabella</b>
+  <a id="gt-d" href="#" style="white-space:nowrap">CSV registro</a>
+  <a href="/goocr/claude/tabella/" target="_blank" style="white-space:nowrap">altri CSV</a>
+ </div>
+ <div id="gt-b" style="display:none;max-height:34vh;overflow:auto;border-top:1px solid #ddd"></div>
+</div>
+<script>
+(function(){
+ var rx=/^\/document\/(\d+)\/part\/(\d+)\/edit/, ultima='', aperta=true;
+ try{aperta=localStorage.getItem('gt-aperta')!=='0'}catch(e){}
+ function el(i){return document.getElementById(i)}
+ function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+ function carica(){
+  var m=location.pathname.match(rx); if(!m){el('gt').style.display='none';return}
+  if(m[2]===ultima)return; ultima=m[2]; el('gt').style.display='block';
+  el('gt-d').href='/goocr/claude/tabella/documento/'+m[1]+'.csv';
+  fetch('/goocr/claude/tabella/pagina/'+m[2]+'.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+   var av=d.righe.filter(function(r){return r.avvisi}).length;
+   el('gt-t').innerHTML='&#9638; Tabella &middot; pagina '+d.pagina+' &middot; '+(d.fonte==='indice'?d.righe.length+' voci'+(av?' &middot; '+av+' con note':''):'atti: estrazione dei dati in arrivo');
+   if(d.fonte!=='indice'||!d.righe.length){el('gt-b').innerHTML='<div style="padding:6px 8px;color:#666">'+(d.fonte==='indice'?'Nessuna voce trovata in questa pagina.':'Per gli atti la tabella arriverà con la fase di estrazione (nome, genitori, età, professione...).')+'</div>';}
+   else{
+    var c=[['cognome','Cognome'],['nomi','Nomi'],['padre','Padre'],['coniuge_cognome','Coniuge'],['coniuge_nomi',''],['data_iso','Data'],['foglio','Fog.'],['atto','Atto'],['avvisi','Note']];
+    if(d.tipo!=='matrimonio')c=c.filter(function(x){return x[0].indexOf('coniuge')<0});
+    var h='<table style="border-collapse:collapse;width:100%"><tr>'+c.map(function(x){return '<th style="text-align:left;padding:2px 6px;border-bottom:1px solid #ccc;position:sticky;top:0;background:#f4f4f4">'+x[1]+'</th>'}).join('')+'</tr>';
+    d.righe.forEach(function(r){h+='<tr title="'+esc(r.testo_nome+'  |  '+r.testo_data+'  ('+r.trascrizione+')')+'"'+''+'>'+c.map(function(x){return '<td style="padding:2px 6px;border-bottom:1px solid #eee">'+esc(r[x[0]])+'</td>'}).join('')+'</tr>'});
+    el('gt-b').innerHTML=h+'</table>';
+   }
+   el('gt-b').style.display=aperta?'block':'none';
+  }).catch(function(){ultima=''});
+ }
+ document.addEventListener('DOMContentLoaded',function(){
+  el('gt-h').onclick=function(e){if(e.target.tagName==='A')return; aperta=!aperta;
+   try{localStorage.setItem('gt-aperta',aperta?'1':'0')}catch(x){} el('gt-b').style.display=aperta?'block':'none'};
+  carica(); setInterval(carica,1500);
+ });
+})();
+</script>
 <div id="gp" style="position:fixed;right:10px;bottom:10px;z-index:99999;width:520px;max-width:calc(100vw - 20px);
 font:12px system-ui,sans-serif;background:#fff;color:#222;border:1px solid #bbb;border-radius:6px;
 box-shadow:0 2px 10px rgba(0,0,0,.25);display:none">
@@ -169,12 +211,43 @@ box-shadow:0 2px 10px rgba(0,0,0,.25);display:none">
 """
 
 
+
+# ---------------------------------------------------------------- marchio elParet
+from .logo_dati import MARCA as LOGO
+_RX_BRAND = re.compile(rb'(<a class="navbar-brand"[^>]*>)\s*<img[^>]*escriptorium[^>]*>\s*eScriptorium\s*(</a>)', re.I)
+
+
+def marca(contenuto):
+    """Nome e logo di elParet nell'interfaccia di eScriptorium, senza toccare i suoi file."""
+    contenuto = contenuto.replace(b'<title>eScriptorium - ', b'<title>elParet - ', 1)
+    contenuto = _RX_BRAND.sub(lambda m: m.group(1) + b'<img src="' + LOGO.encode() +
+                              b'" alt="" width="30" height="30" class="mb-1"> elParet' + m.group(2), contenuto, count=1)
+    contenuto = contenuto.replace(b'<a class="nav-link" href="/">Home</a>', b'<a class="nav-link" href="/">Archivio</a>', 1)
+    return contenuto
+
+
 class PannelloMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
         response = self.get_response(request)
+        try:
+            if ('text/html' in response.get('Content-Type', '') and not getattr(response, 'streaming', False)
+                    and response.status_code == 200 and not request.path.startswith('/admin/')):
+                if (request.path.startswith('/goocr/claude/') and response.content.startswith(b'<!doctype html><meta charset=utf-8><title>')
+                        and getattr(request, 'user', None) and request.user.is_authenticated):
+                    from .ui import avvolgi
+                    response.content = avvolgi(request, response.content)   # pagine vecchie nel guscio nuovo
+                if b'data-elparet-guscio' in response.content:      # pagina di elParet: niente marchio né pannello
+                    if response.has_header('Content-Length'):
+                        response['Content-Length'] = str(len(response.content))
+                    return response
+                response.content = marca(response.content)
+                if response.has_header('Content-Length'):
+                    response['Content-Length'] = str(len(response.content))
+        except Exception:
+            pass
         try:
             if (getattr(request, 'user', None) and request.user.is_authenticated
                     and response.status_code == 200

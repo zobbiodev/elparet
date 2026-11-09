@@ -1,12 +1,16 @@
 from django.urls import path
 
-from . import addestra, campagna, gpu, stato, views
+from . import addestra, campagna, gpu, stato, tabella, views
 
 urlpatterns = [
     path('', views.elenco, name='goocr-claude-elenco'),
     path('gpu.json', gpu.gpu, name='goocr-gpu'),
     path('stato.json', stato.stato, name='goocr-stato'),
     path('stato/<int:pk>.json', stato.registro, name='goocr-stato-registro'),
+    path('tabella/', tabella.elenco, name='goocr-tabella'),
+    path('tabella/pagina/<int:part_pk>.json', tabella.pagina_json),
+    path('tabella/documento/<int:doc_pk>.csv', tabella.documento_csv),
+    path('tabella/progetto/<int:proj_pk>.csv', tabella.progetto_csv),
     path('addestra/', addestra.addestra, name='goocr-addestra'),
     path('campagna/', campagna.campagne, name='goocr-campagne'),
     path('campagna/<str:cid>/', campagna.campagna, name='goocr-campagna'),

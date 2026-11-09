@@ -1,0 +1,47 @@
+# goocr: configurazione per un PC con una scheda video NVIDIA (RTX 4050, 6 GB)
+# Le cartelle sotto x-goocr-volumes sono montate in tutti i servizi Django e Celery.
+
+x-goocr-volumes: &goocr-volumes
+  - ./app/locale/it:/usr/src/app/locale/it:ro
+  - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro
+  - ./goocr_claude:/usr/src/app/apps/goocr_claude:ro
+
+services:
+  web:
+    volumes: *goocr-volumes
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+  channelserver:
+    volumes: *goocr-volumes
+  celery-main:
+    volumes: *goocr-volumes
+  celery-live:
+    volumes: *goocr-volumes
+  celery-low-priority:
+    volumes: *goocr-volumes
+  celery-intensive-inference:
+    volumes: *goocr-volumes
+  celery-gpu:
+    volumes: *goocr-volumes
+    environment:
+      - KRAKEN_TRAINING_DEVICE=cuda:0
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+  flower:
+    profiles: ["extra"]
+  mail:
+    profiles: ["extra"]
+  nginx:
+    restart: unless-stopped
+    depends_on: [web, channelserver]

@@ -76,13 +76,26 @@ def _righe_con_geometria(part):
     return [l for l in part.lines.all() if l.mask or l.baseline]
 
 
-def _scegli(user, progetto_id, trascr, n_pagine, max_per_reg, righe_min):
+CATEGORIE = ['Atti di nascita', 'Atti di morte', 'Atti di matrimonio', 'Allegati', 'Indici']
+QUOTE_PREDEFINITE = {'Atti di nascita': 8, 'Atti di morte': 8, 'Atti di matrimonio': 6, 'Allegati': 8, 'Indici': 6}
+
+
+def _scegli(user, progetto_id, trascr, quote, max_per_reg, righe_min):
+    """quote: {categoria: numero di pagine}. Esclude copertine, frontespizi e pagine vuote."""
+    from .categorie import NON_UTILI, categoria_campagna
     from core.models import DocumentPart, LineTranscription
     docs = _documenti(user)
     if progetto_id:
         docs = docs.filter(project_id=progetto_id)
     candidati = []
-    for part in DocumentPart.objects.filter(document__in=docs, order__gte=2).select_related('document'):
+    cat_doc = {}
+    for part in DocumentPart.objects.filter(document__in=docs, order__gte=2).select_related('document', 'typology'):
+        if part.typology_id and part.typology.name in NON_UTILI:
+            continue
+        if part.document_id not in cat_doc:
+            cat_doc[part.document_id] = categoria_campagna(part.document)
+        if quote.get(cat_doc[part.document_id], 0) <= 0:
+            continue
         q = LineTranscription.objects.filter(line__document_part=part)
         st = q.filter(transcription__name=trascr).exclude(content='').aggregate(
             conf=Avg('avg_confidence'), n=Count('pk'))
@@ -103,15 +116,15 @@ def _scegli(user, progetto_id, trascr, n_pagine, max_per_reg, righe_min):
         inizio = len(lista) // 10          # scarta il 10% peggiore (macchie, pagine rovinate)
         candidati += lista[inizio:inizio + max(1, len(lista) // 4)]
     candidati.sort(key=lambda c: c[0])
-    scelte, per_reg = [], {}
+    scelte, per_reg, per_cat = [], {}, {}
     for conf, n, part in candidati:
-        if per_reg.get(part.document_id, 0) >= max_per_reg:
+        cat = cat_doc[part.document_id]
+        if per_reg.get(part.document_id, 0) >= max_per_reg or per_cat.get(cat, 0) >= quote.get(cat, 0):
             continue
         per_reg[part.document_id] = per_reg.get(part.document_id, 0) + 1
+        per_cat[cat] = per_cat.get(cat, 0) + 1
         scelte.append({'part': part.pk, 'doc': part.document.name, 'pag': part.order + 1,
-                       'conf': round(100 * conf, 1), 'righe': n})
-        if len(scelte) >= n_pagine:
-            break
+                       'conf': round(100 * conf, 1), 'righe': n, 'cat': cat})
     scelte.sort(key=lambda s: (s['doc'], s['pag']))
     return scelte
 
@@ -177,8 +190,9 @@ def campagne(request):
     if request.method == 'POST' and request.POST.get('azione') == 'crea':
         try:
             p = request.POST
+            quote = {c: int(p.get('quota_' + str(i), 0) or 0) for i, c in enumerate(CATEGORIE)}
             scelte = _scegli(request.user, int(p.get('progetto') or 0), p['trascrizione'],
-                             int(p.get('pagine', 24)), int(p.get('per_registro', 2)), int(p.get('righe_min', 5)))
+                             quote, int(p.get('per_registro', 3)), int(p.get('righe_min', 15)))
             if not scelte:
                 raise ValueError('nessuna pagina candidata (tutte già lette da Claude o senza trascrizione del modello)')
             lotti = _dividi(scelte, int(p.get('righe_lotto', 150)), int(p.get('pagine_lotto', 6)))
@@ -204,8 +218,10 @@ def campagne(request):
                  '<table>'
                  f'<tr><td>Progetto</td><td><select name="progetto">{opt_p}</select></td></tr>'
                  f'<tr><td>Trascrizione del modello</td><td><select name="trascrizione">{opt_t}</select></td></tr>'
-                 '<tr><td>Pagine da scegliere</td><td><input name="pagine" value="24" size="4"> le più incerte</td></tr>'
-                 '<tr><td>Massimo per registro</td><td><input name="per_registro" value="2" size="4"> pagine</td></tr>'
+                 '<tr><td>Pagine per categoria</td><td>' + ' '.join(
+                     f'{c} <input name="quota_{i}" value="{QUOTE_PREDEFINITE[c]}" size="2">' for i, c in enumerate(CATEGORIE)) +
+                 ' <span style="color:#888">(le più incerte; escluse copertine, frontespizi e pagine vuote)</span></td></tr>'
+                 '<tr><td>Massimo per registro</td><td><input name="per_registro" value="3" size="4"> pagine</td></tr>'
                  '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="15" size="4"> (salta le pagine quasi vuote)</td></tr>'
                  '<tr><td>Dimensione lotto</td><td>max <input name="righe_lotto" value="150" size="4"> righe e '
                  '<input name="pagine_lotto" value="6" size="3"> pagine</td></tr>'
@@ -240,7 +256,7 @@ def campagna(request, cid):
     for i, lotto in enumerate(c['lotti'], 1):
         fatte, tot = _stato_lotto(lotto)
         pag = '<br>'.join(f'{html.escape(s["doc"].replace("Sale_con_Marasino_", ""))} p.{s["pag"]} '
-                          f'<span style="color:#888">({s["conf"]}%, {s["righe"]} righe)</span>' for s in lotto)
+                          f'<span style="color:#888">({s.get("cat", "")}, {s["conf"]}%, {s["righe"]} righe)</span>' for s in lotto)
         stato = '<b style="color:#1a7f37">importato</b>' if fatte >= tot else (f'{fatte}/{tot} righe' if fatte else 'da fare')
         righe += (f'<tr><td>{i}</td><td>{pag}</td><td>{tot}</td>'
                   f'<td><a href="lotto/{i}/">scarica lotto_{i}.zip</a></td><td>{stato}</td></tr>')
