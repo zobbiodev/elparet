@@ -75,6 +75,15 @@ def collega_segnali():
     def dopo(task=None, **kwargs):
         if task is None or task.name.rsplit('.', 1)[-1] not in INFERENZA:
             return
+        if task.name.endswith('transcribe'):
+            try:                                   # elParet: tipo di pagina appena c'è il testo
+                from core.models import DocumentPart
+                from .categorie import assegna
+                pks = (kwargs.get('kwargs') or {}).get('instance_pks') or []
+                for part in DocumentPart.objects.filter(pk__in=pks).select_related('document', 'typology'):
+                    assegna(part)
+            except Exception:
+                pass
         try:
             import torch
             if torch.cuda.is_available():

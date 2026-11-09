@@ -1,0 +1,35 @@
+# goocr: configurazione per un PC con una scheda video NVIDIA (RTX 4050, 6 GB)
+services:
+  celery-gpu:
+    environment:
+      - KRAKEN_TRAINING_DEVICE=cuda:0
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+  flower:
+    profiles: ["extra"]
+  mail:
+    profiles: ["extra"]
+  nginx:
+    restart: unless-stopped
+    depends_on: [web, channelserver]
+  web:
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    volumes:
+      - ./app/locale/it:/usr/src/app/locale/it:ro
+      - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro
+  channelserver:
+    volumes:
+      - ./app/locale/it:/usr/src/app/locale/it:ro
+      - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro

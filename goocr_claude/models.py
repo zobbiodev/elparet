@@ -1,0 +1,81 @@
+"""elParet: archivio indicizzato secondo il modello A2A (Archives to All),
+con i termini dei registri di stato civile napoleonici.
+
+  Fonte      registro e pagina da cui viene il dato
+  Evento     un atto o una voce d'indice (Nascita, Morte, Matrimonio, Pubblicazione, Allegato)
+  Persona    una persona così come compare in quell'evento (osservazione, non ancora "ricostruita")
+  Relazione  il ruolo della persona nell'evento (Neonato, Padre, Madre, Defunto, Coniuge, Testimone...)
+"""
+from django.db import models
+
+TIPI = ['Nascita', 'Morte', 'Matrimonio', 'Pubblicazione', 'Allegato']
+RUOLI = ['Neonato', 'Defunto', 'Coniuge', 'Sposo', 'Sposa', 'Padre', 'Madre', 'Padre dello sposo',
+         'Madre dello sposo', 'Padre della sposa', 'Madre della sposa', 'Testimone', 'Notificante',
+         'Ufficiale', 'Altro']
+RUOLO_PRINCIPALE = {'Nascita': 'Neonato', 'Morte': 'Defunto', 'Matrimonio': 'Coniuge',
+                    'Pubblicazione': 'Coniuge', 'Allegato': 'Altro'}
+
+
+class Fonte(models.Model):
+    documento = models.ForeignKey('core.Document', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    parte = models.ForeignKey('core.DocumentPart', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    archivio = models.CharField(max_length=200, blank=True)
+    fondo = models.CharField(max_length=200, blank=True)
+    comune = models.CharField(max_length=200, blank=True)
+    tipo_registro = models.CharField(max_length=100, blank=True)
+    anni = models.CharField(max_length=30, blank=True)
+    segnatura = models.CharField(max_length=100, blank=True)
+    registro = models.CharField(max_length=300, blank=True)
+    pagina = models.IntegerField(null=True, blank=True)
+    link = models.CharField(max_length=300, blank=True)
+    tipo_documento = models.CharField(max_length=50, blank=True)   # Nati, Morti, Matrimoni, Pubblicazioni, Allegati
+    forma = models.CharField(max_length=20, blank=True)            # Indice / Atti
+    periodo = models.CharField(max_length=50, blank=True)          # Napoleonico, Restaurazione, ...
+    tipo_pagina = models.CharField(max_length=50, blank=True)      # Copertina, Frontespizio, Vuota, Indice, Atto, Allegato
+
+    class Meta:
+        unique_together = ('parte',)
+
+
+class Evento(models.Model):
+    fonte = models.ForeignKey(Fonte, on_delete=models.CASCADE, related_name='eventi')
+    chiave = models.CharField(max_length=200, unique=True)
+    tipo = models.CharField(max_length=30, db_index=True)
+    origine = models.CharField(max_length=20)               # Indice / Atto
+    data = models.DateField(null=True, blank=True)
+    data_testo = models.CharField(max_length=300, blank=True)
+    anno = models.IntegerField(null=True, blank=True, db_index=True)
+    foglio = models.IntegerField(null=True, blank=True)
+    numero_atto = models.IntegerField(null=True, blank=True)
+    luogo = models.CharField(max_length=200, blank=True)
+    avvisi = models.CharField(max_length=500, blank=True)
+    righe = models.CharField(max_length=300, blank=True)    # id delle righe eScriptorium
+    trascrizione = models.CharField(max_length=200, blank=True)
+    corretto_a_mano = models.BooleanField(default=False)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class Persona(models.Model):
+    evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name='persone')
+    cognome = models.CharField(max_length=200, blank=True, db_index=True)
+    nomi = models.CharField(max_length=300, blank=True)
+    sesso = models.CharField(max_length=1, blank=True)      # M / F / vuoto
+    eta = models.CharField(max_length=50, blank=True)
+    professione = models.CharField(max_length=200, blank=True)
+    domicilio = models.CharField(max_length=200, blank=True)
+    testo = models.CharField(max_length=500, blank=True)
+
+
+class Relazione(models.Model):
+    evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name='relazioni')
+    persona = models.ForeignKey(Persona, on_delete=models.CASCADE, related_name='relazioni')
+    ruolo = models.CharField(max_length=50)
+    ordine = models.IntegerField(default=1)
+
+
+class PaginaAuto(models.Model):
+    """Tipo di pagina assegnato in automatico: se nell'editor la pagina ha un tipo diverso,
+    vuol dire che è stato corretto a mano e la classificazione automatica non lo tocca più."""
+    parte = models.OneToOneField('core.DocumentPart', on_delete=models.CASCADE, related_name='+')
+    tipo = models.CharField(max_length=50)
+    aggiornato = models.DateTimeField(auto_now=True)

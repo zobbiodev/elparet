@@ -30,12 +30,16 @@ def _chiave(user):
     return f'goocr:prove:{user.pk}'
 
 
-def _pagine_claude(user, righe_min):
+def _pagine_claude(user, righe_min, escludi_non_utili=True):
     from core.models import DocumentPart
-    return list(DocumentPart.objects.filter(document__in=_documenti(user))
-                .annotate(nc=Count('lines__transcriptions', filter=Q(lines__transcriptions__transcription__name=TRASCRIZIONE)
-                                   & ~Q(lines__transcriptions__content='')))
-                .filter(nc__gte=righe_min).select_related('document').order_by('document__name', 'order'))
+    from .categorie import NON_UTILI
+    qs = (DocumentPart.objects.filter(document__in=_documenti(user))
+          .annotate(nc=Count('lines__transcriptions', filter=Q(lines__transcriptions__transcription__name=TRASCRIZIONE)
+                             & ~Q(lines__transcriptions__content='')))
+          .filter(nc__gte=righe_min).select_related('document', 'typology').order_by('document__name', 'order'))
+    if escludi_non_utili:
+        qs = qs.exclude(typology__name__in=NON_UTILI)
+    return list(qs)
 
 
 def _lev(a, b):
@@ -49,22 +53,33 @@ def _lev(a, b):
 
 
 def _confronto(part_pks):
+    """Errore di ogni modello rispetto a Claude, in totale e per categoria di registro.
+    Restituisce ([(errore_totale, nome, {categoria: errore})], righe, categorie)."""
     from core.models import LineTranscription
-    rif = {lt.line_id: lt.content for lt in LineTranscription.objects.filter(
-        line__document_part__in=part_pks, transcription__name=TRASCRIZIONE) if lt.content.strip()}
+    from .categorie import categoria_campagna
+    rif, cat = {}, {}
+    for lt in LineTranscription.objects.filter(line__document_part__in=part_pks, transcription__name=TRASCRIZIONE
+                                               ).select_related('line__document_part__document'):
+        if lt.content.strip():
+            rif[lt.line_id] = lt.content
+            cat[lt.line_id] = categoria_campagna(lt.line.document_part.document)
     per_nome = defaultdict(dict)
     for lt in LineTranscription.objects.filter(line__document_part__in=part_pks,
-                                               transcription__name__startswith='kraken:'):
+                                               transcription__name__startswith='kraken:').select_related('transcription'):
         per_nome[lt.transcription.name][lt.line_id] = lt.content
-    car = sum(len(v) for v in rif.values())
+    categorie = sorted(set(cat.values()))
     ris = []
     for nome, hyp in per_nome.items():
         coperte = [k for k in rif if hyp.get(k)]
         if len(coperte) < len(rif) * 0.8:
             continue                       # modello non ancora eseguito su tutte le pagine di prova
-        e = sum(_lev(hyp.get(k, ''), v) for k, v in rif.items())
-        ris.append((100 * e / max(1, car), nome))
-    return sorted(ris), len(rif)
+        err, car = defaultdict(int), defaultdict(int)
+        for k, v in rif.items():
+            e = _lev(hyp.get(k, ''), v)
+            err[cat[k]] += e; car[cat[k]] += len(v)
+        per_cat = {c: 100 * err[c] / max(1, car[c]) for c in categorie}
+        ris.append((100 * sum(err.values()) / max(1, sum(car.values())), nome, per_cat))
+    return sorted(ris, key=lambda r: r[0]), len(rif), categorie
 
 
 @login_required
@@ -80,7 +95,7 @@ def addestra(request):
     try:
         if p.get('azione') == 'addestra':
             from api.serializers import CollectionRecognizeSerializer
-            pagine = _pagine_claude(request.user, int(p.get('righe_min', 5)))
+            pagine = _pagine_claude(request.user, int(p.get('righe_min', 5)), bool(p.get('escludi')))
             ogni = max(0, int(p.get('ogni', 10)))
             prec = prove[0] if prove else None
             if prec:
@@ -144,13 +159,15 @@ def addestra(request):
 
     sez_prove = ''
     for i, pr in enumerate(prove):
-        ris, nrighe = _confronto(pr['parti'])
-        tab = ''.join(f'<tr><td>{html.escape(n)}</td><td><b>{e:.1f}%</b></td></tr>' for e, n in ris) or \
-              '<tr><td colspan=2>nessun modello ancora eseguito su queste pagine</td></tr>'
+        ris, nrighe, cats = _confronto(pr['parti'])
+        intest = '<tr><th>Trascrizione</th><th>Totale</th>' + ''.join(f'<th>{html.escape(c)}</th>' for c in cats) + '</tr>'
+        tab = intest + (''.join(f'<tr><td>{html.escape(n)}</td><td><b>{e:.1f}%</b></td>' +
+                                ''.join(f'<td>{pc.get(c, 0):.1f}%</td>' for c in cats) + '</tr>' for e, n, pc in ris) or
+                        '<tr><td colspan=9>nessun modello ancora eseguito su queste pagine</td></tr>')
         sez_prove += (f'<div class="box"><b>Prova di {html.escape(pr["nome"])}</b> ({pr["creata"]}): '
                       f'{len(pr["parti"])} pagine, {nrighe} righe Claude<br><small>'
                       + ', '.join(html.escape(e.replace('Sale_con_Marasino_', '')) for e in pr['etichette'])
-                      + '</small><table><tr><th>Trascrizione</th><th>Errore vs Claude</th></tr>' + tab + '</table>'
+                      + '</small><table>' + tab + '</table><small>errore sui caratteri rispetto a Claude</small>'
                       '<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="trascrivi_prova">'
                       f'<input type="hidden" name="prova" value="{i}">Trascrivi queste pagine con '
                       f'<select name="modello">{opt_m}</select> <button>Avvia</button></form></div>')
@@ -164,6 +181,7 @@ def addestra(request):
                  f'<tr><td>Modello di partenza</td><td><select name="base">{opt_m}</select></td></tr>'
                  '<tr><td>Prova</td><td>tieni da parte 1 pagina ogni <input name="ogni" value="10" size="3"> (0 = nessuna)</td></tr>'
                  '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="5" size="3"></td></tr>'
+                 '<tr><td>Pagine non utili</td><td><label><input type="checkbox" name="escludi" value="1" checked> escludi copertine, frontespizi e pagine vuote</label></td></tr>'
                  '</table><button>Avvia addestramento</button></form>'
                  '<h2 style="font-size:16px">Prove</h2>' + sez_prove +
                  '<p><a href="../campagna/">campagne</a> | <a href="../">scambio</a> | <a href="/">eScriptorium</a></p>')
