@@ -4,6 +4,7 @@
   - raccoglie ogni pagina con almeno N righe nella trascrizione "Claude", in tutti i documenti;
   - tiene da parte 1 pagina ogni K per la prova (non usata nell'addestramento);
   - crea una collezione virtuale di eScriptorium e avvia l'addestramento da un modello di partenza;
+  - si può limitare a un comune o a un solo registro di un comune (modello verticale);
   - sezione "prova": trascrive le pagine tenute da parte con un modello e misura l'errore
     rispetto alla trascrizione Claude.
 """
@@ -20,6 +21,32 @@ from django.template import RequestContext, Template
 
 from .views import STILE, TRASCRIZIONE
 
+MANUALE = 'Manuale - '                   # correzioni a mano (Archivio, cognomi simili): valgono più di Claude
+STRATO = 'elParet addestramento'         # strato costruito a ogni addestramento: Manuale se c'è, altrimenti Claude
+
+
+def _strato(doc, parti):
+    """Riempie lo strato di addestramento del documento per le pagine date: per ogni riga la correzione a mano
+    più recente, altrimenti Claude. Restituisce la Transcription."""
+    from core.models import LineTranscription, Transcription
+    tr, _ = Transcription.objects.get_or_create(document=doc, name=STRATO, archived=False)
+    testi = {}
+    for lt in (LineTranscription.objects.filter(line__document_part__in=parti, transcription__document=doc,
+                                                transcription__name=TRASCRIZIONE).exclude(content='')):
+        testi[lt.line_id] = lt.content
+    man = LineTranscription.objects.filter(line__document_part__in=parti, transcription__document=doc,
+                                           transcription__name__startswith=MANUALE).exclude(content='')
+    try:
+        man = man.order_by('version_updated_at', 'pk')
+    except Exception:
+        man = man.order_by('pk')
+    for lt in man:
+        testi[lt.line_id] = lt.content
+    LineTranscription.objects.filter(transcription=tr, line__document_part__in=parti).delete()
+    LineTranscription.objects.bulk_create([LineTranscription(line_id=k, transcription=tr, content=v) for k, v in testi.items()],
+                                          batch_size=1000)
+    return tr
+
 
 def _documenti(user):
     from core.models import Document
@@ -35,8 +62,10 @@ def _pagine_claude(user, righe_min, escludi_non_utili=True):
     from .categorie import NON_UTILI
     qs = (DocumentPart.objects.filter(document__in=_documenti(user))
           .annotate(nc=Count('lines__transcriptions', filter=Q(lines__transcriptions__transcription__name=TRASCRIZIONE)
+                             & ~Q(lines__transcriptions__content='')),
+                    nm=Count('lines__transcriptions', filter=Q(lines__transcriptions__transcription__name__startswith=MANUALE)
                              & ~Q(lines__transcriptions__content='')))
-          .filter(nc__gte=righe_min).select_related('document', 'typology').order_by('document__name', 'order'))
+          .filter(Q(nc__gte=righe_min) | Q(nm__gte=1)).select_related('document', 'typology').order_by('document__name', 'order'))
     if escludi_non_utili:
         qs = qs.exclude(typology__name__in=NON_UTILI)
     return list(qs)
@@ -63,6 +92,10 @@ def _confronto(part_pks):
         if lt.content.strip():
             rif[lt.line_id] = lt.content
             cat[lt.line_id] = categoria_campagna(lt.line.document_part.document)
+    for lt in (LineTranscription.objects.filter(line__document_part__in=part_pks, transcription__name__startswith=MANUALE)
+               .exclude(content='').select_related('line__document_part__document').order_by('pk')):
+        rif[lt.line_id] = lt.content            # la correzione a mano è il riferimento migliore
+        cat[lt.line_id] = categoria_campagna(lt.line.document_part.document)
     per_nome = defaultdict(dict)
     for lt in LineTranscription.objects.filter(line__document_part__in=part_pks,
                                                transcription__name__startswith='kraken:').select_related('transcription'):
@@ -96,13 +129,29 @@ def addestra(request):
         if p.get('azione') == 'addestra':
             from api.serializers import CollectionRecognizeSerializer
             pagine = _pagine_claude(request.user, int(p.get('righe_min', 5)), bool(p.get('escludi')))
+            if p.get('categoria'):
+                # modello verticale: solo le pagine di una categoria (anche le pagine di prova restano di quella categoria)
+                from .categorie import categoria_campagna
+                pagine = [pg for pg in pagine if categoria_campagna(pg.document) == p['categoria']]
+            ambito = ''
+            if p.get('registro'):
+                pagine = [pg for pg in pagine if pg.document_id == int(p['registro'])]
+                ambito = pagine[0].document.name if pagine else ''
+            elif p.get('comune'):
+                from core.models import Project
+                pagine = [pg for pg in pagine if pg.document.project_id == int(p['comune'])]
+                ambito = Project.objects.get(pk=int(p['comune'])).name
             ogni = max(0, int(p.get('ogni', 10)))
-            prec = prove[0] if prove else None
+            # banco di prova: l'ultimo dello stesso ambito (generale, un comune o un registro)
+            prec = next((x for x in prove if x.get('ambito', '') == ambito), None)
+            viste_tutte = set()
+            for x in prove:
+                viste_tutte |= set(x['parti']) | set(x.get('usate', []))
             if prec:
                 # banco di prova fisso: le pagine di prova precedenti restano di prova, e si aggiungono
                 # pagine nuove (lette da Claude dopo l'ultimo addestramento, mai viste da nessun modello)
                 vecchie = set(prec['parti'])
-                viste = vecchie | set(prec.get('usate', []))
+                viste = vecchie | viste_tutte
                 nuove = [pg for pg in pagine if pg.pk not in viste]
                 prova = [pg for pg in pagine if pg.pk in vecchie] + \
                         [pg for i, pg in enumerate(nuove) if ogni and i % ogni == ogni // 2]
@@ -113,12 +162,12 @@ def addestra(request):
                 raise ValueError('troppo poche pagine lette da Claude')
             nome = p['nome'].strip()
             coll = VirtualCollection.objects.create(name=f'goocr {nome}', owner=request.user)
-            trascr = {}
+            per_doc_pg = defaultdict(list)
             for pg in usate:
-                d = pg.document_id
-                if d not in trascr:
-                    trascr[d] = Transcription.objects.get(document_id=d, name=TRASCRIZIONE, archived=False)
-                VirtualCollectionItem.objects.create(collection=coll, document_part=pg, transcription_layer=trascr[d])
+                per_doc_pg[pg.document_id].append(pg)
+            trascr = {d: _strato(pgs[0].document, pgs) for d, pgs in per_doc_pg.items()}
+            for pg in usate:
+                VirtualCollectionItem.objects.create(collection=coll, document_part=pg, transcription_layer=trascr[pg.document_id])
             dati = {'model_name': nome}
             if p.get('base'):
                 dati['model'] = int(p['base'])
@@ -127,11 +176,13 @@ def addestra(request):
             s.process()
             s.model.train_from_collection(collection_pk=coll.pk, task_group_pk=s.task_group.pk, user=request.user)
             prove.insert(0, {'nome': nome, 'creata': time.strftime('%d/%m %H:%M'), 'parti': [pg.pk for pg in prova],
+                             'ambito': ambito,
                              'usate': [pg.pk for pg in usate] + (prec.get('usate', []) if prec else []),
                              'etichette': [f'{pg.document.name} p.{pg.order + 1}' for pg in prova]})
             cache.set(_chiave(request.user), prove[:10], timeout=None)
-            msg = (f'<p class="ok">Addestramento di <b>{html.escape(nome)}</b> avviato su {len(usate)} pagine '
-                   f'({len(prova)} tenute da parte per la prova). Lo segui dal pannello in basso a destra.</p>')
+            msg = (f'<p class="ok">Addestramento di <b>{html.escape(nome)}</b>'
+                   + (f' (solo {html.escape(ambito)})' if ambito else '') + f' avviato su {len(usate)} pagine '
+                   f'({len(prova)} tenute da parte per la prova). Lo segui in «Lavori in corso».</p>')
         elif p.get('azione') == 'trascrivi_prova':
             prova = prove[int(p['prova'])]
             m = OcrModel.objects.get(pk=int(p['modello']))
@@ -150,6 +201,15 @@ def addestra(request):
     per_doc = defaultdict(int)
     for pg in pagine:
         per_doc[pg.document.name] += 1
+    docs_sel = {}
+    for pg in pagine:
+        d = docs_sel.setdefault(pg.document_id, [pg.document.name, pg.document.project_id, 0])
+        d[2] += 1
+    from core.models import Project
+    nomi_com = dict(Project.objects.filter(pk__in={d[1] for d in docs_sel.values() if d[1]}).values_list('pk', 'name'))
+    opt_com = ''.join(f'<option value="{k}">{html.escape(v)}</option>' for k, v in sorted(nomi_com.items(), key=lambda x: x[1].lower()))
+    opt_reg = ''.join(f'<option value="{k}" data-c="{d[1] or ""}">{html.escape(d[0])} ({d[2]} pagine)</option>'
+                      for k, d in sorted(docs_sel.items(), key=lambda x: (nomi_com.get(x[1][1], '').lower(), x[1][0])))
     righe_doc = ''.join(f'<tr><td>{html.escape(k.replace("Sale_con_Marasino_", ""))}</td><td>{v}</td></tr>'
                         for k, v in sorted(per_doc.items()))
     opt_m = ''.join(f'<option value="{m.pk}">{html.escape(m.name)}</option>' for m in modelli)
@@ -160,14 +220,25 @@ def addestra(request):
     sez_prove = ''
     for i, pr in enumerate(prove):
         ris, nrighe, cats = _confronto(pr['parti'])
-        intest = '<tr><th>Trascrizione</th><th>Totale</th>' + ''.join(f'<th>{html.escape(c)}</th>' for c in cats) + '</tr>'
-        tab = intest + (''.join(f'<tr><td>{html.escape(n)}</td><td><b>{e:.1f}%</b></td>' +
-                                ''.join(f'<td>{pc.get(c, 0):.1f}%</td>' for c in cats) + '</tr>' for e, n, pc in ris) or
+        from core.models import DocumentPart
+        from .categorie import categoria_campagna
+        npag = defaultdict(int)
+        for d in DocumentPart.objects.filter(pk__in=pr['parti']).select_related('document'):
+            npag[categoria_campagna(d.document)] += 1
+        intest = ('<tr><th>Modello</th><th>Errore su tutte le pagine di prova<br>(' + str(len(pr['parti'])) + ' pagine)</th>'
+                  + ''.join(f'<th>Errore sulle pagine «{html.escape(c)}»<br>({npag.get(c, 0)} pagine)</th>' for c in cats) + '<th></th></tr>')
+        tab = intest + (''.join(f'<tr><td>{html.escape(n)}</td><td class="num"><b>{e:.1f}%</b></td>' +
+                                ''.join(f'<td class="num">{pc.get(c, 0):.1f}%</td>' for c in cats) +
+                                ('<td><span class="pill uso">il migliore</span></td>' if k == 0 else '<td></td>') + '</tr>'
+                                for k, (e, n, pc) in enumerate(ris)) or
                         '<tr><td colspan=9>nessun modello ancora eseguito su queste pagine</td></tr>')
-        sez_prove += (f'<div class="box"><b>Prova di {html.escape(pr["nome"])}</b> ({pr["creata"]}): '
-                      f'{len(pr["parti"])} pagine, {nrighe} righe Claude<br><small>'
+        sez_prove += (f'<div class="box"><b>Prova di {html.escape(pr["nome"])}</b> ({pr["creata"]})'
+                      + (f' · solo {html.escape(pr["ambito"])}' if pr.get('ambito') else '') + ': '
+                      f'{len(pr["parti"])} pagine, {nrighe} righe lette da Claude<br><small>'
                       + ', '.join(html.escape(e.replace('Sale_con_Marasino_', '')) for e in pr['etichette'])
-                      + '</small><table>' + tab + '</table><small>errore sui caratteri rispetto a Claude</small>'
+                      + '</small><table>' + tab + '</table><small>Errore = percentuale di caratteri diversi dalla lettura di Claude '
+                      'sulle stesse righe (più basso è meglio: 3% vuol dire circa 1 carattere sbagliato ogni 33). Sono pagine tenute da parte, '
+                      'che il modello non ha visto in addestramento; attenzione ai modelli addestrati prima di questa prova, che potrebbero averle viste.</small>'
                       '<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="trascrivi_prova">'
                       f'<input type="hidden" name="prova" value="{i}">Trascrivi queste pagine con '
                       f'<select name="modello">{opt_m}</select> <button>Avvia</button></form></div>')
@@ -178,11 +249,20 @@ def addestra(request):
                  '<details><summary>dettaglio per registro</summary><table>' + righe_doc + '</table></details>'
                  '<form method="post" class="box">{% csrf_token %}<input type="hidden" name="azione" value="addestra"><table>'
                  f'<tr><td>Nuovo modello</td><td><input name="nome" value="{html.escape(nuovo)}"></td></tr>'
+                 f'<tr><td>Solo un comune</td><td><select name="comune" id="comune"><option value="">tutti i comuni</option>{opt_com}</select></td></tr>'
+                 f'<tr><td>Solo un registro</td><td><select name="registro" id="registro"><option value="">tutti i registri del comune</option>{opt_reg}</select>'
+                 ' <span class="muted">modello su un solo registro: dà il nome al modello (es. SaleMarasino-Nati1826-v1); la prova usa solo pagine di quel registro</span></td></tr>'
                  f'<tr><td>Modello di partenza</td><td><select name="base">{opt_m}</select></td></tr>'
                  '<tr><td>Prova</td><td>tieni da parte 1 pagina ogni <input name="ogni" value="10" size="3"> (0 = nessuna)</td></tr>'
+                 '<tr><td>Solo la categoria</td><td><select name="categoria"><option value="">tutte (modello generale)</option>'
+                 '<option>Indici</option><option>Atti di nascita</option><option>Atti di morte</option><option>Atti di matrimonio</option><option>Allegati</option></select>'
+                 ' <span class="muted">modello verticale: mettilo nel nome (es. SaleMarasino-Indici-v1); sui suoi registri vince sul modello generale</span></td></tr>'
                  '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="5" size="3"></td></tr>'
                  '<tr><td>Pagine non utili</td><td><label><input type="checkbox" name="escludi" value="1" checked> escludi copertine, frontespizi e pagine vuote</label></td></tr>'
                  '</table><button>Avvia addestramento</button></form>'
+                 '<script>(function(){var c=document.getElementById("comune"),r=document.getElementById("registro");'
+                 'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=!o.value||!v||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
+                 'if(r.selectedOptions[0]&&r.selectedOptions[0].disabled)r.value=""}c.onchange=f;f()})()</script>'
                  '<h2 style="font-size:16px">Prove</h2>' + sez_prove +
                  '<p><a href="../campagna/">campagne</a> | <a href="../">scambio</a> | <a href="/">eScriptorium</a></p>')
     return HttpResponse(t.render(RequestContext(request)))

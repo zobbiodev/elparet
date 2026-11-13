@@ -38,7 +38,9 @@ def _fonte(part, info, meta):
     f.documento = part.document
     f.archivio = meta.get('Archivio', '')
     f.fondo = meta.get('Fondo', '')
-    f.comune = meta.get('Comune', info['comune'])
+    # il comune è il nome del «comune» di elParet (progetto di eScriptorium): un solo nome per tutto l'archivio
+    proj = getattr(part.document, 'project', None)
+    f.comune = proj.name if proj is not None else meta.get('Comune', info['comune'])
     f.tipo_registro = meta.get('Tipo', '')
     f.anni = meta.get('Anni', info['anni'])
     f.segnatura = meta.get('Segnatura', '')

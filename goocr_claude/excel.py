@@ -1,8 +1,8 @@
-"""elParet: esportazione Excel (compatibile Excel 2013) dell'archivio A2A.
+"""elParet: esportazione Excel (compatibile Excel 2013) dell'archivio.
 
-Fogli: Leggimi, Fonti, Eventi, Persone, Relazioni (tabelle Excel con i dati) e Vista
-(una riga per evento, tutte formule INDEX/MATCH con riferimenti strutturati: si aggiorna
-se si correggono i dati nelle tabelle).
+Fogli: Archivio (la stessa vista della pagina Archivio di elParet: stesse colonne, stesso ordine, stessi filtri;
+con il flag «immagini» la striscia della riga letta è l'immagine del commento sul cognome), poi Fonti, Eventi,
+Persone, Relazioni (i dati) e Leggimi. Tabelle in stile Excel 2013 «Medio 1»: intestazione nera, righe alternate grigie.
 """
 import io
 import os
@@ -20,7 +20,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo  # noqa: E402
 from .models import RUOLO_PRINCIPALE  # noqa: E402
 
 
-def _tabella(ws, nome, intestazioni, righe, larghezze=None, stile='TableStyleMedium2'):
+def _tabella(ws, nome, intestazioni, righe, larghezze=None, stile='TableStyleMedium1'):
     ws.append(intestazioni)
     for r in righe:
         ws.append(r)
@@ -37,33 +37,9 @@ def _tabella(ws, nome, intestazioni, righe, larghezze=None, stile='TableStyleMed
     return n
 
 
-def crea(eventi, base_url=''):
-    """eventi: queryset di Evento (con fonte, persone, relazioni). Restituisce i byte del file .xlsx."""
-    eventi = list(eventi.select_related('fonte').prefetch_related('persone', 'relazioni'))
+def _fogli_dati(wb, eventi, base_url=''):
+    """Fogli Fonti, Eventi, Persone, Relazioni. eventi: lista di Evento."""
     fonti = {e.fonte_id: e.fonte for e in eventi}
-    wb = Workbook()
-    wb.calculation.fullCalcOnLoad = True
-
-    ws = wb.active
-    ws.title = 'Leggimi'
-    for riga in [
-        ['elParet - archivio indicizzato (modello A2A, termini dei registri napoleonici)'],
-        [''],
-        ['Fonti', 'registri e pagine da cui vengono i dati, con tipo di documento (Nati, Morti, Matrimoni, '
-                  'Pubblicazioni, Allegati), forma (Indice/Atti), periodo e tipo di pagina (Indice, Atto, Allegato...)'],
-        ['Eventi', 'un atto o una voce d\'indice: Nascita, Morte, Matrimonio, Pubblicazione, Allegato'],
-        ['Persone', 'le persone come compaiono in ciascun evento'],
-        ['Relazioni', 'il ruolo di ogni persona nell\'evento (Neonato, Defunto, Coniuge, Padre, Madre, Testimone...)'],
-        ['Vista', 'una riga per evento, solo formule: si aggiorna correggendo le altre tabelle'],
-        [''],
-        ['Nota', 'per aggiungere eventi a mano: una riga in Eventi e una riga in fondo alla tabella Vista (le formule si copiano da sole)'],
-        ['Fonte dei dati', 'elParet, basato su eScriptorium (EPHE/PSL, licenza MIT)'],
-    ]:
-        ws.append(riga)
-    ws['A1'].font = Font(bold=True, size=13)
-    ws.column_dimensions['A'].width = 16
-    ws.column_dimensions['B'].width = 110
-
     ws = wb.create_sheet('Fonti')
     _tabella(ws, 'Fonti', ['IdFonte', 'Archivio', 'Fondo', 'Comune', 'TipoRegistro', 'TipoDocumento', 'Forma', 'Periodo',
                            'Anni', 'Segnatura', 'Registro', 'Pagina', 'TipoPagina', 'Link'],
@@ -97,38 +73,167 @@ def crea(eventi, base_url=''):
              [[r.evento_id, r.persona_id, r.ruolo, r.ordine, chiave, nome] for r in rel],
              [9, 10, 18, 7, 26, 34])
 
-    V = 'Vista[[#This Row],[IdEvento]]'
-    ev = lambda col: f'INDEX(Eventi[{col}],MATCH({V},Eventi[IdEvento],0))'
-    per = lambda ruolo, n=1: f'=IFERROR(INDEX(Relazioni[NomeCompleto],MATCH({V}&"|{ruolo}|{n}",Relazioni[Chiave],0)),"")'
-    fonte = lambda col: f'=IFERROR(INDEX(Fonti[{col}],MATCH({ev("IdFonte")},Fonti[IdFonte],0))&"","")'
-    colonne = [
-        ('IdEvento', lambda i: f'=IFERROR(INDEX(Eventi[IdEvento],ROW()-ROW(Vista[[#Headers],[IdEvento]])),"")', 9),
-        ('Tipo', lambda i: f'=IFERROR({ev("Tipo")}&"","")', 13),
-        ('Data', lambda i: f'=IFERROR(IF({ev("Data")}="","",{ev("Data")}),"")', 11),
-        ('Anno', lambda i: f'=IFERROR({ev("Anno")}&"","")', 7),
-        ('Foglio', lambda i: f'=IFERROR({ev("Foglio")}&"","")', 7),
-        ('Atto', lambda i: f'=IFERROR({ev("NumeroAtto")}&"","")', 7),
-        ('Persona', lambda i: f'=IFERROR(INDEX(Relazioni[NomeCompleto],MATCH({V}&"|"&{ev("RuoloPrincipale")}&"|1",Relazioni[Chiave],0)),"")', 30),
-        ('Padre', lambda i: per('Padre'), 22),
-        ('Madre', lambda i: per('Madre'), 22),
-        ('Coniuge', lambda i: per('Coniuge', 2), 30),
-        ('Testimone1', lambda i: per('Testimone', 1), 22),
-        ('Testimone2', lambda i: per('Testimone', 2), 22),
-        ('TipoDocumento', lambda i: fonte('TipoDocumento'), 14),
-        ('Forma', lambda i: fonte('Forma'), 8),
-        ('Registro', lambda i: fonte('Registro'), 46),
-        ('Pagina', lambda i: fonte('Pagina'), 7),
-        ('TipoPagina', lambda i: fonte('TipoPagina'), 12),
-        ('Immagine', lambda i: f'=IFERROR(HYPERLINK(INDEX(Fonti[Link],MATCH({ev("IdFonte")},Fonti[IdFonte],0)),"apri"),"")', 9),
-        ('Note', lambda i: f'=IFERROR({ev("Note")}&"","")', 30),
-    ]
-    ws = wb.create_sheet('Vista', 1)
-    _tabella(ws, 'Vista', [c[0] for c in colonne], [[c[1](i) for c in colonne] for i in range(len(eventi))],
-             [c[2] for c in colonne], stile='TableStyleLight9')
-    for c in ws['C'][1:]:
-        c.number_format = 'dd/mm/yyyy'
-    wb.active = 1
 
+
+def _larghezze(intest, righe, minimo=6, massimo=60):
+    out = []
+    for i, h in enumerate(intest):
+        lun = max([len(str(h))] + [len(str(r[i])) for r in righe[:3000] if r[i] is not None])
+        out.append(max(minimo, min(massimo, lun + 2)))
+    return out
+
+
+MAX_IMMAGINI = 3000      # oltre, il file diventa troppo pesante da aprire
+ALT_COMMENTO = 56        # px dell'immagine nel commento
+
+
+def _immagini_righe(eventi, avanzamento=None):
+    """{indice riga: PNG} con la striscia della prima riga di ogni evento (una pagina aperta una volta sola)."""
+    import re
+    from collections import defaultdict
+    from PIL import Image, ImageOps
+    from core.models import Line
+    from .views import _ritaglio
+    prima = {}
+    for n, e in enumerate(eventi[:MAX_IMMAGINI]):
+        m = re.findall(r'\d+', e.righe or '')
+        if m:
+            prima[n] = int(m[0])
+    linee = {l.pk: l for l in Line.objects.filter(pk__in=prima.values()).select_related('document_part')}
+    per_pagina = defaultdict(list)
+    for n, pk in prima.items():
+        if pk in linee:
+            per_pagina[linee[pk].document_part_id].append((n, linee[pk]))
+    out = {}
+    for i, (pid, voci) in enumerate(per_pagina.items()):
+        if avanzamento:
+            avanzamento(i, len(per_pagina))
+        try:
+            with Image.open(voci[0][1].document_part.image.file.name) as im:
+                im = ImageOps.exif_transpose(im).convert('L')
+                for n, line in voci:
+                    c = _ritaglio(im, line)
+                    if c is None:
+                        continue
+                    w = min(900, max(60, int(c.width * ALT_COMMENTO / c.height)))
+                    c = c.resize((w, ALT_COMMENTO), Image.LANCZOS)
+                    buf = io.BytesIO()
+                    c.save(buf, 'PNG', optimize=True)
+                    out[n] = (buf.getvalue(), w, ALT_COMMENTO)
+        except Exception:
+            continue
+    return out
+
+
+def _vml(note):
+    """VML dei commenti in stile Excel, con l'immagine come riempimento. note: [(riga0, col0, w, h, rid)]."""
+    import math
+    forme = []
+    for i, (r, c, w, h, rid) in enumerate(note):
+        fill = (f'<v:fill o:relid="{rid}" o:title="" recolor="t" rotate="t" type="frame"/>' if rid
+                else '<v:fill color2="#ffffe1"/>')
+        dx, dy = max(2, math.ceil(w / 64)), max(2, math.ceil(h / 20))
+        forme.append(
+            f'<v:shape id="_x0000_s{1025 + i}" type="#_x0000_t202" style="position:absolute;margin-left:{(c + 1) * 48 + 10}pt;'
+            f'margin-top:{r * 15 + 2}pt;width:{w * 0.75:.1f}pt;height:{h * 0.75:.1f}pt;z-index:{i + 1};visibility:hidden" '
+            f'fillcolor="#ffffe1" o:insetmode="auto">{fill}<v:shadow on="t" color="black" obscured="t"/>'
+            '<v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox>'
+            f'<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/>'
+            f'<x:Anchor>{c + 1}, 15, {max(0, r - 1)}, 2, {c + 1 + dx}, 15, {max(0, r - 1) + dy}, 4</x:Anchor>'
+            f'<x:AutoFill>False</x:AutoFill><x:Row>{r}</x:Row><x:Column>{c}</x:Column></x:ClientData></v:shape>')
+    return ('<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" '
+            'xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/>'
+            '</o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe">'
+            '<v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>'
+            + ''.join(forme) + '</xml>')
+
+
+def _metti_immagini(xlsx, note, immagini):
+    """Sostituisce il VML dei commenti del primo foglio con uno che ha le immagini come sfondo."""
+    import re
+    import zipfile
+    zin = zipfile.ZipFile(io.BytesIO(xlsx))
+    rels = zin.read('xl/worksheets/_rels/sheet1.xml.rels').decode()
+    m = re.search(r'Target="/?(?:xl/)?([^"]*\.vml)"', rels)
+    if not m:
+        return xlsx
+    vml = 'xl/' + m.group(1).lstrip('/').replace('../', '')
+    vml_rels = vml.rsplit('/', 1)[0] + '/_rels/' + vml.rsplit('/', 1)[1] + '.rels'
+    rel_xml = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+               '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">']
+    media = {}
+    note2 = []
+    for (r, c, n) in note:
+        if n in immagini:
+            dati, w, h = immagini[n]
+            rid = f'rId{len(media) + 1}'
+            media[rid] = (f'xl/media/elparet_riga{len(media) + 1}.png', dati)
+            rel_xml.append(f'<Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
+                           f'Target="../media/elparet_riga{len(media)}.png"/>')
+            note2.append((r, c, w, h, rid))
+        else:
+            note2.append((r, c, 300, 40, ''))
+    rel_xml.append('</Relationships>')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+        for it in zin.infolist():
+            d = zin.read(it.filename)
+            if it.filename == vml:
+                d = _vml(note2).encode()
+            elif it.filename == '[Content_Types].xml' and b'Extension="png"' not in d:
+                d = d.replace(b'<Default Extension="xml"', b'<Default Extension="png" ContentType="image/png"/><Default Extension="xml"', 1)
+            z.writestr(it, d)
+        z.writestr(vml_rels, ''.join(rel_xml))
+        for nome, dati in media.values():
+            z.writestr(nome, dati)
+    return out.getvalue()
+
+
+def crea_vista(user, q='', liv=0, immagini=False, base_url='', avanzamento=None):
+    """Excel con la stessa vista della pagina Archivio. Restituisce i byte del file .xlsx."""
+    from openpyxl.comments import Comment
+    from .pagine import COLONNE_ARCHIVIO, righe_archivio
+    lista, righe, _ = righe_archivio(user, q, liv, limite=200000)
+    from django.db.models import prefetch_related_objects
+    prefetch_related_objects(lista, 'persone', 'relazioni')
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Archivio'
+    intest = [n for _, n in COLONNE_ARCHIVIO]
+    valori = [[r.get(k, '') if r.get(k, '') != '' else None for k, _ in COLONNE_ARCHIVIO] for r in righe]
+    _tabella(ws, 'Archivio', intest, valori, _larghezze(intest, valori), stile='TableStyleMedium1')
+    ws.freeze_panes = 'C2'                      # intestazione e prime 2 colonne fisse, come in elParet
+    col_doc = [k for k, _ in COLONNE_ARCHIVIO].index('documento') + 1
+    col_cog = [k for k, _ in COLONNE_ARCHIVIO].index('cognome') + 1
+    for n, e in enumerate(lista):
+        if e.fonte.link:
+            cel = ws.cell(row=n + 2, column=col_doc)
+            cel.hyperlink = base_url + e.fonte.link
+    note = []
+    if immagini:
+        for n in range(min(len(lista), MAX_IMMAGINI)):
+            cel = ws.cell(row=n + 2, column=col_cog)
+            com = Comment(' ', 'elParet')
+            cel.comment = com
+            note.append((n + 1, col_cog - 1, n))
+    _fogli_dati(wb, lista, base_url)
+    ws2 = wb.create_sheet('Leggimi')
+    for riga in [
+        ['elParet - archivio'],
+        ['Archivio', 'la stessa vista della pagina Archivio (stesse colonne, filtri di ricerca e interesse); clic su Documento = pagina nell\'editor'],
+        ['Immagini', (f'la striscia della riga letta è nel commento del cognome (passa sopra la cella); al massimo {MAX_IMMAGINI} righe'
+                      if immagini else 'non incluse (flag «immagini» accanto al pulsante Excel)')],
+        ['Fonti, Eventi, Persone, Relazioni', 'i dati completi degli eventi esportati'],
+        ['Fonte dei dati', 'elParet, basato su eScriptorium (EPHE/PSL, licenza MIT)'],
+    ]:
+        ws2.append(riga)
+    ws2['A1'].font = Font(bold=True, size=13)
+    ws2.column_dimensions['A'].width = 30
+    ws2.column_dimensions['B'].width = 110
+    wb.active = 0
     buf = io.BytesIO()
     wb.save(buf)
-    return buf.getvalue()
+    dati = buf.getvalue()
+    if immagini and note:
+        dati = _metti_immagini(dati, note, _immagini_righe(lista, avanzamento))
+    return dati

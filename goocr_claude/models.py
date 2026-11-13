@@ -79,3 +79,44 @@ class PaginaAuto(models.Model):
     parte = models.OneToOneField('core.DocumentPart', on_delete=models.CASCADE, related_name='+')
     tipo = models.CharField(max_length=50)
     aggiornato = models.DateTimeField(auto_now=True)
+
+
+class Ritaglio(models.Model):
+    """Riquadro buono di una pagina, salvato quando la si ritaglia o se ne toglie la striscia della pagina accanto.
+    Dopo una nuova segmentazione le righe fuori dal riquadro vengono tolte (se il progetto lo prevede)."""
+    parte = models.OneToOneField('core.DocumentPart', on_delete=models.CASCADE, related_name='+')
+    x0 = models.FloatField()
+    y0 = models.FloatField()
+    x1 = models.FloatField()
+    y1 = models.FloatField()
+    origine = models.CharField(max_length=20, blank=True)     # ritaglio / striscia
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class OpzioniProgetto(models.Model):
+    """Pulizia automatica dopo ogni segmentazione (spenta di base)."""
+    progetto = models.OneToOneField('core.Project', on_delete=models.CASCADE, related_name='+')
+    ritagli = models.BooleanField(default=False)      # riapplica i riquadri salvati
+    strisce = models.BooleanField(default=False)      # togli da sola la colonna della pagina accanto
+
+
+class Interesse(models.Model):
+    """Pagina di interesse: probabile presenza di persone dell'albero (automatico) o segnata a mano."""
+    parte = models.OneToOneField('core.DocumentPart', on_delete=models.CASCADE, related_name='+')
+    livello_auto = models.IntegerField(default=0)        # 0-3, dal confronto con il GEDCOM
+    motivo_auto = models.TextField(blank=True)
+    eventi = models.IntegerField(default=0)              # eventi ★★ o più nella pagina
+    manuale = models.CharField(max_length=2, blank=True)  # 'si' segnata, 'no' esclusa, '' automatico
+    nota = models.TextField(blank=True)                  # perché è importante (a mano)
+    utente = models.CharField(max_length=150, blank=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class InteresseEvento(models.Model):
+    """Abbinamento automatico di un evento dell'archivio a una persona dell'albero (per chiave: sopravvive all'indice)."""
+    chiave = models.CharField(max_length=200, db_index=True)
+    parte_id = models.IntegerField(null=True, blank=True)
+    livello = models.IntegerField(default=0)
+    punti = models.IntegerField(default=0)
+    motivo = models.CharField(max_length=500, blank=True)
+    persona = models.CharField(max_length=40, blank=True)   # id GEDCOM

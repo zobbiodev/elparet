@@ -189,10 +189,9 @@ def evento(request, pk):
 
 @login_required
 def excel(request):
-    from .excel import crea
+    from .excel import crea_vista
     g = request.GET
-    ev, _ = _cerca(request.user, g.get('q', ''), g.get('tipo', ''), g.get('da', ''), g.get('a', ''))
-    dati = crea(ev.order_by('tipo', 'data', 'anno', 'numero_atto'), request.build_absolute_uri('/')[:-1])
+    dati = crea_vista(request.user, g.get('q', ''), int(g.get('interesse') or 0), False, request.build_absolute_uri('/')[:-1])
     nome = 'elParet_' + timezone.localtime().strftime('%Y%m%d_%H%M') + '.xlsx'
     resp = HttpResponse(dati, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = f'attachment; filename="{nome}"'

@@ -10,10 +10,12 @@ from django.middleware.csrf import get_token
 from . import logo_dati as LD
 
 SCHEDE = [('archivio', 'Archivio', '/', 'search'),
-          ('documenti', 'Documenti', '/documenti/', 'folder_open'),
+          ('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('campagne', 'Campagne Claude', '/goocr/claude/campagna/', 'auto_awesome'),
           ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
-          ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions')]
+          ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions'),
+          ('interesse', 'Interesse', '/interesse/', 'star'),
+          ('statistiche', 'Statistiche', '/statistiche/', 'insights')]
 
 CSS = r"""
 *{box-sizing:border-box}body{margin:0}
@@ -22,7 +24,8 @@ CSS = r"""
 .ms{font-family:'Material Symbols Outlined';font-weight:normal;font-style:normal;font-size:calc(var(--fs) + 5px);line-height:1;display:inline-block;white-space:nowrap;font-feature-settings:'liga';vertical-align:middle;overflow:hidden;max-width:1.2em}
 .appbar{position:sticky;top:0;z-index:30;background:var(--bar);color:var(--bartx);display:flex;align-items:center;gap:var(--g);padding:0 var(--px);min-height:var(--barh);box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .logo-btn{display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--bartx);padding:2px 8px 2px 2px;border-radius:20px;cursor:pointer;font:500 calc(var(--fs) + 4px) Roboto,system-ui,sans-serif}
-.logo-btn:hover{background:rgba(255,255,255,.12)}
+.logo-btn button,.logo-btn a{border:0;background:none;color:var(--bartx)!important;cursor:pointer;font:inherit;text-decoration:none;padding:2px 6px;border-radius:16px;display:flex;align-items:center}
+.logo-btn button:hover,.logo-btn a:hover{background:rgba(255,255,255,.12)}.logo-btn{padding:2px 0;gap:0}
 .tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;min-width:0}
 .tab{display:flex;align-items:center;gap:5px;color:var(--bartx)!important;opacity:.8;padding:var(--by) var(--bx);border-radius:16px;white-space:nowrap;font-weight:500;text-decoration:none}
 .tab:hover{background:rgba(255,255,255,.1);opacity:1}.tab.on{background:rgba(255,255,255,.2);opacity:1}
@@ -93,7 +96,14 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 .anteprima div{font-size:var(--fs2);color:var(--mu);padding:2px 2px 0}
 .prog{height:6px;background:var(--sel);border-radius:3px;overflow:hidden;min-width:60px;flex:1 1 60px}.prog div{height:6px;background:var(--p)}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px}
-.foot{display:flex;gap:var(--g);align-items:center;padding:2px var(--px);font-size:var(--fs2);color:var(--mu);border-top:1px solid var(--ln);background:var(--surf)}
+.foot{display:flex;gap:var(--g);align-items:center;padding:2px var(--px);font-size:var(--fs2);color:var(--mu);border-top:1px solid var(--ln);background:var(--surf);position:fixed;left:0;right:0;bottom:0;z-index:25}
+.app{padding-bottom:calc(var(--fs2) + 10px)}
+.app thead th{position:sticky;top:0;z-index:2}
+.eltab{overflow:auto;overscroll-behavior:contain}
+.eltab td.fz{position:sticky;z-index:1;background:var(--surf)}.eltab tbody>tr:nth-child(even)>td.fz{background:var(--zb)}
+.eltab tr.sel>td.fz{background:var(--pc)}.eltab th.fz{position:sticky;z-index:3}
+.eltab td.fz,.eltab th.fz{border-left:0!important;box-shadow:inset -1px 0 0 var(--ln)}.eltab th.fz{box-shadow:inset -1px 0 0 rgba(255,255,255,.18)}
+.eltab .fz.fzl{box-shadow:inset -2px 0 0 var(--ol)}
 @media (max-width:720px){.tab .tl,.logo-btn .tl{display:none}.tab{padding:var(--by) 8px}.main{padding:var(--py) 6px 12px}.dialog{top:auto;bottom:0;left:0;right:0;transform:none;width:auto;max-width:100%;border-radius:20px 20px 0 0;max-height:92vh}}
 """
 
@@ -106,13 +116,13 @@ TEMI = {
 
 JS = r"""
 (function(){
-var T=%TEMI%, R=document.documentElement, A=document.getElementById('app');
+var T=%TEMI%, R=document.documentElement, A=document.getElementById('elp');
 function ls(k,d){try{var v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}}
 function ss(k,v){try{localStorage.setItem(k,v)}catch(e){}}
 function dens(L){var r=function(x){return Math.round(x*10)/10};
  return '--fs:'+r(11.5+.5*L)+'px;--fs2:'+r(10+.5*L)+'px;--cy:'+Math.max(0,L-2)+'px;--cx:'+(3+L)+'px;--by:'+r(1+.6*L)+'px;--bx:'+r(6+1.3*L)+'px;--g:'+(2+L)+'px;--py:'+(2+L)+'px;--px:'+(4+L)+'px;--barh:'+(36+2*L)+'px;--r:'+(4+L)+'px;'}
 function aspetto(){var t=ls('elp_tema','grigio'),d=+ls('elp_dens','4');if(!T[t])t='grigio';
- A.setAttribute('style',T[t][3]+dens(d));
+ A.setAttribute('style',T[t][3]+dens(d));if(A.classList.contains('elp-barra'))R.setAttribute('style',T[t][3]+dens(d));
  var dl=document.getElementById('dens-v');if(dl){dl.value=d;document.getElementById('dens-t').textContent='livello '+d+' di 10 · 1 = più compatto · predefinito 4'}
  document.querySelectorAll('.sw').forEach(function(b){b.classList.toggle('on',b.dataset.t===t)});
  var tn=document.getElementById('tema-n');if(tn)tn.textContent=T[t][0]}
@@ -157,34 +167,54 @@ badge();setInterval(badge,10000);
 
 /* Tabella con ordinamento e filtri come Excel. cols: [{k,n,tipo:'data'|'',cls}] */
 function ElTab(box,o){
- var s={col:o.ordina||o.cols[0].k,dir:1},fl={},anni={},dd=null,self=this;
+ var s={col:o.ordina||o.cols[0].k,dir:o.dir||1},fl={},anni={},dd=null,self=this;
+ box.classList.add('eltab');var nfz=(o.scelta?1:0)+(o.fisse==null?2:o.fisse);
+ function altezza(){if(box.dataset.alt==='no')return;if(!box.dataset.alt){if(getComputedStyle(box).maxHeight!=='none'){box.dataset.alt='no';return}box.dataset.alt='auto'}
+  var f=document.querySelector('#elp .foot'),fh=f?f.offsetHeight:0,top=box.getBoundingClientRect().top+scrollY;
+  box.style.maxHeight=Math.max(260,innerHeight-top-fh-10)+'px'}
+ function fissa(){if(!nfz)return;var hr=box.querySelector('thead tr');if(!hr)return;var x=0,ths=hr.children,lefts=[];
+  for(var i=0;i<nfz&&i<ths.length;i++){lefts.push(Math.floor(x));x+=ths[i].getBoundingClientRect().width}
+  [].forEach.call(box.querySelectorAll(':scope>table>thead>tr,:scope>table>tbody>tr'),function(tr){var c=tr.children;if(c.length<nfz||(c[0].colSpan||1)>1)return;
+   for(var i=0;i<lefts.length;i++){c[i].classList.add('fz');c[i].style.left=lefts[i]+'px';c[i].classList.toggle('fzl',i===lefts.length-1)}})}
+ addEventListener('resize',function(){altezza();fissa()});
  var val=function(r,k){return r[k]==null?'':String(r[k])};
  var tipo={};o.cols.forEach(function(c){tipo[c.k]=c.tipo||''});
  var chiave=function(k,v){return tipo[k]==='data'?v.split('/').reverse().join('-'):v};
  var cmp=function(a,b){return a===b?0:a===''?1:b===''?-1:a.localeCompare(b,'it',{numeric:true,sensitivity:'base'})};
  var passa=function(r,salta){return o.cols.every(function(c){return c.k===salta||!(fl[c.k]||[]).includes(val(r,c.k))})};
- this.righe=[];this.aperta=null;
+ this.righe=[];this.visibili=[];this.aperta=null;this.scelti={};
+ this.scelte=function(){return self.righe.filter(function(r){return self.scelti[r.id]})};
+ box.addEventListener('change',function(e){var t=e.target;
+  if(t.matches('[data-selall]')){self.visibili.forEach(function(r){if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]});self.disegna()}
+  else if(t.matches('[data-sel]')){var r=self.righe[+t.closest('tr').dataset.i];if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]}
+  else return;if(o.cambio)o.cambio(self.scelte())});
  this.dati=function(r){r.forEach(function(x,i){x._i=i});this.righe=r;this.disegna()};
  this.disegna=function(){
   var vis=this.righe.filter(function(r){return passa(r,null)}).sort(function(a,b){return cmp(chiave(s.col,val(a,s.col)),chiave(s.col,val(b,s.col)))*s.dir});
-  var h='<table><thead><tr>'+o.cols.map(function(c){return '<th><button class="thb" data-ord="'+c.k+'">'+ELP.esc(c.n)+(s.col===c.k?(s.dir>0?' ▲':' ▼'):'')+'</button><button class="fbtn'+((fl[c.k]||[]).length?' on':'')+'" data-fil="'+c.k+'" title="Filtro">▾</button></th>'}).join('')+'</tr></thead><tbody>';
-  vis.forEach(function(r,i){h+='<tr class="click'+(self.aperta===r.id?' sel':'')+'" data-i="'+r._i+'">'+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+ELP.esc(val(r,c.k))+'</td>'}).join('')+'</tr>';
-   if(self.aperta===r.id&&o.dettaglio)h+='<tr><td class="sub" colspan="'+o.cols.length+'" data-det="'+r.id+'"></td></tr>'});
+  this.visibili=vis;
+  var nc=o.cols.length+(o.scelta?1:0)+(o.azioni?1:0);
+  var h='<table><thead><tr>'+(o.scelta?'<th style="width:1%"><input type="checkbox" data-selall title="Seleziona tutte le righe visibili"></th>':'')+o.cols.map(function(c){return '<th><button class="thb" data-ord="'+c.k+'">'+ELP.esc(c.n)+(s.col===c.k?(s.dir>0?' ▲':' ▼'):'')+'</button><button class="fbtn'+((fl[c.k]||[]).length?' on':'')+'" data-fil="'+c.k+'" title="Filtro">▾</button></th>'}).join('')+(o.azioni?'<th style="width:1%"></th>':'')+'</tr></thead><tbody>';
+  vis.forEach(function(r,i){h+='<tr class="click'+(self.aperta===r.id?' sel':'')+'" data-i="'+r._i+'">'+(o.scelta?'<td style="width:1%"><input type="checkbox" data-sel'+(self.scelti[r.id]?' checked':'')+'></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+(c.html?c.html(r):ELP.esc(val(r,c.k)))+'</td>'}).join('')+(o.azioni?'<td style="width:1%;white-space:nowrap">'+o.azioni(r)+'</td>':'')+'</tr>';
+   if(self.aperta===r.id&&o.dettaglio)h+='<tr><td class="sub" colspan="'+nc+'" data-det="'+r.id+'"></td></tr>'});
   box.innerHTML=h+'</tbody></table>';
+  if(o.scelta){var sa=box.querySelector('[data-selall]');sa.checked=vis.length>0&&vis.every(function(r){return self.scelti[r.id]})}
   if(o.conta){var at=o.cols.filter(function(c){return(fl[c.k]||[]).length}).map(function(c){return c.n});
    o.conta.innerHTML='<b>'+vis.length+' righe</b>'+(at.length?' <span class="muted">filtri: '+ELP.esc(at.join(', '))+'</span> <button class="btn btn-o btn-s" data-pulisci>Cancella filtri</button>':'');
    var pb=o.conta.querySelector('[data-pulisci]');if(pb)pb.onclick=function(){fl={};self.disegna()}}
   if(self.aperta!=null&&o.dettaglio){var td=box.querySelector('[data-det]');if(td)o.dettaglio(self.righe.find(function(r){return r.id===self.aperta}),td)}
+  altezza();fissa();
   if(o.dopo)o.dopo(box)};
  box.addEventListener('click',function(e){
   var b=e.target.closest('[data-ord]');if(b){var k=b.dataset.ord;s={col:k,dir:s.col===k?-s.dir:1};self.disegna();return}
   b=e.target.closest('[data-fil]');if(b){e.stopPropagation();filtro(b.dataset.fil,b);return}
+  b=e.target.closest('[data-azione]');if(b){var r0=self.righe[+b.closest('tr').dataset.i];if(o.azione)o.azione(b.dataset.azione,r0,b);return}
+  if(e.target.closest('[data-sel],[data-selall],input,select,label'))return;
   var tr=e.target.closest('tr[data-i]');if(tr){var r=self.righe[+tr.dataset.i];if(o.clic)o.clic(r,e);else{self.aperta=self.aperta===r.id?null:r.id;self.disegna()}}});
  function chiudi(){if(dd){dd.remove();dd=null;document.removeEventListener('click',fuori,true)}}
  function fuori(e){if(dd&&!dd.contains(e.target))chiudi()}
  function filtro(k,btn){chiudi();var c=o.cols.find(function(x){return x.k===k}),cerca='';
   dd=document.createElement('div');dd.className='dd';var rc=btn.getBoundingClientRect();
-  dd.style.left=Math.max(4,Math.min(rc.left-4,innerWidth-288))+'px';dd.style.top=(rc.bottom+2)+'px';document.getElementById('app').appendChild(dd);
+  dd.style.left=Math.max(4,Math.min(rc.left-4,innerWidth-288))+'px';dd.style.top=(rc.bottom+2)+'px';document.getElementById('elp').appendChild(dd);
   function giro(){var conta={};self.righe.filter(function(r){return passa(r,k)}).forEach(function(r){var v=val(r,k);conta[v]=(conta[v]||0)+1});
    var ex=fl[k]||[];ex.forEach(function(v){if(!(v in conta))conta[v]=0});
    var vis=Object.keys(conta).filter(function(v){return !cerca||v.toLowerCase().indexOf(cerca)>=0}).sort(function(a,b){return cmp(chiave(k,a),chiave(k,b))});
@@ -216,7 +246,7 @@ function ElTab(box,o){
 
 /* anteprima al passaggio del mouse, attivabile con un interruttore */
 function ElAnteprima(box,interruttore,url){
- var p=document.createElement('div');p.className='anteprima';p.innerHTML='<img alt=""><div></div>';document.getElementById('app').appendChild(p);
+ var p=document.createElement('div');p.className='anteprima';p.innerHTML='<img alt=""><div></div>';document.getElementById('elp').appendChild(p);
  var on=ELP.ls('elp_anteprima','0')==='1';
  function stato(){interruttore.classList.toggle('on',on);interruttore.querySelector('.ms').textContent=on?'visibility':'visibility_off'}
  stato();interruttore.onclick=function(){on=!on;ELP.ss('elp_anteprima',on?'1':'0');stato();if(!on)p.classList.remove('on')};
@@ -266,22 +296,100 @@ def _dialog_logo():
         f'<div class="row wrap">{th}</div></div>')
 
 
-def guscio(request, titolo, scheda, corpo, script='', legacy=False):
-    """Pagina completa di elParet."""
-    tabs = ''.join(f'<a class="tab{" on" if k == scheda else ""}" href="{u}" title="{n}"><span class="ms">{i}</span><span class="tl">{n}</span>'
+def _tabs(scheda):
+    return ''.join(f'<a class="tab{" on" if k == scheda else ""}" href="{u}" title="{n}"><span class="ms">{i}</span><span class="tl">{n}</span>'
                    + ('<span class="badge" id="badge-lavori"></span>' if k == 'lavori' else '') + '</a>'
                    for k, n, u, i in SCHEDE)
-    nav = ''.join(f'<span class="lv lv-{k}" style="line-height:0">{s}</span>' for k, s in zip(LD.K, LD.NAV))
+
+
+def _js(request):
     temi = '{' + ','.join(f'"{k}":["{n}","{b}","{c}","{v}"]' for k, (n, b, c, v) in TEMI.items()) + '}'
-    js = JS.replace('%TEMI%', temi).replace('%CSRF%', get_token(request))
+    return JS.replace('%TEMI%', temi).replace('%CSRF%', get_token(request))
+
+
+def _scopa(css):
+    """Regole del guscio limitate a #elp, per inserirle nelle pagine di eScriptorium senza toccarne lo stile."""
+    css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+
+    def regole(txt):
+        res = ''
+        for m in re.finditer(r'([^{}]+)\{([^{}]*)\}', txt):
+            sels = []
+            for s in m.group(1).split(','):
+                s = s.strip()
+                if not s or s in ('*', 'body') or s.startswith(('.main', '.legacy')):
+                    continue
+                app = s == '.app' or s.startswith(('.app ', '.app[', '.app.', '.app:'))
+                sels.append('#elp' + s[4:] if app else '#elp ' + s)
+            if sels:
+                res += ','.join(sels) + '{' + m.group(2) + '}'
+        return res
+    out, pos = [], 0
+    for m in re.finditer(r'@media[^{]+\{((?:[^{}]*\{[^{}]*\})*)\s*\}', css):
+        out.append(regole(css[pos:m.start()]))
+        out.append(m.group(0).split('{', 1)[0] + '{' + regole(m.group(1)) + '}')
+        pos = m.end()
+    out.append(regole(css[pos:]))
+    return ''.join(out)
+
+
+BARRA_CSS = None
+
+
+def barra(request, scheda=''):
+    """Barra di elParet (menu, utente, logo, orologio) da mettere in cima alle pagine di eScriptorium."""
+    global BARRA_CSS
+    if BARRA_CSS is None:
+        BARRA_CSS = _scopa(CSS) + (
+            '#elp.elp-barra{min-height:0;display:block;background:none;position:sticky;top:0;z-index:1030;font-size:var(--fs);line-height:1.3}'
+            '#elp .row{margin:0;flex-wrap:nowrap}#elp .row.wrap{flex-wrap:wrap}#elp button{line-height:normal}'
+            '#elp .badge{line-height:1.4}#elp h2{color:var(--tx)}'
+            '#elp .foot{position:fixed;right:0;left:auto;bottom:0;z-index:1030;border:1px solid var(--ln);border-radius:8px 0 0 0}#elp.elp-barra{padding-bottom:0}'
+            '#elp .foot>span:first-child,#elp .foot>.grow{display:none}'
+            'nav.navbar{display:none!important}'
+            # pagine di eScriptorium (editor compreso) negli stessi colori di elParet, senza toccarne il codice
+            'body{font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif!important;background:var(--bg)!important;color:var(--tx)}'
+            'body a:not(.btn){color:var(--p)}.text-primary,.text-info{color:var(--p)!important}'
+            '.btn-primary,.btn-info,.btn-success,.btn-secondary,.btn-dark,.btn-danger,.btn-warning{background:var(--p)!important;border-color:var(--p)!important;color:var(--onp)!important;box-shadow:none!important}'
+            '.btn-primary:hover,.btn-info:hover,.btn-success:hover,.btn-secondary:hover,.btn-dark:hover,.btn-warning:hover{filter:brightness(1.15)}'
+            '.btn-primary.active,.btn-info.active,.btn-success.active,.btn-secondary.active,.btn-warning.active,.btn-dark.active{background:var(--bar)!important;border-color:var(--bar)!important}'
+            '.btn-outline-primary,.btn-outline-info,.btn-outline-secondary,.btn-outline-success,.btn-outline-dark,.btn-light{color:var(--p)!important;border-color:var(--ol)!important;background:var(--surf)!important}'
+            '.btn-outline-primary.active,.btn-outline-info.active,.btn-outline-secondary.active,.btn-outline-success.active,.btn-outline-dark.active{background:var(--pc)!important;color:var(--onpc)!important}'
+            '.badge-primary,.badge-info,.badge-success,.badge-secondary,.badge-warning{background:var(--p)!important;color:var(--onp)!important}'
+            '.bg-primary,.bg-info,.bg-dark{background:var(--bar)!important}'
+            '.nav-tabs{border-bottom:1px solid var(--ln)}.nav-tabs .nav-link{color:var(--p)}'
+            '.nav-tabs .nav-link.active{color:var(--tx);background:var(--surf);border-color:var(--ln) var(--ln) var(--surf)}'
+            '.card,.list-group-item,.modal-content,.dropdown-menu{background:var(--surf);color:var(--tx);border-color:var(--ln)}'
+            '.table thead th{background:var(--bar);color:var(--bartx);border-color:var(--bar)}'
+            '.form-control,.custom-select{border-color:var(--ol)}'
+            '.alert-warning,.alert-info{background:var(--bg2);color:var(--tx);border-color:var(--ln)}')
+    nav = ''.join(f'<span class="lv lv-{k}" style="line-height:0">{s}</span>' for k, s in zip(LD.K, LD.NAV))
+    utente = html.escape(getattr(request.user, 'username', ''))
+    return (
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">'
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">'
+        f'<style>{BARRA_CSS}</style><div class="app elp-barra" id="elp" data-liv="g">'
+        f'<header class="appbar"><span class="logo-btn"><button id="logo-btn" title="Il logo spiegato">{nav}</button><a class="tl" href="/" title="Archivio">elParet</a></span>'
+        f'<nav class="tabs">{_tabs(scheda)}</nav><div class="grow"></div>'
+        f'<button class="ubtn" id="ubtn" title="{utente} · aspetto"><span class="ms">account_circle</span></button></header>'
+        + _menu_utente().replace('{{UTENTE}}', utente)
+        + '<footer class="foot"><span></span><span class="grow"></span><span id="orologio"></span></footer>'
+        + _dialog_logo() + f'</div><script>{_js(request)}</script>').encode('utf-8')
+
+
+def guscio(request, titolo, scheda, corpo, script='', legacy=False):
+    """Pagina completa di elParet."""
+    tabs = _tabs(scheda)
+    nav = ''.join(f'<span class="lv lv-{k}" style="line-height:0">{s}</span>' for k, s in zip(LD.K, LD.NAV))
+    js = _js(request)
     utente = html.escape(getattr(request.user, 'username', ''))
     return HttpResponse(
         '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>elParet - {html.escape(titolo)}</title>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">'
-        f'<style>{CSS}</style></head><body data-elparet-guscio="1"><div class="app" id="app" data-liv="g">'
-        f'<header class="appbar"><button class="logo-btn" id="logo-btn" title="Il logo spiegato">{nav}<span class="tl">elParet</span></button>'
+        f'<style>{CSS}</style></head><body data-elparet-guscio="1"><div class="app" id="elp" data-liv="g">'
+        f'<header class="appbar"><span class="logo-btn"><button id="logo-btn" title="Il logo spiegato">{nav}</button><a class="tl" href="/" title="Archivio">elParet</a></span>'
         f'<nav class="tabs">{tabs}</nav><div class="grow"></div>'
         f'<button class="ubtn" id="ubtn" title="{utente} · aspetto"><span class="ms">account_circle</span></button></header>'
         + _menu_utente().replace('{{UTENTE}}', utente) +
