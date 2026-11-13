@@ -89,7 +89,7 @@ def _nome_pacchetto(comune, anno, tipo, pagine):
     return f'{comune_f}_{anno}_{tipo}_pag1-{pagine}.zip'
 
 
-_RX_LOG = re.compile(r'\] (?P<nome>[^:]+\.zip): (?P<esito>.*)$')
+_RX_LOG = re.compile(r'\] (?P<nome>[^:]+): (?P<esito>.*)$')
 
 
 def _esiti_log(d):
@@ -107,15 +107,15 @@ def _esiti_log(d):
 
 def _righe(d):
     """Una riga per zip: presenti nella cartella e in coda nella lista, senza doppioni."""
-    from .scarica_lista import nome_da_link
+    from .scarica_lista import etichetta
     esiti = _esiti_log(d)
     righe = {}
     lista = os.path.join(d, 'scaricamento_lista.txt')
     if os.path.exists(lista):
         with open(lista, encoding='utf-8') as f:
-            for link in (x.strip() for x in f if x.strip()):
-                nome = nome_da_link(link)
-                if nome:
+            for riga in (x.split() for x in f if x.strip() and not x.lstrip().startswith('#')):
+                nome = etichetta(riga[0])
+                if nome not in righe:
                     righe[nome] = ('lista', esiti.get(nome, 'in coda'), '')
     for nome in sorted(os.listdir(d)):
         if not nome.lower().endswith('.zip'):
