@@ -292,7 +292,7 @@ t0 = time.time()
 n = [0]
 def log(*a):
     n[0] += 1
-    cache.set(K, {'stato': 'in corso', 'fatti': n[0], 'totale': len(docs), 'inizio': t0}, 86400)
+    cache.set(K, {'stato': 'in corso', 'fatti': n[0], 'totale': len(docs), 'inizio': t0, 'agg': time.time()}, 86400)
 try:
     c, m, r = aggiorna(docs, log=log)
     msg = f"Indice aggiornato in {time.time() - t0:.0f} s: {c} eventi creati o aggiornati, {m} corretti a mano lasciati com'erano, {r} rimossi."
@@ -323,6 +323,10 @@ def archivio_aggiorna(request):
     import subprocess
     import time
     st = cache.get(CHIAVE_INDICE) or {}
+    # v12: "in corso" senza aggiornamenti da 15 minuti = processo morto (fantasma): si può rilanciare
+    if st.get('stato') == 'in corso' and time.time() - st.get('agg', st.get('inizio', 0)) > 900:
+        st = {'stato': 'interrotto', 'messaggio': 'Nessun avanzamento da oltre 15 minuti: il processo non risulta più attivo. Puoi rilanciarlo.', 'fine': time.time()}
+        cache.set(CHIAVE_INDICE, st, 86400)
     if request.method == 'POST':
         if st.get('stato') == 'in corso' and time.time() - st.get('inizio', 0) < 3600:
             return JsonResponse(st)
