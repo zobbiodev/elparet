@@ -89,47 +89,105 @@ def _nome_pacchetto(comune, anno, tipo, pagine):
     return f'{comune_f}_{anno}_{tipo}_pag1-{pagine}.zip'
 
 
-def _elenco(d):
-    righe = []
+_RX_LOG = re.compile(r'\] (?P<nome>[^:]+\.zip): (?P<esito>.*)$')
+
+
+def _esiti_log(d):
+    """Ultimo esito di ogni zip nel log dello scaricamento."""
+    esiti = {}
+    log = os.path.join(d, 'scaricamento.log')
+    if os.path.exists(log):
+        with open(log, encoding='utf-8', errors='replace') as f:
+            for riga in f:
+                m = _RX_LOG.search(riga.strip())
+                if m:
+                    esiti[m['nome']] = m['esito']
+    return esiti
+
+
+def _righe(d):
+    """Una riga per zip: presenti nella cartella e in coda nella lista, senza doppioni."""
+    from .scarica_lista import nome_da_link
+    esiti = _esiti_log(d)
+    righe = {}
+    lista = os.path.join(d, 'scaricamento_lista.txt')
+    if os.path.exists(lista):
+        with open(lista, encoding='utf-8') as f:
+            for link in (x.strip() for x in f if x.strip()):
+                nome = nome_da_link(link)
+                if nome:
+                    righe[nome] = ('lista', esiti.get(nome, 'in coda'), '')
     for nome in sorted(os.listdir(d)):
         if not nome.lower().endswith('.zip'):
             continue
         ok, msg = verifica_zip(os.path.join(d, nome))
-        riconosciuto = _riconosciuto(nome)
-        stato = 'ok' if ok and riconosciuto else ('nome non riconosciuto (verrà saltato)' if ok else msg)
-        colore = '' if ok and riconosciuto else ' style="color:#b00"'
-        righe.append(f'<tr><td>{html.escape(nome)}</td><td class="num">{os.path.getsize(os.path.join(d, nome)) // 1048576} MB</td>'
-                     f'<td{colore}>{html.escape(stato)}</td><td class="small muted">{html.escape(msg)}</td></tr>')
-    return ''.join(righe) or '<tr><td colspan="4" class="muted">Nessuno zip nella cartella del lotto.</td></tr>'
+        mb = f'{os.path.getsize(os.path.join(d, nome)) / 1048576:.1f}'
+        origine = 'lista' if nome in righe else 'caricato'
+        if not ok:
+            esito = msg
+        elif not _riconosciuto(nome):
+            esito = 'nome non riconosciuto'
+        else:
+            esito = msg
+        righe[nome] = (origine, esito, mb)
+    return righe
 
 
-def _progresso(d):
-    log = os.path.join(d, 'scaricamento.log')
-    if not os.path.exists(log):
-        return ''
-    with open(log, encoding='utf-8', errors='replace') as f:
-        righe = f.read().splitlines()[-15:]
-    return ('<h2 style="font-size:16px">Ultimo scaricamento</h2><pre class="card flat small" style="white-space:pre-wrap">'
-            + html.escape('\n'.join(righe)) + '</pre>')
+def _tabella(d):
+    righe = _righe(d)
+    if not righe:
+        return '<tr><td colspan="4" class="muted">Cartella vuota.</td></tr>'
+    corpo = []
+    for nome, (origine, esito, mb) in sorted(righe.items()):
+        ok = esito in ('in coda', 'scaricato e verificato') or 'immagini' in esito
+        colore = '' if ok or esito == 'in coda' else ' style="color:#b00"'
+        corpo.append(f'<tr><td>{html.escape(nome)}</td><td>{origine}</td><td class="num">{mb}</td>'
+                     f'<td{colore}>{html.escape(esito)}</td></tr>')
+    return ''.join(corpo)
 
 
 def _in_corso(d):
     log = os.path.join(d, 'scaricamento.log')
     if not os.path.exists(log):
         return False
-    ultima = open(log, encoding='utf-8', errors='replace').read().splitlines()[-1:]
-    return bool(ultima) and not ultima[0].split(' ', 2)[-1].startswith('fine:') and time.time() - os.path.getmtime(log) < 600
+    with open(log, encoding='utf-8', errors='replace') as f:
+        righe = f.read().splitlines()
+    if not righe:
+        return False
+    return not righe[-1].split(' ', 2)[-1].startswith('fine:') and time.time() - os.path.getmtime(log) < 600
+
+
+def _pagina(request, messaggio=''):
+    d = _cartella(request.user)
+    token = get_token(request)
+    opt_tipi = ''.join(f'<option value="{t}">{t.replace("_", " ")}</option>' for t in TIPI)
+    corpo = (
+        '<div class="col"><h1>Caricamento</h1>'
+        + (f'<div class="small">{messaggio}</div>' if messaggio else '') +
+        '<div class="card flat"><form method="post" enctype="multipart/form-data" class="row wrap small" style="gap:6px;align-items:center">'
+        f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
+        '<b>Zip o foto</b><input type="file" name="file" multiple accept=".zip,.jpg,.jpeg,.png,.heic,.heif">'
+        '<input name="comune" placeholder="comune" size="16"><input name="anno" placeholder="anno" size="5" inputmode="numeric">'
+        f'<select name="tipo">{opt_tipi}</select><button class="btn btn-f btn-s" type="submit">Carica</button></form></div>'
+        '<div class="card flat"><form method="post" enctype="multipart/form-data" class="row wrap small" style="gap:6px;align-items:flex-start">'
+        f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}"><input type="hidden" name="azione" value="scarica">'
+        '<b>Lista di registri</b><textarea name="lista" rows="3" style="width:420px" placeholder="un link per riga"></textarea>'
+        '<input type="file" name="lista_file" accept=".txt">'
+        '<button class="btn btn-f btn-s" type="submit"><span class="ms">download</span>Metti tutti in coda</button></form></div>'
+        '<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>File</th><th>Origine</th><th>MB</th><th>Esito</th></tr></thead>'
+        f'<tbody>{_tabella(d)}</tbody></table></div></div>')
+    return guscio(request, 'Caricamento', 'upload', corpo)
 
 
 def _avvia_scarica(request, d):
     testo = request.POST.get('lista', '')
     if request.FILES.get('lista_file'):
         testo += '\n' + request.FILES['lista_file'].read().decode('utf-8', errors='replace')
-    links = [x.strip() for x in testo.splitlines() if x.strip()]
+    links = list(dict.fromkeys(x.strip() for x in testo.splitlines() if x.strip()))
     if not links:
-        return '<p class="err">La lista è vuota.</p>'
+        return '<span class="err">La lista è vuota.</span>'
     if _in_corso(d):
-        return '<p class="err">C\'è già uno scaricamento in corso: aspetta che finisca.</p>'
+        return '<span class="err">C\'è già uno scaricamento in corso: aspetta che finisca.</span>'
     lista = os.path.join(d, 'scaricamento_lista.txt')
     with open(lista, 'w', encoding='utf-8') as f:
         f.write('\n'.join(links) + '\n')
@@ -138,41 +196,7 @@ def _avvia_scarica(request, d):
     script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scarica_lista.py')
     subprocess.Popen(['sh', '-c', f'nohup python3 {shlex.quote(script)} --cartella {shlex.quote(d)} --lista {shlex.quote(lista)} >/dev/null 2>&1 &'],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
-    return f'<p class="ok">Scaricamento avviato: {len(links)} link. Lo stato compare qui sotto.</p>'
-
-
-def _pagina(request, messaggio=''):
-    d = _cartella(request.user)
-    heic = 'sì' if _heic_disponibile() else 'no (le foto HEIC vanno convertite prima, oppure installare pillow-heif)'
-    opt_tipi = ''.join(f'<option value="{t}">{t.replace("_", " ")}</option>' for t in TIPI)
-    corpo = (
-        '<div class="col"><h1>Caricamento</h1>'
-        f'<div class="small muted">HEIC disponibile: {html.escape(heic)}</div>'
-        + (f'<div class="card flat">{messaggio}</div>' if messaggio else '') +
-        '<form method="post" enctype="multipart/form-data" class="card flat" style="display:grid;gap:8px;max-width:760px">'
-        f'<input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">'
-        '<b>1. Zip scaricati da Antenati</b><span class="small muted">Vengono controllati e messi nella cartella del lotto.</span>'
-        '<h3 style="margin:10px 0 0">2. Foto a mano</h3>'
-        '<span class="small muted">Comune, anno e tipo servono per dare il nome allo zip che il lotto riconosce.</span>'
-        '<label>Comune <input name="comune" size="30"></label>'
-        '<label>Anno <input name="anno" size="6" inputmode="numeric"></label>'
-        f'<label>Tipo <select name="tipo">{opt_tipi}</select></label>'
-        '<label>File <input type="file" name="file" multiple accept=".zip,.jpg,.jpeg,.png,.heic,.heif"></label>'
-        '<div><button class="btn btn-f" type="submit">Carica</button></div></form>'
-        '<form method="post" enctype="multipart/form-data" class="card flat" style="display:grid;gap:8px;max-width:760px">'
-        f'<input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">'
-        '<input type="hidden" name="azione" value="scarica">'
-        '<b>3. Scarica una lista di zip di Antenati</b>'
-        '<span class="small muted">Un link per riga (solo antenati.cultura.gov.it e antenati.san.beniculturali.it). '
-        'Gli zip vengono scaricati in sottofondo, controllati e messi nella cartella del lotto.</span>'
-        '<textarea name="lista" rows="6" style="width:100%" placeholder="https://antenati.../Sale_Marasino_1812_Morti_pag1-43.zip"></textarea>'
-        '<label>oppure un file .txt <input type="file" name="lista_file" accept=".txt"></label>'
-        '<div><button class="btn btn-f" type="submit">Scarica la lista</button></div></form>'
-        + _progresso(d) +
-        '<h2 style="font-size:16px">Cartella del lotto: verifica</h2>'
-        '<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>File</th><th>Dimensione</th><th>Esito</th><th>Dettaglio</th></tr></thead>'
-        f'<tbody>{_elenco(d)}</tbody></table></div></div>')
-    return guscio(request, 'Caricamento', 'upload', corpo)
+    return f'<span class="ok">Messi in coda {len(links)} registri. Lo stato è nella tabella.</span>'
 
 
 @login_required
