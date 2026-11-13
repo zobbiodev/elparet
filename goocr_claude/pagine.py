@@ -87,7 +87,7 @@ function dettaglio(r,td){td.innerHTML='<span class="muted">carico…</span>';
 function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
  var h='<div style="display:flex;flex-direction:column;gap:var(--g)"><div class="card flat"><table><thead><tr><th>Evento</th><th>Fonte</th><th>Pagina</th><th>Tipo pagina</th><th>Fog.</th><th>Atto</th><th>Stato</th><th></th></tr></thead><tbody><tr>'+
   '<td class="b">'+E(e.titolo)+'</td><td>'+E(e.doc)+'</td><td class="num">'+E(e.pag)+'</td><td>'+E(e.tipoPagina)+'</td><td class="num">'+E(e.foglio)+'</td><td class="num">'+E(e.atto)+'</td><td>'+E(e.stato)+'</td>'+
-  '<td>'+(e.editor?'<a class="btn btn-o btn-s" href="'+e.editor+'">Apri la pagina</a>':'')+'</td></tr></tbody></table></div>'+
+  '<td>'+(e.editor?'<a class="btn btn-o btn-s" href="'+e.editor+'">Apri la pagina</a> ':'')+(d.schermo?'<a class="btn btn-f btn-s" href="'+d.schermo+'">Schermo unico</a>':'')+'</td></tr></tbody></table></div>'+
   (d.interesse&&d.interesse.parte?'<div class="card flat"><table><thead><tr><th>Interesse</th><th>Perché (automatico)</th><th>Pagina segnata a mano</th><th>Nota: perché è importante</th></tr></thead><tbody><tr>'+
    '<td class="b">'+E(d.interesse.stelle||'—')+'</td><td class="wr">'+E(d.interesse.motivo||'nessun abbinamento con l\'albero')+'</td>'+
    '<td style="white-space:nowrap"><button class="btn btn-s '+(d.interesse.manuale==='si'?'btn-f':'btn-o')+'" data-int="si">★ Segnata</button> <button class="btn btn-s '+(d.interesse.manuale==='no'?'btn-f':'btn-o')+'" data-int="no">✕ Esclusa</button></td>'+
@@ -95,14 +95,14 @@ function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
   (d.avviso?'<div class="snack">'+E(d.avviso)+'</div>':'')+
   '<div class="card flat"><table><thead><tr><th>Modello</th><th>Testo letto</th><th>Errore vs Oracolo</th><th>In uso</th></tr></thead><tbody>';
  d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome_vis||t.nome)+'</td><td class="wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
-  (t.uso?'<span class="pill uso">in uso</span>':'<button class="btn btn-o btn-s" data-usa="'+i+'">usa questa</button>')+'</td></tr>'});
+  (t.uso?'<span class="pill uso">in uso</span>'+(String(t.nome).indexOf('Manuale - ')===0?' <button class="btn btn-o btn-s" data-correggi title="modifica la lettura manuale"><span class="ms">edit</span></button>':''):'<button class="btn btn-o btn-s" data-usa="'+i+'">usa questa</button>')+'</td></tr>'});
  if(mod){h+='<tr class="sel"><td class="b">'+E(d.manuale)+'<div class="small muted">nuova riga</div></td><td colspan="2" class="wr"><textarea class="" data-testo style="height:44px">'+E(d.testoUso)+'</textarea>'+
    '<div class="small muted">una riga dell\'immagine per ogni parte separata da |</div></td><td><button class="btn btn-f btn-s" data-salva>Salva</button> <button class="btn btn-o btn-s" data-annulla>Annulla</button></td></tr>'+
    '<tr class="sel"><td class="small muted">dati estratti</td><td colspan="3" class="wr"><table><thead><tr><th>Ruolo</th><th>Cognome</th><th>Nomi</th><th>Età</th><th>Professione</th></tr></thead><tbody>'+
    d.persone.map(function(p){return '<tr data-p="'+p.id+'"><td class="muted">'+E(p.ruolo)+'</td>'+['cognome','nomi','eta','professione'].map(function(c){return '<td><input data-c="'+c+'" value="'+E(p[c])+'" style="width:100%;min-width:'+(c==='eta'?40:80)+'px"></td>'}).join('')+'</tr>'}).join('')+
    '<tr><td><select data-nuovo-ruolo><option value="">+ persona…</option>'+d.ruoli.map(function(r){return '<option>'+E(r)+'</option>'}).join('')+'</select></td><td><input data-nuovo-c="cognome"></td><td><input data-nuovo-c="nomi"></td><td colspan="2"></td></tr>'+
    '</tbody></table></td></tr>'}
- else h+='<tr><td colspan="4" class="wr"><button class="btn btn-t btn-s" data-correggi><span class="ms">edit</span>Correggi (nuova riga '+E(d.manuale)+')</button> <span class="small muted">In uso: Manuale se c\'è, poi Claude, poi il modello kraken più recente.</span></td></tr>';
+ else h+='<tr><td colspan="4" class="wr small muted">In uso: Manuale se c\'è, poi Claude, poi il modello kraken più recente. Le letture dei modelli non si modificano: solo la lettura manuale.'+(d.trascrizioni.some(function(t){return String(t.nome).indexOf('Manuale - ')===0})?'':' <button class="btn btn-o btn-s" data-correggi>scrivi a mano</button>')+'</td></tr>';
  td.innerHTML=h+'</tbody></table></div></div>';
  td.querySelectorAll('[data-int]').forEach(function(b){b.onclick=function(){segnaP({parte:d.interesse.parte,manuale:d.interesse.manuale===b.dataset.int?'':b.dataset.int})}});
  var sn=td.querySelector('[data-salva-nota]');if(sn)sn.onclick=function(){segnaP({parte:d.interesse.parte,nota:td.querySelector('[data-nota]').value})};
@@ -131,10 +131,11 @@ function vocPannello(){var p=document.getElementById('voc-pannello');
 function pannelloDettaglio(r){var p=vocPannello(),det=p.querySelector('[data-det]');
  p.querySelector('[data-voc]').innerHTML=vocSimili(r);det.innerHTML='<span class="muted">carico…</span>';p.style.display='block';
  fetch('/archivio/evento/'+r.id+'.json',{credentials:'same-origin'}).then(function(x){return x.json()}).then(function(d){
-  var vb=p.querySelector('[data-voc]');if(vb&&!vb.querySelector('[data-vres]')){vb.innerHTML=vocSimili(r,d)+immagini(d);vb.querySelectorAll('[data-cambia]').forEach(function(b){b.onclick=function(){cambiaCognome(r,+b.dataset.pers,b.dataset.nuovo,b.dataset.campo,b.dataset.da)}})}disegna(d,det)})}
+  var vb=p.querySelector('[data-voc]');if(vb&&!vb.querySelector('[data-vres]')){vb.innerHTML=vocSimili(Object.assign({},r,{simiCognome:(d.simi||{}).cognome,simiNome:(d.simi||{}).nome}),d)+immagini(d);vb.querySelectorAll('[data-cambia]').forEach(function(b){b.onclick=function(){cambiaCognome(r,+b.dataset.pers,b.dataset.nuovo,b.dataset.campo,b.dataset.da)}})}disegna(d,det)})}
 /* clic su un cognome suggerito: cambia il cognome della persona nell'evento (e nelle trascrizioni a mano) */
 function cambiaCognome(r,pers,nuovo,campo,da){ELP.post('/archivio/evento/'+r.id+'.json',{azione:'cognome',persona:pers,nuovo:nuovo,campo:campo,da:da}).then(function(x){
   if(x.errore){alert(x.errore);return}
+  if(x.avviso)alert(x.avviso);
   fetch('/archivio/dati.json?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value,{credentials:'same-origin'}).then(function(y){return y.json()}).then(function(d2){
    tab.dati(d2.righe);var nr=d2.righe.find(function(z){return z.id===r.id});if(nr)pannelloDettaglio(nr)})})}
 /* righe dell'immagine: sotto le parole simili, in cima alla barra */
@@ -221,7 +222,7 @@ def archivio(request):
         '<label class="small" title="La striscia della riga letta come immagine nel commento del cognome (file più pesante, preparato in sottofondo)">'
         '<input type="checkbox" id="xls-img"> immagini</label></form>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted" id="var"></span>'
-        '<span class="muted">· titolo = ordina · ▾ = filtro · riga = dettagli e correzione</span></div>'
+        '<span class="muted">· titolo = ordina · ▾ = filtro · riga = dettagli e correzione</span> <a href="/goocr/claude/albero/">Albero</a> · <a href="/goocr/claude/flusso/">Flusso</a></div>'
         '<div class="card flat" id="tab"></div></div>')
     return guscio(request, 'Archivio', 'archivio', corpo, ARCHIVIO_JS)
 
@@ -236,8 +237,6 @@ def _persone(e):
 @login_required
 def archivio_dati(request):
     lista, righe, varianti = righe_archivio(request.user, request.GET.get('q', ''), int(request.GET.get('interesse') or 0))
-    from .vocabolario import simili_righe
-    simili_righe(request.user, righe)
     stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').annotate(n=Count('pk')).order_by('tipo'))
     return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
 
@@ -465,6 +464,13 @@ def _evento_json(request, e):
         tr.append({'nome': n, 'nome_vis': 'Oracolo' if n == 'Claude' else n, 'testo': t, 'err': err, 'uso': n == uso})
     f = e.fonte
     rel = e.relazioni.select_related('persona').order_by('ruolo', 'ordine')
+    # parole simili solo per questa riga (la tabella non le calcola più: sarebbe lentissima)
+    from .vocabolario import simili_righe
+    principale = {'Nascita': 'Neonato', 'Morte': 'Defunto'}.get(e.tipo, 'Coniuge')
+    pr_ = next((r.persona for r in rel if r.ruolo == principale and r.ordine == 1), None)
+    riga = {'cognome': pr_.cognome if pr_ else '', 'nome': pr_.nomi if pr_ else '',
+            'vdoc': f.documento_id or '', 'vcomune': (f.documento.project_id if f.documento_id else '') or ''}
+    simi = simili_righe(request.user, [riga])[0] if pr_ else riga
     return {
         'evento': {'id': e.pk, 'titolo': f'{e.tipo} · {_data(e)}', 'doc': f.registro, 'pag': f.pagina or '',
                    'tipoPagina': f.tipo_pagina, 'foglio': e.foglio or '', 'atto': e.numero_atto or '',
@@ -474,6 +480,8 @@ def _evento_json(request, e):
         'persone': [{'id': r.persona.pk, 'ruolo': r.ruolo + (f' {r.ordine}' if r.ordine > 1 else ''), 'cognome': r.persona.cognome,
                      'nomi': r.persona.nomi, 'eta': r.persona.eta, 'professione': r.persona.professione} for r in rel],
         'ruoli': RUOLI, 'interesse': _interesse_evento(e), 'comune': f.comune,
+        'schermo': f'/goocr/claude/pagina/{f.parte_id}/' if f.parte_id else '',
+        'simi': {'cognome': simi.get('simiCognome', []), 'nome': simi.get('simiNome', [])},
         'vocabolario': {'parte': f.parte_id, 'documento': f.documento_id,
                         'comune': f.documento.project_id if f.documento_id else None},
         'simili': [{'id': r.persona.pk, 'ruolo': r.ruolo, 'cognome': r.persona.cognome,
