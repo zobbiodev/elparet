@@ -133,9 +133,12 @@ def passo():
         cache.set(_chiave(user), prove[:10], timeout=None)
         _salva(s)
         return f'{nome}: {motivo}'
-    # 2) nuovo addestramento solo se non c'è niente in corso e ci sono abbastanza pagine nuove
+    # 2) nuovo addestramento solo se non c'è niente in corso (né addestramento né coda di segmentazione)
     if gpu.addestramento_in_corso():
         return 'addestramento in corso'
+    from .lotto import _stato_lotto
+    if _stato_lotto(user)['attivo']:
+        return 'coda dei registri in corso: aspetto'
     from .addestra import pagine_coerenti
     pagine, _esclusi = pagine_coerenti(_pagine_claude(user, 5, True))
     nuove = len(pagine) - s['pagine_addestrate']

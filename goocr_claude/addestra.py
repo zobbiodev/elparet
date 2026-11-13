@@ -189,12 +189,12 @@ def _anteprima_html(request, pagine, ambito, p):
             '<div style="margin-top:8px"><button>Avvia con le pagine selezionate</button></div></form>')
 
 
-@login_required
 def lancia_addestramento(user, pagine, ambito, nome, ogni, base=None, prove=None):
     """Addestramento su pagine di Oracolo (R5/R6): banco di prova fisso, collezione, avvio.
     Restituisce (lista delle prove aggiornata, messaggio). Usata dalla pagina e dall'autopilota."""
     from core.models import (LineTranscription, OcrModel, Transcription, VirtualCollection,
                              VirtualCollectionItem)
+    from api.serializers import CollectionRecognizeSerializer
     prove = list(prove or [])
     # banco di prova: l'ultimo dello stesso ambito (generale, un comune o un registro)
     prec = next((x for x in prove if x.get('ambito', '') == ambito), None)
@@ -224,7 +224,8 @@ def lancia_addestramento(user, pagine, ambito, nome, ogni, base=None, prove=None
     dati = {'model_name': nome}
     if base:
         dati['model'] = int(base)
-    s = CollectionRecognizeSerializer(data=dati, context={'request': request, 'collection': coll})
+    from types import SimpleNamespace
+    s = CollectionRecognizeSerializer(data=dati, context={'request': SimpleNamespace(user=user), 'collection': coll})
     s.is_valid(raise_exception=True)
     s.process()
     s.model.train_from_collection(collection_pk=coll.pk, task_group_pk=s.task_group.pk, user=user)
@@ -244,6 +245,7 @@ def lancia_addestramento(user, pagine, ambito, nome, ogni, base=None, prove=None
     return prove, msg
 
 
+@login_required
 def addestra(request):
     from core.models import (LineTranscription, OcrModel, Transcription, VirtualCollection,
                              VirtualCollectionItem)
