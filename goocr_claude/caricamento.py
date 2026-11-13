@@ -162,7 +162,8 @@ def _pagina(request, messaggio=''):
     token = get_token(request)
     opt_tipi = ''.join(f'<option value="{t}">{t.replace("_", " ")}</option>' for t in TIPI)
     corpo = (
-        '<div class="col"><h1>Caricamento</h1>'
+        '<div class="col"><div class="row wrap small" style="gap:8px;align-items:center"><h1 style="margin:0">Caricamento</h1>'
+        '<a class="btn btn-o btn-s" href="/goocr/claude/antenati/">Apri Antenati (frame)</a></div>'
         + (f'<div class="small">{messaggio}</div>' if messaggio else '') +
         '<div class="card flat"><form method="post" enctype="multipart/form-data" class="row wrap small" style="gap:6px;align-items:center">'
         f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
