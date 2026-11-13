@@ -12,6 +12,7 @@ from . import logo_dati as LD
 # v13: l'ordine segue le fasi: caricamento e segmentazione (Comuni), trascrizione (Campagne),
 # addestramento sulle letture, indice (Archivio), poi uso dei dati; i lavori in corso restano in fondo
 SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
+          ('upload', 'Caricamento', '/goocr/claude/upload/', 'upload_file'),
           ('campagne', 'Campagne Oracolo', '/goocr/claude/campagna/', 'auto_awesome'),
           ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
           ('archivio', 'Archivio', '/', 'search'),

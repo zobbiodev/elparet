@@ -35,6 +35,8 @@ RUN apt-get update -q && \
     apt-get install -y --no-install-recommends gettext curl && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+# elParet (v13, R4): conversione delle foto HEIC caricate a mano (la base non la include)
+RUN pip install --no-cache-dir pillow-heif
 RUN python manage.py compilemessages
 
 # run entrypoint.sh
