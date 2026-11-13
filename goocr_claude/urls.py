@@ -9,6 +9,7 @@ urlpatterns = [
     path('riavvio/', riavvio.riavvio, name='goocr-riavvio'),
     path('storico/', storico.api, name='goocr-storico-api'),
     path('upload/', caricamento.upload, name='goocr-upload'),
+    path('antenati/', caricamento.antenati, name='goocr-antenati'),
     path('stato.json', stato.stato, name='goocr-stato'),
     path('stato/<int:pk>.json', stato.registro, name='goocr-stato-registro'),
     path('tabella/', tabella.elenco, name='goocr-tabella'),
