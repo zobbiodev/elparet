@@ -1,9 +1,11 @@
 """elParet: pagine nuove (Archivio, Documenti, Pagine di un documento, Lavori in corso)
 e i dati che usano (JSON), più l'anteprima delle immagini."""
+import html
 import io
 import json
 import re
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db.models import Avg, Count
@@ -19,6 +21,15 @@ PREFISSO_MANUALE = 'Manuale - '
 _ver = lambda nome: int((re.findall(r'(\d+)$', nome) or ['0'])[-1])
 
 
+VERTICALI = ('indici', 'nati', 'morti', 'matrimoni', 'allegati')
+
+
+def verticale(nome):
+    """1 se il modello è verticale (addestrato su una sola categoria: lo dice il nome), 0 se generale."""
+    n = nome.lower()
+    return int(any(v in n for v in VERTICALI))
+
+
 def priorita(nome):
     """Ordine di scelta della trascrizione: Manuale > Claude > kraken più recente."""
     if nome.startswith(PREFISSO_MANUALE):
@@ -26,7 +37,7 @@ def priorita(nome):
     if nome == 'Claude':
         return (2, 0)
     if nome.startswith('kraken:'):
-        return (1, _ver(nome))
+        return (1, verticale(nome), _ver(nome))
     return (0, 0)
 
 
@@ -54,18 +65,40 @@ def _data(e):
 # ---------------------------------------------------------------- Archivio
 ARCHIVIO_JS = r"""
 var tab, conta=document.getElementById('conta'), q=document.getElementById('q');
+(function(){var u=new URLSearchParams(location.search).get('q');if(u)q.value=u})();
 var COLS=[{k:'tipo',n:'Tipo'},{k:'data',n:'Data',tipo:'data'},{k:'cognome',n:'Cognome',cls:'p'},{k:'nome',n:'Nome',cls:'p'},{k:'padre',n:'Padre'},
  {k:'conCognome',n:'Coniuge cognome'},{k:'conNome',n:'Coniuge nome'},{k:'comune',n:'Comune'},{k:'foglio',n:'Fog.',cls:'num'},{k:'atto',n:'Atto',cls:'num'},
- {k:'documento',n:'Documento',cls:'muted'},{k:'pagina',n:'Pagina',cls:'muted'},{k:'note',n:'Note'}];
-function carica(){fetch('/archivio/dati.json?q='+encodeURIComponent(q.value),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+ {k:'documento',n:'Documento',cls:'muted'},{k:'pagina',n:'Pagina',cls:'muted'},{k:'note',n:'Note'},{k:'interesse',n:'Interesse'},{k:'perche',n:'Perché'}];
+var selInt=document.getElementById('int');selInt.value=ELP.ls('elp_interesse','0');selInt.onchange=function(){ELP.ss('elp_interesse',selInt.value);carica()};
+function carica(){fetch('/archivio/dati.json?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  document.getElementById('stat').textContent=d.stat;document.getElementById('var').textContent=d.varianti.length?'varianti: '+d.varianti.join(', '):'';
- document.getElementById('xls').href='/archivio/excel/?q='+encodeURIComponent(q.value);tab.dati(d.righe)})}
+ document.getElementById('xls').href='/archivio/excel/?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value;tab.dati(d.righe)})}
+var xImg=document.getElementById('xls-img');xImg.checked=ELP.ls('elp_xls_img','')==='1';xImg.onchange=function(){ELP.ss('elp_xls_img',xImg.checked?'1':'')};
+var xT=null;function xStato(x){var m=document.getElementById('msg');
+ if(x.stato==='in corso'){m.innerHTML='<div class="snack">Preparo l\'Excel con le immagini'+(x.totale?': pagina '+x.fatti+' di '+x.totale:'')+'… puoi continuare a usare il sito.</div>';
+  clearTimeout(xT);xT=setTimeout(function(){fetch('/archivio/excel/immagini.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(xStato)},3000)}
+ else if(x.stato==='fatto'){m.innerHTML='<div class="snack">Excel con le immagini pronto ('+x.mb+' MB, '+x.secondi+' s). <a style="color:inherit" href="/archivio/excel/immagini.json?scarica=1">Scarica</a></div>';location.href='/archivio/excel/immagini.json?scarica=1'}
+ else if(x.stato==='errore')m.innerHTML='<div class="snack">Excel non riuscito: '+ELP.esc(x.messaggio)+'</div>'}
+document.getElementById('xls').onclick=function(ev){if(!xImg.checked)return;ev.preventDefault();
+ ELP.post('/archivio/excel/immagini.json',{q:q.value,interesse:selInt.value}).then(xStato)};
 function dettaglio(r,td){td.innerHTML='<span class="muted">carico…</span>';
  fetch('/archivio/evento/'+r.id+'.json',{credentials:'same-origin'}).then(function(x){return x.json()}).then(function(d){disegna(d,td)})}
 function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
  var h='<div style="display:flex;flex-direction:column;gap:var(--g)"><div class="card flat"><table><thead><tr><th>Evento</th><th>Fonte</th><th>Pagina</th><th>Tipo pagina</th><th>Fog.</th><th>Atto</th><th>Stato</th><th></th></tr></thead><tbody><tr>'+
   '<td class="b">'+E(e.titolo)+'</td><td>'+E(e.doc)+'</td><td class="num">'+E(e.pag)+'</td><td>'+E(e.tipoPagina)+'</td><td class="num">'+E(e.foglio)+'</td><td class="num">'+E(e.atto)+'</td><td>'+E(e.stato)+'</td>'+
   '<td>'+(e.editor?'<a class="btn btn-o btn-s" href="'+e.editor+'">Apri la pagina</a>':'')+'</td></tr></tbody></table></div>'+
+  (d.interesse&&d.interesse.parte?'<div class="card flat"><table><thead><tr><th>Interesse</th><th>Perché (automatico)</th><th>Pagina segnata a mano</th><th>Nota: perché è importante</th></tr></thead><tbody><tr>'+
+   '<td class="b">'+E(d.interesse.stelle||'—')+'</td><td class="wr">'+E(d.interesse.motivo||'nessun abbinamento con l\'albero')+'</td>'+
+   '<td style="white-space:nowrap"><button class="btn btn-s '+(d.interesse.manuale==='si'?'btn-f':'btn-o')+'" data-int="si">★ Segnata</button> <button class="btn btn-s '+(d.interesse.manuale==='no'?'btn-f':'btn-o')+'" data-int="no">✕ Esclusa</button></td>'+
+   '<td><div class="row"><input data-nota value="'+E(d.interesse.nota)+'" placeholder="es. probabile nascita del trisnonno" style="flex:1;min-width:160px"><button class="btn btn-o btn-s" data-salva-nota>Salva</button></div></td></tr></tbody></table></div>':'')+
+  (d.avviso?'<div class="snack">'+E(d.avviso)+'</div>':'')+
+  ((d.righe||[]).length||(d.simili||[]).length?'<div class="card" style="padding:6px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">'+
+   '<div style="flex:1 1 380px;min-width:0;background:#fff"><div class="small muted" style="margin-bottom:4px">Righe dell\'immagine (clic = pagina intera nell\'editor)</div>'+
+   (d.righe||[]).map(function(id){return '<a href="'+(e.editor||'#')+'" style="display:block;line-height:0;margin:2px 0"><img src="/archivio/riga/'+id+'.png" alt="riga" style="max-width:100%;height:auto;max-height:110px;border:1px solid var(--ln)"></a>'}).join('')+'</div>'+
+   ((d.simili||[]).length?'<div style="flex:0 1 380px;min-width:220px"><table><thead><tr><th>Cognome letto</th><th>Simili già presenti a '+E(d.comune||'')+' (clic = correggi)</th></tr></thead><tbody>'+
+    d.simili.map(function(s){return '<tr><td class="b">'+E(s.cognome)+'<div class="small muted">'+E(s.ruolo)+'</div></td><td class="wr"><div class="row wrap" style="gap:4px">'+
+     (s.lista.length?s.lista.map(function(c){return '<button class="btn btn-o btn-s" data-cogn="'+s.id+'" data-c="'+E(c.c)+'" title="'+c.n+' volte nel comune">'+E(c.c)+' <span class="muted">'+c.n+'</span></button>'}).join(''):'<span class="muted small">nessuno simile</span>')+
+     '</div></td></tr>'}).join('')+'</tbody></table><div class="small muted">La correzione va nella riga '+E(d.manuale)+' e servirà ai prossimi addestramenti.</div></div>':'')+'</div>':'')+
   '<div class="card flat"><table><thead><tr><th>Modello</th><th>Testo letto</th><th>Errore vs Claude</th><th>In uso</th></tr></thead><tbody>';
  d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome)+'</td><td class="serif wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
   (t.uso?'<span class="pill uso">in uso</span>':'<button class="btn btn-o btn-s" data-usa="'+i+'">usa questa</button>')+'</td></tr>'});
@@ -77,6 +110,10 @@ function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
    '</tbody></table></td></tr>'}
  else h+='<tr><td colspan="4" class="wr"><button class="btn btn-t btn-s" data-correggi><span class="ms">edit</span>Correggi (nuova riga '+E(d.manuale)+')</button> <span class="small muted">In uso: Manuale se c\'è, poi Claude, poi il modello kraken più recente.</span></td></tr>';
  td.innerHTML=h+'</tbody></table></div></div>';
+ td.querySelectorAll('[data-int]').forEach(function(b){b.onclick=function(){segnaP({parte:d.interesse.parte,manuale:d.interesse.manuale===b.dataset.int?'':b.dataset.int})}});
+ var sn=td.querySelector('[data-salva-nota]');if(sn)sn.onclick=function(){segnaP({parte:d.interesse.parte,nota:td.querySelector('[data-nota]').value})};
+ function segnaP(o){ELP.post('/interesse/segna.json',o).then(function(x){d.interesse.manuale=x.manuale;d.interesse.nota=x.nota;disegna(d,td);carica()})}
+ td.querySelectorAll('[data-cogn]').forEach(function(b){b.onclick=function(){manda({azione:'cognome',persona:+b.dataset.cogn,nuovo:b.dataset.c})}});
  td.querySelectorAll('[data-usa]').forEach(function(b){b.onclick=function(){manda({azione:'usa',nome:d.trascrizioni[+b.dataset.usa].nome})}});
  var c=td.querySelector('[data-correggi]');if(c)c.onclick=function(){td.dataset.mod='1';disegna(d,td)};
  var a=td.querySelector('[data-annulla]');if(a)a.onclick=function(){td.dataset.mod='';disegna(d,td)};
@@ -106,9 +143,13 @@ def archivio(request):
         '<div id="msg"></div>'
         '<form class="card row wrap" id="cerca"><div class="search-field"><span class="ms">search</span>'
         '<input id="q" placeholder="Cognome e nome (trova anche le varianti)" autofocus></div>'
-        '<button class="btn btn-f" type="submit">Cerca</button><span class="grow"></span>'
+        '<button class="btn btn-f" type="submit">Cerca</button>'
+        '<label class="small">Interesse <select id="int"><option value="0">tutti gli eventi</option><option value="1">★ e più</option>'
+        '<option value="2">★★ e più</option><option value="3">★★★ e segnate</option></select></label><span class="grow"></span>'
         '<button class="btn btn-t" type="button" id="agg"><span class="ms">sync</span>Aggiorna indice</button>'
-        '<a class="btn btn-f" id="xls" href="/archivio/excel/"><span class="ms">download</span>Excel</a></form>'
+        '<a class="btn btn-f" id="xls" href="/archivio/excel/"><span class="ms">download</span>Excel</a>'
+        '<label class="small" title="La striscia della riga letta come immagine nel commento del cognome (file più pesante, preparato in sottofondo)">'
+        '<input type="checkbox" id="xls-img"> immagini</label></form>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted" id="var"></span>'
         '<span class="muted">· titolo = ordina · ▾ = filtro · riga = dettagli e correzione</span></div>'
         '<div class="card flat" id="tab"></div></div>')
@@ -124,9 +165,33 @@ def _persone(e):
 
 @login_required
 def archivio_dati(request):
-    ev, varianti = _cerca(request.user, request.GET.get('q', ''), '', '', '')
+    lista, righe, varianti = righe_archivio(request.user, request.GET.get('q', ''), int(request.GET.get('interesse') or 0))
+    stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').annotate(n=Count('pk')).order_by('tipo'))
+    return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
+
+
+# colonne della vista Archivio: le stesse nella pagina e nell'Excel
+COLONNE_ARCHIVIO = [('tipo', 'Tipo'), ('data', 'Data'), ('cognome', 'Cognome'), ('nome', 'Nome'), ('padre', 'Padre'),
+                    ('conCognome', 'Coniuge cognome'), ('conNome', 'Coniuge nome'), ('comune', 'Comune'), ('foglio', 'Fog.'),
+                    ('atto', 'Atto'), ('documento', 'Documento'), ('pagina', 'Pagina'), ('note', 'Note'),
+                    ('interesse', 'Interesse'), ('perche', 'Perché')]
+
+
+def righe_archivio(user, q='', liv=0, limite=5000):
+    """Gli eventi e le righe della vista Archivio (per la pagina e per l'Excel)."""
+    from .interesse import STELLE, per_eventi, per_pagine
+    from .models import Interesse, InteresseEvento
+    ev, varianti = _cerca(user, q, '', '', '')
+    if liv:
+        from django.db.models import Q as Q_
+        ev = ev.filter(Q_(chiave__in=InteresseEvento.objects.filter(livello__gte=liv).values('chiave')) |
+                       Q_(fonte__parte__in=Interesse.objects.filter(manuale='si').values('parte'))
+                       ).exclude(fonte__parte__in=Interesse.objects.filter(manuale='no').values('parte'))
+    lista = list(ev.select_related('fonte').prefetch_related('relazioni__persona').order_by('anno', 'data', 'numero_atto')[:limite])
+    ie = per_eventi([e.chiave for e in lista])
+    ip = per_pagine({e.fonte.parte_id for e in lista if e.fonte.parte_id})
     righe = []
-    for e in ev.select_related('fonte').prefetch_related('relazioni__persona').order_by('anno', 'data', 'numero_atto')[:5000]:
+    for e in lista:
         rel = _persone(e)
         pr = rel.get(({'Nascita': 'Neonato', 'Morte': 'Defunto'}.get(e.tipo, 'Coniuge'), 1))
         pd, co = rel.get(('Padre', 1)), rel.get(('Coniuge', 2))
@@ -136,9 +201,80 @@ def archivio_dati(request):
                       'padre': f'{pd.cognome} {pd.nomi}'.strip() if pd else '',
                       'conCognome': co.cognome if co else '', 'conNome': co.nomi if co else '',
                       'comune': f.comune, 'foglio': e.foglio or '', 'atto': e.numero_atto or '',
-                      'documento': f.registro, 'pagina': f'p.{f.pagina} · {f.tipo_pagina}'.rstrip(' ·'), 'note': e.avvisi})
-    stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').annotate(n=Count('pk')).order_by('tipo'))
-    return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
+                      'documento': f.registro, 'pagina': f'p.{f.pagina} · {f.tipo_pagina}'.rstrip(' ·'), 'note': e.avvisi,
+                      **_interesse_riga(ie.get(e.chiave), ip.get(f.parte_id), STELLE)})
+    return lista, righe, varianti
+
+
+def _interesse_riga(ev, pag, STELLE):
+    """Colonne Interesse e Perché dell'archivio: livello dell'evento; la scelta a mano sulla pagina vince."""
+    if pag is not None and pag.manuale == 'no':
+        return {'interesse': '', 'perche': ''}
+    lv, mot = ev or (0, '')
+    if pag is not None and pag.manuale == 'si':
+        return {'interesse': (STELLE[lv] + ' ' if lv else '') + 'segnata', 'perche': pag.nota or mot}
+    return {'interesse': STELLE[lv], 'perche': mot}
+
+
+CHIAVE_EXCEL = 'elparet:excel:{}'
+
+_CODICE_EXCEL = """
+import os, time
+from django.core.cache import cache
+from django.contrib.auth import get_user_model
+from goocr_claude.excel import crea_vista
+u = get_user_model().objects.get(pk=int(os.environ['ELP_UTENTE']))
+K = 'elparet:excel:' + str(u.pk)
+t0 = time.time()
+def av(i, n):
+    cache.set(K, {'stato': 'in corso', 'fatti': i, 'totale': n, 'inizio': t0}, 86400)
+try:
+    dati = crea_vista(u, os.environ.get('ELP_Q', ''), int(os.environ.get('ELP_INT') or 0), True, os.environ.get('ELP_BASE', ''), av)
+    open(os.environ['ELP_FILE'], 'wb').write(dati)
+    cache.set(K, {'stato': 'fatto', 'mb': round(len(dati) / 1048576, 1), 'secondi': round(time.time() - t0)}, 86400)
+except Exception as e:
+    cache.set(K, {'stato': 'errore', 'messaggio': f'{type(e).__name__}: {e}'}, 86400)
+"""
+
+
+def _file_excel(user):
+    import os
+    d = os.path.join(settings.MEDIA_ROOT, 'elparet_excel')
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, f'{user.pk}.xlsx')
+
+
+@login_required
+def excel_immagini(request):
+    """POST {q, interesse}: prepara in sottofondo l'Excel con le immagini nei commenti. GET: stato; ?scarica=1: il file."""
+    import os
+    import shutil
+    import subprocess
+    import time
+    from django.http import FileResponse
+    from django.utils import timezone
+    k = CHIAVE_EXCEL.format(request.user.pk)
+    st = cache.get(k) or {}
+    if request.GET.get('scarica'):
+        f = _file_excel(request.user)
+        if not os.path.exists(f):
+            raise Http404
+        nome = 'elParet_' + timezone.localtime().strftime('%Y%m%d_%H%M') + '_immagini.xlsx'
+        return FileResponse(open(f, 'rb'), as_attachment=True, filename=nome)
+    if request.method == 'POST':
+        if st.get('stato') == 'in corso' and time.time() - st.get('inizio', 0) < 3600:
+            return JsonResponse(st)
+        d = json.loads(request.body or '{}')
+        st = {'stato': 'in corso', 'fatti': 0, 'totale': 0, 'inizio': time.time()}
+        cache.set(k, st, 86400)
+        py = shutil.which('python3') or shutil.which('python') or 'python'
+        env = dict(os.environ, ELP_UTENTE=str(request.user.pk), ELP_CODICE=_CODICE_EXCEL, ELP_Q=str(d.get('q', '')),
+                   ELP_INT=str(int(d.get('interesse') or 0)), ELP_FILE=_file_excel(request.user),
+                   ELP_BASE=request.build_absolute_uri('/')[:-1])
+        subprocess.Popen(['sh', '-c', f'nohup {py} manage.py shell -c "$ELP_CODICE" >/tmp/elparet_excel.log 2>&1 &'],
+                         cwd=_cartella_manage(), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL).wait()
+    return JsonResponse(st)
 
 
 CHIAVE_INDICE = 'elparet:indice:stato'
@@ -160,6 +296,10 @@ def log(*a):
 try:
     c, m, r = aggiorna(docs, log=log)
     msg = f"Indice aggiornato in {time.time() - t0:.0f} s: {c} eventi creati o aggiornati, {m} corretti a mano lasciati com'erano, {r} rimossi."
+    from goocr_claude.interesse import albero, calcola as calcola_interesse
+    if albero(u):
+        cache.set(K, {'stato': 'in corso', 'fatti': len(docs), 'totale': len(docs), 'inizio': t0}, 86400)
+        msg += ' ' + calcola_interesse(u)
 except Exception as e:
     msg = f'Errore durante l aggiornamento: {type(e).__name__}: {e}'
 cache.set(K, {'stato': 'fatto', 'messaggio': msg, 'fine': time.time()}, 86400)
@@ -228,7 +368,7 @@ def _evento_json(request, e):
     from .models import RUOLI
     ids = _righe_evento(e)
     testi = {}
-    for lt in (LineTranscription.objects.filter(line_id__in=ids).exclude(content='')
+    for lt in (LineTranscription.objects.filter(line_id__in=ids).exclude(content='').exclude(transcription__name='elParet addestramento')
                .select_related('transcription').only('line_id', 'content', 'transcription__name')):
         testi.setdefault(lt.transcription.name, {})[lt.line_id] = lt.content
     unisci = lambda d: ' | '.join(d.get(i, '') for i in ids if d.get(i))
@@ -248,10 +388,64 @@ def _evento_json(request, e):
                    'tipoPagina': f.tipo_pagina, 'foglio': e.foglio or '', 'atto': e.numero_atto or '',
                    'stato': 'corretto a mano' if e.corretto_a_mano else 'automatico',
                    'editor': f'/document/{f.documento_id}/part/{f.parte_id}/edit/' if f.parte_id else ''},
-        'trascrizioni': tr, 'testoUso': unisci(testi[uso]) if uso else '', 'manuale': _manuale(request.user),
+        'righe': ids, 'trascrizioni': tr, 'testoUso': unisci(testi[uso]) if uso else '', 'manuale': _manuale(request.user),
         'persone': [{'id': r.persona.pk, 'ruolo': r.ruolo + (f' {r.ordine}' if r.ordine > 1 else ''), 'cognome': r.persona.cognome,
                      'nomi': r.persona.nomi, 'eta': r.persona.eta, 'professione': r.persona.professione} for r in rel],
-        'ruoli': RUOLI}
+        'ruoli': RUOLI, 'interesse': _interesse_evento(e), 'comune': f.comune,
+        'simili': [{'id': r.persona.pk, 'ruolo': r.ruolo, 'cognome': r.persona.cognome,
+                    'lista': cognomi_simili(f.documento, r.persona.cognome)}
+                   for r in rel if r.ruolo in ('Neonato', 'Defunto', 'Coniuge', 'Sposo', 'Sposa') and r.persona.cognome]}
+
+
+def _norm_c(s):
+    import unicodedata
+    s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
+    return re.sub(r'[^a-z]', '', s)
+
+
+def _cognomi_comune(doc):
+    """{cognome: occorrenze} di tutto il comune (progetto) del registro; in cache 10 minuti."""
+    from .models import Persona
+    pid = doc.project_id if doc else 0
+    chiave = f'elparet:cognomi:{pid}'
+    d = cache.get(chiave)
+    if d is None:
+        qs = Persona.objects.exclude(cognome='')
+        qs = qs.filter(evento__fonte__documento__project_id=pid) if pid else qs.filter(evento__fonte__documento=doc)
+        d = {}
+        for c, n in qs.values_list('cognome').annotate(n=Count('pk')):
+            c = (c or '').strip()
+            if len(c) > 1:
+                d[c] = d.get(c, 0) + n
+        cache.set(chiave, d, 600)
+    return d
+
+
+def cognomi_simili(doc, cognome, quanti=12):
+    """Cognomi del comune simili a quello letto (stessa iniziale o differenza piccola), i più vicini e frequenti prima."""
+    a = _norm_c(cognome)
+    if len(a) < 2:
+        return []
+    ris = []
+    for c, n in _cognomi_comune(doc).items():
+        b = _norm_c(c)
+        if not b or b == a or c == cognome or abs(len(a) - len(b)) > 3:
+            continue
+        r = 1 - _lev(a, b) / max(len(a), len(b))
+        if r >= 0.6 or (r >= 0.5 and a[:2] == b[:2]):
+            ris.append((round(r, 2), n, c))
+    ris.sort(key=lambda x: (-x[0], -x[1]))
+    return [{'c': c, 'n': n, 'r': r} for r, n, c in ris[:quanti]]
+
+
+def _interesse_evento(e):
+    from .interesse import STELLE, livello_pagina
+    from .models import Interesse, InteresseEvento
+    ie = InteresseEvento.objects.filter(chiave=e.chiave).first()
+    ip = Interesse.objects.filter(parte_id=e.fonte.parte_id).first() if e.fonte.parte_id else None
+    return {'parte': e.fonte.parte_id, 'stelle': STELLE[ie.livello] if ie else '', 'motivo': ie.motivo if ie else '',
+            'manuale': ip.manuale if ip else '', 'nota': ip.nota if ip else '',
+            'pagina': STELLE[livello_pagina(ip)] if ip else ''}
 
 
 @login_required
@@ -276,6 +470,36 @@ def evento_dati(request, pk):
             from .indice import aggiorna
             aggiorna([doc], log=lambda *_: None)
             e = Evento.objects.filter(chiave=e.chiave).select_related('fonte').first() or e
+        elif d.get('azione') == 'cognome':
+            # un clic su un cognome simile: corregge la persona e la riga (Manuale), che servirà agli addestramenti
+            per = Persona.objects.filter(pk=d.get('persona'), evento=e).first()
+            nuovo = str(d.get('nuovo', '')).strip()[:300]
+            if not per or not nuovo:
+                return JsonResponse({'errore': 'Persona o cognome mancante.'})
+            vecchio = per.cognome
+            from core.models import LineTranscription
+            testi = {}
+            for lt in (LineTranscription.objects.filter(line_id__in=ids).exclude(content='')
+                       .exclude(transcription__name='elParet addestramento').select_related('transcription')):
+                testi.setdefault(lt.line_id, []).append((priorita(lt.transcription.name), lt.content))
+            uso = {i: max(v)[1] for i, v in testi.items()}
+            rx = re.compile(re.escape(vecchio), re.I) if vecchio else None
+            trovata = next((i for i in ids if rx and i in uso and rx.search(uso[i])), None)
+            avviso = ''
+            if trovata:
+                uso[trovata] = rx.sub(nuovo, uso[trovata], count=1)
+                _scrivi_righe(doc, request.user, {i: uso[i] for i in ids if i in uso}, f'elParet: cognome {vecchio} -> {nuovo}')
+            else:
+                avviso = (f'«{vecchio}» non è nel testo della riga: ho corretto il cognome in archivio, ma per l\'addestramento '
+                          'correggi anche il testo con «Correggi».')
+            per.cognome = nuovo
+            per.save()
+            e.corretto_a_mano = True
+            e.save()
+            cache.delete(f'elparet:cognomi:{doc.project_id or 0}')
+            r = _evento_json(request, e)
+            r['avviso'] = avviso or f'Cognome corretto: {vecchio} → {nuovo} (riga {_manuale(request.user)}, servirà agli addestramenti).'
+            return JsonResponse(r)
         elif d.get('azione') == 'correggi':
             parti = [p.strip() for p in d.get('testo', '').split('|')]
             if len(parti) != len(ids):
@@ -327,9 +551,15 @@ def _conf(d):
 @login_required
 def documenti(request):
     corpo = (
-        '<div class="col"><div class="row wrap"><h1>Documenti</h1><span class="muted small" id="tot"></span><span class="grow"></span>'
+        '<div class="col"><div class="row wrap"><a class="btn btn-o btn-s" href="/progetti/"><span class="ms">location_city</span>Comuni</a><span class="muted">›</span>'
+        '<h1 id="tit">Documenti</h1><span class="muted small" id="tot"></span><span class="grow"></span>'
+        '<a class="btn btn-o" href="/lotto/"><span class="ms">upload</span>Carica lotto zip</a>'
         '<button class="chip" id="ant"><span class="ms">visibility_off</span>Mostra anteprima</button>'
         '<a class="btn btn-f" href="/projects/"><span class="ms">upload</span>Nuovo documento</a></div>'
+        '<div class="card row wrap"><b>Trascrivi con un modello</b><select id="mod"></select>'
+        '<button class="btn btn-f" id="trasc"><span class="ms">play_arrow</span>Trascrivi i registri elencati</button>'
+        '<span class="small muted">solo trascrizione, sulle pagine già segmentate dei registri visibili qui sotto (usa i filtri per sceglierne una parte). '
+        'Il testo va nella trascrizione «kraken:nome del modello»; le altre restano.</span><span id="trasc-m"></span></div>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· titolo = ordina · ▾ = filtro · riga = pagine del registro</span></div>'
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
@@ -338,7 +568,11 @@ var COLS=[{k:'n',n:'N.',cls:'num'},{k:'nome',n:'Registro',cls:'p'},{k:'tipo',n:'
  {k:'eventi',n:'Eventi indicizzati',cls:'num'},{k:'modello',n:'Trascrizione'}];
 var box=document.getElementById('tab'),tab=new ElTab(box,{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),clic:function(r){location.href='/documenti/'+r.id+'/'}});
 new ElAnteprima(box,document.getElementById('ant'),function(i){var r=tab.righe[i];return{src:r.anteprima?'/anteprima/'+r.anteprima+'.jpg':'',testo:r.nome+' · frontespizio'}});
-fetch('/documenti/dati.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){document.getElementById('tot').textContent=d.righe.length+' registri · '+d.pagine+' pagine';tab.dati(d.righe)});
+fetch('/documenti/dati.json'+location.search,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){document.getElementById('tot').textContent=d.righe.length+' registri · '+d.pagine+' pagine';if(d.progetto)document.getElementById('tit').textContent=d.progetto;tab.dati(d.righe);
+ document.getElementById('mod').innerHTML=d.modelli.map(function(m){return '<option value="'+m.id+'">'+ELP.esc(m.nome)+'</option>'}).join('')});
+document.getElementById('trasc').onclick=function(){var ids=tab.visibili.map(function(r){return r.id}),sel=document.getElementById('mod');
+ if(!ids.length)return;if(!confirm('Trascrivere '+ids.length+' registri con '+sel.options[sel.selectedIndex].text+'?'))return;
+ ELP.post('/documenti/trascrivi.json',{modello:+sel.value,documenti:ids}).then(function(x){document.getElementById('trasc-m').innerHTML='<span class="snack">'+ELP.esc(x.messaggio)+'</span>'})};
 """
     return guscio(request, 'Documenti', 'documenti', corpo, js)
 
@@ -349,7 +583,13 @@ def documenti_dati(request):
     eventi = dict(Evento.objects.filter(fonte__documento__in=_documenti(request.user))
                   .values_list('fonte__documento').annotate(n=Count('pk')))
     righe, tot = [], 0
-    for i, doc in enumerate(_documenti(request.user).order_by('name'), 1):
+    docs = _documenti(request.user)
+    nome_prog = ''
+    if request.GET.get('progetto', '').isdigit():
+        docs = docs.filter(project_id=int(request.GET['progetto']))
+        d0 = docs.select_related('project').first()
+        nome_prog = d0.project.name if d0 and d0.project_id else ''
+    for i, doc in enumerate(docs.order_by('name'), 1):
         parti = list(doc.parts.order_by('order').values_list('pk', flat=True))
         tot += len(parti)
         _, tr = _statistiche(doc)
@@ -373,7 +613,41 @@ def documenti_dati(request):
                       'claude': sum(1 for d in tr.values() if 'Claude' in d),
                       'conf': f'{100 * conf:.1f}%'.replace('.', ',') if conf is not None else '',
                       'eventi': eventi.get(doc.pk, '') or '', 'modello': ultimo, 'anteprima': front})
-    return JsonResponse({'righe': righe, 'pagine': tot})
+    from core.models import OcrModel
+    modelli = [{'id': m.pk, 'nome': m.name} for m in OcrModel.objects.filter(job=OcrModel.MODEL_JOB_RECOGNIZE)
+               .for_user_read(request.user).exclude(file='').order_by('-pk')]
+    return JsonResponse({'righe': righe, 'pagine': tot, 'modelli': modelli, 'progetto': nome_prog})
+
+
+def trascrivi_documenti(user, modello_pk, doc_pks):
+    """Una trascrizione per documento (tutte le pagine segmentate), con il modello dato. Restituisce (registri, pagine)."""
+    from core.models import DocumentPart, OcrModel, Transcription
+    from core.tasks import transcribe
+    m = OcrModel.objects.filter(job=OcrModel.MODEL_JOB_RECOGNIZE).for_user_read(user).get(pk=modello_pk)
+    nd = npg = 0
+    for doc in _documenti(user).filter(pk__in=doc_pks).distinct():
+        parti = list(DocumentPart.objects.filter(document=doc, lines__isnull=False).distinct()
+                     .order_by('order').values_list('pk', flat=True))
+        if not parti:
+            continue
+        tr, _ = Transcription.objects.get_or_create(document=doc, name=f'kraken:{m.name}', archived=False)
+        transcribe.si(instance_pks=parti, model_pk=m.pk, user_pk=user.pk, transcription_pk=tr.pk).apply_async()
+        nd += 1
+        npg += len(parti)
+    return m, nd, npg
+
+
+@login_required
+def documenti_trascrivi(request):
+    if request.method != 'POST':
+        raise Http404
+    d = json.loads(request.body or '{}')
+    try:
+        m, nd, npg = trascrivi_documenti(request.user, int(d['modello']), [int(x) for x in d.get('documenti', [])])
+        msg = f'Avviata la trascrizione con {m.name}: {nd} registri, {npg} pagine. La segui in «Lavori in corso».'
+    except Exception as e:
+        msg = f'Errore: {type(e).__name__}: {e}'
+    return JsonResponse({'messaggio': msg})
 
 
 def _doc(request, pk):
@@ -388,21 +662,50 @@ def pagine(request, pk):
     doc = _doc(request, pk)
     info = info_registro(doc.name)
     corpo = (
-        '<div class="col"><div class="row wrap"><a class="btn btn-o btn-s" href="/documenti/"><span class="ms">folder_open</span>Documenti</a><span class="muted">›</span>'
+        '<div class="col"><div class="row wrap"><a class="btn btn-o btn-s" href="/progetti/"><span class="ms">location_city</span>Comuni</a><span class="muted">›</span>'
+        + (f'<a class="btn btn-o btn-s" href="/documenti/?progetto={doc.project_id}">{html.escape(doc.project.name)}</a><span class="muted">›</span>' if doc.project_id else '') +
         f'<b>{doc.name}</b><span class="pill">{TIPO_DOC.get(info["tipo"], "")}</span><span class="pill">{_forma(doc.name)}</span><span class="pill">{info["anni"]}</span>'
         '<span class="grow"></span><button class="chip" id="ant"><span class="ms">visibility_off</span>Mostra anteprima</button>'
         f'<a class="btn btn-o" href="/document/{doc.pk}/edit/"><span class="ms">edit</span>Descrizione</a>'
         f'<a class="btn btn-f" href="/document/{doc.pk}/images/"><span class="ms">upload</span>Carica pagine</a></div>'
-        '<div class="row wrap small"><span id="conta"></span><span class="muted">· riga = apri la pagina nell\'editor (con avanti e indietro)</span></div>'
+        '<div class="card row wrap"><b>Pezzi della pagina accanto</b><span class="small muted" id="str-i">cerco le colonne attaccate al bordo dell\'immagine…</span>'
+        '<span class="grow"></span><button class="btn btn-f" id="str-v" disabled><span class="ms">content_cut</span>Togli tutte le strisce</button></div>'
+        '<div class="row wrap small"><span id="conta"></span><span class="muted">· clic su una pagina apre:</span>'
+        '<div class="seg"><button data-modo="editor">l\'editor (con avanti e indietro)</button><button data-modo="ritaglia">il ritaglio (togli il pezzo di pagina accanto)</button></div></div>'
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
 var COLS=[{k:'n',n:'Pagina',cls:'num b'},{k:'tipo',n:'Tipo pagina'},{k:'righe',n:'Righe',cls:'num'},{k:'uso',n:'Trascrizione in uso'},{k:'conf',n:'Confidenza',cls:'num'},
- {k:'claude',n:'Letta da Claude'},{k:'manuale',n:'Corretta a mano'},{k:'eventi',n:'Eventi',cls:'num'}];
-var box=document.getElementById('tab'),tab=new ElTab(box,{cols:COLS,ordina:'n',conta:document.getElementById('conta'),clic:function(r){location.href=r.editor}});
+ {k:'claude',n:'Letta da Claude'},{k:'manuale',n:'Corretta a mano'},{k:'eventi',n:'Eventi',cls:'num'},{k:'interesse',n:'Interesse'},{k:'striscia',n:'Righe della pagina accanto',cls:'num'}];
+var modo=ELP.ls('elp_clic_pagina','editor');
+function segna(){document.querySelectorAll('[data-modo]').forEach(function(b){b.classList.toggle('on',b.dataset.modo===modo)})}
+document.querySelectorAll('[data-modo]').forEach(function(b){b.onclick=function(){modo=b.dataset.modo;ELP.ss('elp_clic_pagina',modo);segna()}});segna();
+var box=document.getElementById('tab'),tab=new ElTab(box,{cols:COLS,ordina:'n',conta:document.getElementById('conta'),
+ azioni:function(r){return '<button class="icon-btn" data-azione="int" title="Pagina di interesse: segna con una nota (vuota = togli il segno)">★</button>'},
+ azione:function(a,r){var n=prompt('Pagina '+r.n+' di interesse: perché è importante? (lascia vuoto e OK per togliere il segno)',r.nota||'');if(n===null)return;
+  ELP.post('/interesse/segna.json',n.trim()?{parte:r.id,manuale:'si',nota:n}:{parte:r.id,manuale:'',nota:''}).then(carica)},
+ clic:function(r){location.href=modo==='ritaglia'?'pagina/'+r.id+'/ritaglia/':r.editor}});
 new ElAnteprima(box,document.getElementById('ant'),function(i){var r=tab.righe[i];return{src:'/anteprima/'+r.id+'.jpg',testo:'pagina '+r.n+(r.tipo?' · '+r.tipo:'')}});
-fetch('dati.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){tab.dati(d.righe)});
+var righe=[];
+function strisce(){fetch('strisce.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(s){var m={},n=0,np=0;
+ s.pagine.forEach(function(p){m[p.id]=p;if(p.n){n+=p.n;np++}});
+ righe.forEach(function(r){var p=m[r.id];r.striscia=p&&p.n?p.n+' a '+p.lato:''});tab.dati(righe);
+ document.getElementById('str-i').textContent=n?n+' righe in '+np+' pagine (colonna stretta attaccata al bordo destro o sinistro). Controlla la colonna qui sotto o apri una pagina col ritaglio.':'Nessuna striscia trovata.';
+ var b=document.getElementById('str-v');b.disabled=!n;b.onclick=function(){if(!confirm('Togliere '+n+' righe da '+np+' pagine? Non si può annullare.'))return;b.disabled=true;
+  document.getElementById('str-i').textContent='Tolgo le righe e aggiorno l\u2019archivio…';
+  ELP.post('strisce.json',{}).then(function(x){document.getElementById('str-i').textContent=x.messaggio;carica()})}})}
+function carica(){fetch('dati.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){righe=d.righe;tab.dati(righe);strisce()})}
+carica();
 """
     return guscio(request, doc.name, 'documenti', corpo, js)
+
+
+def _int_pag(i):
+    from .interesse import STELLE, livello_pagina
+    if i is None:
+        return ''
+    if i.manuale == 'no':
+        return 'esclusa'
+    return (STELLE[livello_pagina(i)] + (' segnata' if i.manuale == 'si' else '')).strip()
 
 
 @login_required
@@ -412,6 +715,8 @@ def pagine_dati(request, pk):
     righe_n, tr = _statistiche(doc)
     tipi = _tipi_pagina(doc)
     eventi = dict(Evento.objects.filter(fonte__parte__document=doc).values_list('fonte__parte').annotate(n=Count('pk')))
+    from .interesse import per_pagine
+    ip = per_pagine(doc.parts.values_list('pk', flat=True))
     out = []
     for p in doc.parts.order_by('order').only('pk', 'order'):
         d = tr.get(p.pk, {})
@@ -420,7 +725,8 @@ def pagine_dati(request, pk):
         out.append({'id': p.pk, 'n': p.order + 1, 'tipo': tipi.get(p.pk, ''), 'righe': righe_n.get(p.pk, 0), 'uso': uso,
                     'conf': f'{100 * c:.1f}%'.replace('.', ',') if c is not None else '',
                     'claude': 'sì' if 'Claude' in d else '', 'manuale': 'sì' if any(n.startswith(PREFISSO_MANUALE) for n in d) else '',
-                    'eventi': eventi.get(p.pk, '') or '', 'editor': f'/document/{doc.pk}/part/{p.pk}/edit/'})
+                    'eventi': eventi.get(p.pk, '') or '', 'editor': f'/document/{doc.pk}/part/{p.pk}/edit/',
+                    'interesse': _int_pag(ip.get(p.pk)), 'nota': ip[p.pk].nota if p.pk in ip else ''})
     return JsonResponse({'righe': out})
 
 
@@ -431,15 +737,17 @@ def anteprima(request, part_pk):
         part = DocumentPart.objects.select_related('document').get(pk=part_pk, document__in=_documenti(request.user))
     except DocumentPart.DoesNotExist:
         raise Http404
-    chiave = f'elparet:anteprima:{part.pk}'
+    grande = request.GET.get('w') == 'g'
+    chiave = f'elparet:anteprima:{part.pk}:{"g" if grande else "p"}'
     dati = cache.get(chiave)
     if dati is None:
         from PIL import Image
+        lato = (1400, 1400) if grande else (300, 420)
         with part.image.open('rb') as f:
             im = Image.open(f)
-            im.draft('RGB', (600, 800))
+            im.draft('RGB', (lato[0] * 2, lato[1] * 2))
             im = im.convert('RGB')
-            im.thumbnail((300, 420))
+            im.thumbnail(lato)
             buf = io.BytesIO()
             im.save(buf, 'JPEG', quality=72)
         dati = buf.getvalue()
@@ -463,14 +771,14 @@ def lavori(request):
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span></div>'
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
-var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'documento',n:'Documento'},{k:'durata',n:'Durata',cls:'num'},{k:'log',n:'Ultimo messaggio',cls:'muted wr'}];
+var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'documento',n:'Documento'},{k:'avanzamento',n:'Avanzamento'},{k:'pc',n:'%',cls:'num'},{k:'durata',n:'Durata',cls:'num'},{k:'log',n:'Ultimo messaggio',cls:'muted wr'}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',conta:document.getElementById('conta'),clic:function(){}});
 function mmss(s){if(s==null)return '';s=Math.round(s);var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m?m+' min '+(s%60)+' s':s+' s'}
 function giro(){fetch('/goocr/claude/stato.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  var t=function(i,v){document.getElementById(i).textContent=v};t('l-c',d.in_corso);t('l-q',d.in_coda);t('l-f',d.fatti+' di '+d.totale);t('l-e',d.errori);t('l-p',d.percento+'%');
  document.getElementById('l-bar').style.width=d.percento+'%';
  t('l-eta',d.eta_secondi!=null?'~'+mmss(d.eta_secondi)+' ('+new Date(Date.now()+d.eta_secondi*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+')':'');
- tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,documento:l.documento,durata:mmss(l.secondi),log:l.log}}))})}
+ tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,documento:l.documento,avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',durata:mmss(l.secondi),log:l.log}}))})}
 function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':ELP.csrf()};o.body=JSON.stringify({modo:m})}
  fetch('/goocr/claude/gpu.json',o).then(function(r){return r.json()}).then(function(d){document.getElementById('gpu').value=d.modo;
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'processore':'scheda video')+' ('+d.motivo+')'})}
@@ -478,3 +786,237 @@ document.getElementById('gpu').onchange=function(){gpu(this.value)};
 gpu();giro();setInterval(giro,3000);setInterval(function(){gpu()},15000);
 """
     return guscio(request, 'Lavori in corso', 'lavori', corpo, js)
+
+
+@login_required
+def riga_immagine(request, line_pk):
+    """Ritaglio di una riga dall'immagine della pagina (per correggere al volo)."""
+    from core.models import Line
+    from PIL import Image, ImageOps
+    from .views import _ritaglio
+    try:
+        line = Line.objects.select_related('document_part').get(pk=line_pk, document_part__document__in=_documenti(request.user))
+    except Line.DoesNotExist:
+        raise Http404
+    chiave = f'elparet:riga:{line.pk}:{hash(str(line.mask or line.baseline))}'
+    dati = cache.get(chiave)
+    if dati is None:
+        with Image.open(line.document_part.image.file.name) as im:
+            im = ImageOps.exif_transpose(im).convert('L')
+            c = _ritaglio(im, line)
+        if c is None:
+            raise Http404
+        buf = io.BytesIO()
+        c.save(buf, 'PNG', optimize=True)
+        dati = buf.getvalue()
+        cache.set(chiave, dati, 60 * 60 * 24 * 30)
+    resp = HttpResponse(dati, content_type='image/png')
+    resp['Cache-Control'] = 'private, max-age=86400'
+    return resp
+
+
+# ---------------------------------------------------------------- Ritaglio: togliere righe fuori dalla pagina
+def _parte(request, doc_pk, part_pk):
+    from core.models import DocumentPart
+    try:
+        return DocumentPart.objects.select_related('document').get(pk=part_pk, document_id=doc_pk, document__in=_documenti(request.user))
+    except DocumentPart.DoesNotExist:
+        raise Http404
+
+
+def _centro(pts):
+    if not pts:
+        return None
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+
+
+@login_required
+def ritaglia(request, pk, part_pk):
+    part = _parte(request, pk, part_pk)
+    doc = part.document
+    corpo = (
+        '<div class="col"><div class="row wrap"><a class="btn btn-o btn-s" href="/documenti/"><span class="ms">folder_open</span>Documenti</a><span class="muted">›</span>'
+        f'<a class="btn btn-o btn-s" href="/documenti/{doc.pk}/">{html.escape(doc.name)}</a><span class="muted">›</span>'
+        f'<b>Ritaglio della pagina {part.order + 1}</b><span class="grow"></span>'
+        '<a class="btn btn-o btn-s" id="prec"><span class="ms">chevron_left</span>Precedente</a><a class="btn btn-o btn-s" id="succ">Successiva<span class="ms">chevron_right</span></a></div>'
+        '<div class="card row wrap small"><span>Trascina sull\'immagine il riquadro della <b>pagina da tenere</b>. '
+        'Le righe fuori (in rosso) vengono cancellate con le loro trascrizioni, e l\'archivio si aggiorna (spariscono le voci che non hanno più righe).</span>'
+        '<span class="grow"></span><button class="btn btn-o btn-s" id="prima">Usa il riquadro della pagina precedente</button>'
+        '<button class="btn btn-o btn-s" id="tutto">Riquadro su tutta la pagina</button>'
+        '<button class="btn btn-f" id="vai"><span class="ms">content_cut</span><span id="vai-t">Cancella le righe fuori</span></button></div>'
+        '<div id="msg"></div>'
+        '<div class="card flat" style="overflow:auto"><div id="pag" style="position:relative;display:inline-block;user-select:none;cursor:crosshair;line-height:0">'
+        f'<img id="img" src="/anteprima/{part.pk}.jpg?w=g" alt="" draggable="false" style="display:block;max-height:78vh;width:auto">'
+        '<div id="rq" style="position:absolute;border:2px dashed var(--p);background:rgba(120,140,160,.08);pointer-events:none"></div></div></div></div>')
+    js = r"""
+var D=null,R=null,img=document.getElementById('img'),pag=document.getElementById('pag'),rq=document.getElementById('rq'),scala=1;
+function carica(){fetch('dati.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){D=d;
+ document.getElementById('prec').href=d.prec?'../../'+d.prec+'/ritaglia/':'#';document.getElementById('succ').href=d.succ?'../../'+d.succ+'/ritaglia/':'#';
+ if(img.complete)pronto();else img.onload=pronto})}
+function pronto(){scala=img.clientWidth/D.larghezza;pag.querySelectorAll('.lin').forEach(function(x){x.remove()});
+ D.righe.forEach(function(l){var e=document.createElement('div');e.className='lin';e.title=l.testo;
+  e.style.cssText='position:absolute;pointer-events:none;border:1px solid;left:'+l.x0*scala+'px;top:'+l.y0*scala+'px;width:'+Math.max(2,(l.x1-l.x0)*scala)+'px;height:'+Math.max(2,(l.y1-l.y0)*scala)+'px';
+  e._l=l;pag.appendChild(e)});
+ if(!R)R={x0:0,y0:0,x1:D.larghezza,y1:D.altezza};disegna()}
+function dentro(l){return l.cx>=R.x0&&l.cx<=R.x1&&l.cy>=R.y0&&l.cy<=R.y1}
+function disegna(){rq.style.left=R.x0*scala+'px';rq.style.top=R.y0*scala+'px';rq.style.width=(R.x1-R.x0)*scala+'px';rq.style.height=(R.y1-R.y0)*scala+'px';
+ var fuori=0;pag.querySelectorAll('.lin').forEach(function(e){var ok=dentro(e._l);if(!ok)fuori++;e.style.borderColor=ok?'rgba(60,140,80,.8)':'#d93025';e.style.background=ok?'rgba(60,140,80,.12)':'rgba(217,48,37,.25)'});
+ document.getElementById('vai-t').textContent=fuori?'Cancella le '+fuori+' righe fuori':'Nessuna riga fuori';document.getElementById('vai').disabled=!fuori}
+var giu=null;
+pag.addEventListener('mousedown',function(e){var b=pag.getBoundingClientRect();giu={x:(e.clientX-b.left)/scala,y:(e.clientY-b.top)/scala};e.preventDefault()});
+addEventListener('mousemove',function(e){if(!giu)return;var b=pag.getBoundingClientRect(),x=Math.max(0,Math.min(D.larghezza,(e.clientX-b.left)/scala)),y=Math.max(0,Math.min(D.altezza,(e.clientY-b.top)/scala));
+ R={x0:Math.min(giu.x,x),y0:Math.min(giu.y,y),x1:Math.max(giu.x,x),y1:Math.max(giu.y,y)};disegna()});
+addEventListener('mouseup',function(){if(giu&&R.x1-R.x0>20&&R.y1-R.y0>20)ELP.ss('elp_riquadro',JSON.stringify(R));giu=null});
+document.getElementById('tutto').onclick=function(){R={x0:0,y0:0,x1:D.larghezza,y1:D.altezza};disegna()};
+document.getElementById('prima').onclick=function(){try{var p=JSON.parse(ELP.ls('elp_riquadro','null'));if(p){R=p;disegna()}}catch(e){}};
+document.getElementById('vai').onclick=function(){var b=this;if(!confirm(b.textContent+'? Non si può annullare.'))return;b.disabled=true;
+ document.getElementById('msg').innerHTML='<div class="snack">Cancello e aggiorno l’archivio…</div>';
+ ELP.post('dati.json',R).then(function(x){document.getElementById('msg').innerHTML='<div class="snack">'+ELP.esc(x.messaggio)+'</div>';carica()})};
+addEventListener('resize',function(){if(D)pronto()});
+carica();
+"""
+    return guscio(request, f'Ritaglio pagina {part.order + 1}', 'documenti', corpo, js)
+
+
+@login_required
+def ritaglia_dati(request, pk, part_pk):
+    from PIL import Image
+    part = _parte(request, pk, part_pk)
+    doc = part.document
+    if request.method == 'POST':
+        r = json.loads(request.body or '{}')
+        x0, y0, x1, y1 = (float(r[k]) for k in ('x0', 'y0', 'x1', 'y1'))
+        fuori = lambda c: c is not None and not (x0 <= c[0] <= x1 and y0 <= c[1] <= y1)
+        via = [l.pk for l in part.lines.all() if fuori(_centro(l.baseline or l.mask))]
+        part.lines.filter(pk__in=via).delete()
+        from .ritagli import salva_riquadro
+        salva_riquadro(part, x0, y0, x1, y1)
+        blocchi = 0
+        try:
+            for b in part.blocks.all():
+                if fuori(_centro(b.box)) and not part.lines.filter(block=b).exists():
+                    b.delete()
+                    blocchi += 1
+        except Exception:
+            pass
+        if hasattr(part, 'recalculate_ordering'):
+            try:
+                part.recalculate_ordering()
+            except Exception:
+                pass
+        from .indice import aggiorna
+        prima = Evento.objects.filter(fonte__documento=doc).count()
+        aggiorna([doc], log=lambda *_: None)
+        dopo = Evento.objects.filter(fonte__documento=doc).count()
+        msg = (f'Cancellate {len(via)} righe' + (f' e {blocchi} riquadri' if blocchi else '') +
+               f'. Archivio aggiornato: {max(0, prima - dopo)} voci tolte da questo registro.')
+        return JsonResponse({'messaggio': msg})
+    with part.image.open('rb') as f:
+        larghezza, altezza = Image.open(f).size
+    from .tabella import testi_pagina
+    try:
+        testi = testi_pagina(part)
+    except Exception:
+        testi = {}
+    righe = []
+    for l in part.lines.all():
+        pts = l.mask or l.baseline
+        if not pts:
+            continue
+        xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+        c = _centro(l.baseline or l.mask)
+        righe.append({'id': l.pk, 'x0': min(xs), 'y0': min(ys), 'x1': max(xs), 'y1': max(ys), 'cx': c[0], 'cy': c[1],
+                      'testo': (testi.get(l.pk) or ('', ''))[0] if isinstance(testi.get(l.pk), tuple) else str(testi.get(l.pk) or '')})
+    ordine = list(doc.parts.order_by('order').values_list('pk', flat=True))
+    i = ordine.index(part.pk)
+    return JsonResponse({'larghezza': larghezza, 'altezza': altezza, 'righe': righe,
+                         'prec': ordine[i - 1] if i > 0 else None, 'succ': ordine[i + 1] if i + 1 < len(ordine) else None})
+
+
+# ---------------------------------------------------------------- Striscia della pagina accanto
+BORDO = 0.05     # una riga «tocca il bordo» se arriva entro il 5% dal lato dell'immagine
+MIN_RIGHE = 3    # servono almeno 3 righe sullo stesso bordo per dire che è una colonna della pagina accanto
+
+
+def _larghezza(part):
+    from PIL import Image
+    chiave = f'elparet:larghezza:{part.pk}'
+    w = cache.get(chiave)
+    if w is None:
+        with part.image.open('rb') as f:
+            w = Image.open(f).size[0]
+        cache.set(chiave, w, 60 * 60 * 24 * 30)
+    return w
+
+
+def striscia(part):
+    """Righe della colonna della pagina accanto: strette e attaccate al bordo sinistro o destro dell'immagine.
+    Restituisce (lato, [pk delle righe]); lato = 'destra', 'sinistra' o ''."""
+    w = _larghezza(part)
+    dx, sx = [], []
+    for l in part.lines.all().only('pk', 'baseline', 'mask'):
+        pts = l.mask or l.baseline
+        if not pts:
+            continue
+        xs = [p[0] for p in pts]
+        x0, x1 = min(xs), max(xs)
+        if x1 - x0 > 0.35 * w:
+            continue                      # riga lunga: è della pagina vera
+        if x1 >= w * (1 - BORDO):
+            dx.append(l.pk)
+        elif x0 <= w * BORDO:
+            sx.append(l.pk)
+    lato, righe = max((('destra', dx), ('sinistra', sx)), key=lambda x: len(x[1]))
+    return (lato, righe) if len(righe) >= MIN_RIGHE else ('', [])
+
+
+def _togli(doc, parti):
+    """Cancella le strisce delle pagine date e aggiorna l'archivio del registro."""
+    tot = np = 0
+    for part in parti:
+        lato, righe = striscia(part)
+        if righe:
+            from .ritagli import salva_striscia
+            salva_striscia(part, lato, part.lines.filter(pk__in=righe).only('pk', 'baseline', 'mask'))
+            part.lines.filter(pk__in=righe).delete()
+            tot += len(righe)
+            np += 1
+            if hasattr(part, 'recalculate_ordering'):
+                try:
+                    part.recalculate_ordering()
+                except Exception:
+                    pass
+    if not tot:
+        return 'Nessuna striscia da togliere.'
+    from .indice import aggiorna
+    prima = Evento.objects.filter(fonte__documento=doc).count()
+    aggiorna([doc], log=lambda *_: None)
+    dopo = Evento.objects.filter(fonte__documento=doc).count()
+    return f'Tolte {tot} righe della pagina accanto da {np} pagine. Archivio aggiornato: {max(0, prima - dopo)} voci in meno.'
+
+
+@login_required
+def striscia_pagina(request, pk, part_pk):
+    part = _parte(request, pk, part_pk)
+    if request.method == 'POST':
+        return JsonResponse({'messaggio': _togli(part.document, [part])})
+    lato, righe = striscia(part)
+    return JsonResponse({'lato': lato, 'n': len(righe), 'righe': righe})
+
+
+@login_required
+def strisce_documento(request, pk):
+    doc = _doc(request, pk)
+    parti = list(doc.parts.order_by('order'))
+    if request.method == 'POST':
+        sel = set(json.loads(request.body or '{}').get('parti') or [p.pk for p in parti])
+        return JsonResponse({'messaggio': _togli(doc, [p for p in parti if p.pk in sel])})
+    out = []
+    for p in parti:
+        try:
+            lato, righe = striscia(p)
+        except Exception:
+            lato, righe = '', []
+        out.append({'id': p.pk, 'n': len(righe), 'lato': lato})
+    return JsonResponse({'pagine': out})

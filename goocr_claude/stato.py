@@ -40,6 +40,33 @@ def _durata_media(qs):
     return sum(durate) / len(durate) if durate else None
 
 
+LAG = 10   # kraken si ferma dopo ~10 epoche senza miglioramento (valore predefinito; la fine è una stima)
+
+
+def _addestramenti(user):
+    """Epoca e precisione dei modelli in addestramento; la storia delle epoche resta in cache per stimare la fine."""
+    from django.core.cache import cache
+    from core.models import OcrModel
+    out = []
+    for m in OcrModel.objects.filter(owner=user, training=True):
+        ep = getattr(m, 'training_epoch', None) or 0
+        acc = getattr(m, 'training_accuracy', None)
+        k = f'elparet:epoche:{m.pk}'
+        st = cache.get(k) or {}
+        if acc is not None:
+            st[str(ep)] = float(acc)
+            cache.set(k, st, 7 * 86400)
+        if st:
+            best_ep, best = max(((int(e), a) for e, a in st.items()), key=lambda x: (x[1], -x[0]))
+        else:
+            best_ep, best = ep, acc or 0
+        pc = lambda a: (a * 100 if a is not None and a <= 1 else a)
+        stima = max(ep + 1, best_ep + LAG)
+        out.append({'modello': m.name, 'epoca': ep, 'stima': stima, 'percento': round(100 * ep / stima),
+                    'precisione': pc(acc), 'migliore': pc(best), 'epoca_migliore': best_ep})
+    return out
+
+
 @login_required
 def stato(request):
     from reporting.models import TaskReport
@@ -76,7 +103,15 @@ def stato(request):
             if stime:
                 eta = sum(stime) / max(1, len(in_corso) or 1)
 
+    addestr = _addestramenti(request.user)
+
     def voce(r):
+        extra = {}
+        if r.workflow_state == 1 and _nome(r).startswith('Addestramento') and addestr:
+            a = addestr[0]
+            extra = {'avanzamento': f"epoca {a['epoca']} di ~{a['stima']} (stima)", 'percento': a['percento'],
+                     'log': (f"precisione {a['precisione']:.1f}% · migliore {a['migliore']:.1f}% all'epoca {a['epoca_migliore']}"
+                             if a['precisione'] is not None else 'prima epoca in corso') + f" · {a['modello']}"}
         if r.started_at:
             fine = r.done_at or ora
             secondi = (fine - r.started_at).total_seconds()
@@ -84,7 +119,7 @@ def stato(request):
             secondi = (ora - r.queued_at).total_seconds()
         return {'id': r.pk, 'nome': _nome(r), 'stato': STATI.get(r.workflow_state, '?'),
                 'codice': r.workflow_state, 'documento': r.document.name if r.document_id else '',
-                'secondi': int(secondi), 'log': _ultima_riga(r.messages)}
+                'secondi': int(secondi), 'log': _ultima_riga(r.messages), 'avanzamento': '', 'percento': None, **extra}
 
     return JsonResponse({
         'totale': totale, 'fatti': len(fatti), 'in_corso': len(in_corso), 'in_coda': len(in_coda),
@@ -93,6 +128,7 @@ def stato(request):
         'eta_secondi': int(eta) if eta is not None else None,
         'trascorso_secondi': int((ora - inizio).total_seconds()) if inizio else None,
         'lavori': [voce(r) for r in reversed(lotto)][:60],
+        'addestramenti': addestr,
     })
 
 
@@ -109,12 +145,16 @@ def registro(request, pk):
 
 PANNELLO = r"""
 
-<div id="gt" style="position:fixed;left:10px;bottom:10px;z-index:99998;width:calc(100vw - 560px);min-width:420px;
-font:12px system-ui,sans-serif;background:#fff;color:#222;border:1px solid #bbb;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.25);display:none">
- <div id="gt-h" style="padding:5px 8px;cursor:pointer;display:flex;gap:10px;align-items:center">
+<div id="gt" style="position:fixed;left:10px;bottom:10px;z-index:99998;width:calc(100vw - 340px);min-width:420px;
+font:12px Roboto,system-ui,sans-serif;background:#fff;color:#202124;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.3);overflow:hidden;display:none">
+ <div id="gt-h" style="padding:4px 8px;cursor:pointer;display:flex;gap:10px;align-items:center;background:#3c4043;color:#f1f3f4">
   <b id="gt-t" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Tabella</b>
-  <a id="gt-d" href="#" style="white-space:nowrap">CSV registro</a>
-  <a href="/goocr/claude/tabella/" target="_blank" style="white-space:nowrap">altri CSV</a>
+  <button id="gt-s" style="display:none;border:0;border-radius:12px;padding:1px 10px;background:#f1f3f4;color:#202124;font:500 12px Roboto,system-ui;cursor:pointer" title="Cancella le righe della colonna della pagina accanto (attaccate al bordo) e aggiorna l'archivio">&#9986; <span id="gt-sn"></span></button>
+  <button id="gt-i" style="border:0;border-radius:12px;padding:1px 10px;background:#f1f3f4;color:#202124;font:500 12px Roboto,system-ui;cursor:pointer" title="Pagina di interesse (probabili persone del tuo albero): segna con una nota">&#9734; interesse</button>
+  <a id="gt-d" href="#" style="white-space:nowrap;color:#f1f3f4">CSV registro</a>
+  <a href="/goocr/claude/tabella/" target="_blank" style="white-space:nowrap;color:#f1f3f4">altri CSV</a>
+  <select id="gt-pos" title="Disposizione della tabella" style="font:12px Roboto,system-ui;padding:0 2px;border-radius:4px">
+   <option value="sotto">tabella sotto</option><option value="destra">tabella a destra</option><option value="mini">tabella chiusa</option></select>
  </div>
  <div id="gt-b" style="display:none;max-height:34vh;overflow:auto;border-top:1px solid #ddd"></div>
 </div>
@@ -127,6 +167,19 @@ font:12px system-ui,sans-serif;background:#fff;color:#222;border:1px solid #bbb;
  function carica(){
   var m=location.pathname.match(rx); if(!m){el('gt').style.display='none';return}
   if(m[2]===ultima)return; ultima=m[2]; el('gt').style.display='block';
+  var su='/documenti/'+m[1]+'/pagina/'+m[2]+'/striscia.json';
+  var ck=function(){return (document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||''};
+  fetch('/interesse/segna.json?parte='+m[2],{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(x){var b=el('gt-i');
+   function mostra(){b.innerHTML=x.manuale==='si'?'&#9733; segnata'+(x.nota?': '+esc(x.nota.slice(0,40)):''):x.manuale==='no'?'&#10005; esclusa':(x.stelle?x.stelle+' interesse':'&#9734; interesse');b.title=(x.motivo||'')+(x.nota?' · nota: '+x.nota:'')}
+   mostra();b.onclick=function(e){e.stopPropagation();var n=prompt('Pagina di interesse: perché è importante? (vuoto = togli il segno)'+(x.motivo?'\n\nAutomatico: '+x.motivo:''),x.nota||'');if(n===null)return;
+    fetch('/interesse/segna.json',{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':ck(),'Content-Type':'application/json'},
+     body:JSON.stringify(n.trim()?{parte:+m[2],manuale:'si',nota:n}:{parte:+m[2],manuale:'',nota:''})}).then(function(r){return r.json()}).then(function(y){x.manuale=y.manuale;x.nota=y.nota;mostra()})}}).catch(function(){});
+  fetch(su,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(s){var b=el('gt-s');
+   if(!s.n){b.style.display='none';return}
+   el('gt-sn').textContent='Togli '+s.n+' righe della pagina accanto ('+s.lato+')';b.style.display='inline-block';
+   b.onclick=function(e){e.stopPropagation();if(!confirm('Cancellare le '+s.n+' righe attaccate al bordo '+s.lato+'? Non si può annullare.'))return;
+    var c=(document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||'';b.disabled=true;el('gt-sn').textContent='tolgo e aggiorno l\u2019archivio…';
+    fetch(su,{method:'POST',credentials:'same-origin',headers:{'X-CSRFToken':c,'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.json()}).then(function(x){alert(x.messaggio);location.reload()})}}).catch(function(){});
   el('gt-d').href='/goocr/claude/tabella/documento/'+m[1]+'.csv';
   fetch('/goocr/claude/tabella/pagina/'+m[2]+'.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
    var av=d.righe.filter(function(r){return r.avvisi}).length;
@@ -135,8 +188,8 @@ font:12px system-ui,sans-serif;background:#fff;color:#222;border:1px solid #bbb;
    else{
     var c=[['cognome','Cognome'],['nomi','Nomi'],['padre','Padre'],['coniuge_cognome','Coniuge'],['coniuge_nomi',''],['data_iso','Data'],['foglio','Fog.'],['atto','Atto'],['avvisi','Note']];
     if(d.tipo!=='matrimonio')c=c.filter(function(x){return x[0].indexOf('coniuge')<0});
-    var h='<table style="border-collapse:collapse;width:100%"><tr>'+c.map(function(x){return '<th style="text-align:left;padding:2px 6px;border-bottom:1px solid #ccc;position:sticky;top:0;background:#f4f4f4">'+x[1]+'</th>'}).join('')+'</tr>';
-    d.righe.forEach(function(r){h+='<tr title="'+esc(r.testo_nome+'  |  '+r.testo_data+'  ('+r.trascrizione+')')+'"'+''+'>'+c.map(function(x){return '<td style="padding:2px 6px;border-bottom:1px solid #eee">'+esc(r[x[0]])+'</td>'}).join('')+'</tr>'});
+    var h='<table style="border-collapse:collapse;width:100%"><tr>'+c.map(function(x){return '<th style="text-align:left;padding:2px 6px;position:sticky;top:0;background:#5f6368;color:#fff;font-weight:500">'+x[1]+'</th>'}).join('')+'</tr>';
+    d.righe.forEach(function(r){h+='<tr title="'+esc(r.testo_nome+'  |  '+r.testo_data+'  ('+r.trascrizione+')')+'"'+''+'>'+c.map(function(x){return '<td style="padding:2px 6px;border-top:1px solid #dadce0;border-left:1px solid #dadce0;white-space:nowrap">'+esc(r[x[0]])+'</td>'}).join('')+'</tr>'});
     el('gt-b').innerHTML=h+'</table>';
    }
    el('gt-b').style.display=aperta?'block':'none';
@@ -145,66 +198,16 @@ font:12px system-ui,sans-serif;background:#fff;color:#222;border:1px solid #bbb;
  document.addEventListener('DOMContentLoaded',function(){
   el('gt-h').onclick=function(e){if(e.target.tagName==='A')return; aperta=!aperta;
    try{localStorage.setItem('gt-aperta',aperta?'1':'0')}catch(x){} el('gt-b').style.display=aperta?'block':'none'};
-  carica(); setInterval(carica,1500);
- });
-})();
-</script>
-<div id="gp" style="position:fixed;right:10px;bottom:10px;z-index:99999;width:520px;max-width:calc(100vw - 20px);
-font:12px system-ui,sans-serif;background:#fff;color:#222;border:1px solid #bbb;border-radius:6px;
-box-shadow:0 2px 10px rgba(0,0,0,.25);display:none">
- <div id="gp-h" style="padding:5px 8px;cursor:pointer;display:flex;gap:8px;align-items:center">
-  <b id="gp-t" style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Lavori</b>
-  <select id="gp-g" title="Dove girano segmentazione e trascrizione" style="font:11px system-ui;padding:0 2px">
-   <option value="auto">GPU: auto</option><option value="gpu">GPU: sempre</option><option value="cpu">GPU: mai (CPU)</option></select>
-  <span id="gp-x" title="nascondi" style="cursor:pointer;padding:0 4px">&#x2715;</span>
- </div>
- <div style="height:6px;background:#e5e5e5;margin:0 8px 5px"><div id="gp-b" style="height:6px;width:0;background:#28a745;transition:width .5s"></div></div>
- <div id="gp-gi" style="padding:0 8px 4px;color:#666;font-size:11px"></div>
- <div id="gp-l" style="display:none;max-height:45vh;overflow:auto;border-top:1px solid #ddd"></div>
- <pre id="gp-log" style="display:none;margin:0;max-height:30vh;overflow:auto;background:#111;color:#ddd;padding:6px;font:11px monospace;white-space:pre-wrap"></pre>
-</div>
-<script>
-(function(){
- var B='/goocr/claude/', aperto=false, chiuso=false, ultimo=0, timer;
- try{aperto=localStorage.getItem('gp-aperto')==='1'}catch(e){}
- function t(s){if(s==null)return'?';s=Math.round(s);if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min '+(s%60)+' s';return Math.floor(m/60)+' h '+(m%60)+' min'}
- var C={0:'#999',1:'#007bff',2:'#dc3545',3:'#28a745',4:'#6c757d'};
- function el(i){return document.getElementById(i)}
- function giro(){
-  fetch(B+'stato.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
-   var p=el('gp'); var attivi=d.in_corso+d.in_coda;
-   p.style.display=chiuso?'none':'block';
-   var testo=!d.totale?'Nessun lavoro in corso':attivi?('&#9654; '+d.in_corso+' in corso &middot; '+d.in_coda+' in coda &middot; '+d.fatti+'/'+d.totale+' ('+d.percento+'%)'
-     +(d.eta_secondi!=null?' &middot; ~'+t(d.eta_secondi)+' alla fine':'')):('&#10003; Finito: '+d.fatti+' lavori'+(d.errori?' &middot; <span style="color:#dc3545">'+d.errori+' errori</span>':''));
-   if(attivi&&d.errori)testo+=' &middot; <span style="color:#dc3545">'+d.errori+' errori</span>';
-   el('gp-t').innerHTML=testo; el('gp-b').style.width=d.percento+'%';
-   el('gp-b').style.background=d.errori?'#dc3545':'#28a745';
-   var h='';
-   d.lavori.forEach(function(v){
-    h+='<div data-id="'+v.id+'" style="padding:3px 8px;border-bottom:1px solid #eee;cursor:pointer">'
-     +'<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:'+C[v.codice]+';margin-right:5px"></span>'
-     +'<b>'+v.nome+'</b> &middot; '+v.stato+' &middot; '+t(v.secondi)+(v.documento?' &middot; <span style="color:#666">'+v.documento.replace(/</g,'&lt;')+'</span>':'')
-     +(v.log?'<div style="color:#666;font:11px monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+v.log.replace(/</g,'&lt;')+'</div>':'')+'</div>'});
-   el('gp-l').innerHTML=h; el('gp-l').style.display=aperto?'block':'none';
-   clearTimeout(timer); timer=setTimeout(giro, attivi?3000:15000);
-  }).catch(function(){clearTimeout(timer); timer=setTimeout(giro,15000)});
- }
- document.addEventListener('DOMContentLoaded',function(){
-  el('gp-h').onclick=function(e){if(e.target.id==='gp-x'){chiuso=true;el('gp').style.display='none';return}
-   aperto=!aperto;try{localStorage.setItem('gp-aperto',aperto?'1':'0')}catch(x){}
-   el('gp-l').style.display=aperto?'block':'none'; if(!aperto)el('gp-log').style.display='none'};
-  el('gp-l').onclick=function(e){var r=e.target.closest('[data-id]'); if(!r)return;
-   fetch(B+'stato/'+r.dataset.id+'.json',{credentials:'same-origin'}).then(function(x){return x.json()}).then(function(d){
-    var g=el('gp-log'); g.textContent=d.nome+' ('+d.stato+')\n\n'+d.messaggi; g.style.display='block'; g.scrollTop=g.scrollHeight})};
-  function gpu(m){var o={credentials:'same-origin'};
-   if(m){var c=(document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||'';
-    o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':c};o.body=JSON.stringify({modo:m})}
-   fetch(B+'gpu.json',o).then(function(r){return r.json()}).then(function(d){
-    el('gp-g').value=d.modo; el('gp-gi').textContent='Prossimi lavori su: '+(d.dispositivo==='cpu'?'processore':'scheda video')+' ('+d.motivo+')'})}
-  el('gp-g').onclick=function(e){e.stopPropagation()};
-  el('gp-g').onchange=function(){gpu(this.value)};
-  gpu(); setInterval(function(){if(!chiuso)gpu()},15000);
-  giro();
+  var pos='sotto';try{pos=localStorage.getItem('gt-pos')||'sotto'}catch(e){}
+  function disponi(){var g=el('gt'),b=el('gt-b'),aperta2=pos!=='mini';el('gt-pos').value=pos;
+   if(pos==='destra'){g.style.cssText+=';left:auto;right:0;top:52px;bottom:28px;width:34vw;min-width:320px;border-radius:8px 0 0 8px;display:flex;flex-direction:column';b.style.maxHeight='none';b.style.flex='1 1 auto'}
+   else{g.style.cssText+=';left:10px;right:auto;top:auto;bottom:10px;width:calc(100vw - 340px);min-width:420px;border-radius:8px;flex-direction:column';b.style.maxHeight='34vh';b.style.flex=''}
+   b.style.display=aperta2?'block':'none';aperta=aperta2;
+   document.body.style.paddingRight=(pos==='destra'&&g.style.display!=='none')?'34vw':'';
+   document.body.style.paddingBottom=(pos==='sotto'&&g.style.display!=='none')?'36vh':''}
+  el('gt-pos').onclick=function(e){e.stopPropagation()};
+  el('gt-pos').onchange=function(){pos=this.value;try{localStorage.setItem('gt-pos',pos)}catch(x){}disponi()};
+  carica(); setInterval(function(){carica();disponi()},1500); setTimeout(disponi,300);
  });
 })();
 </script>
@@ -214,6 +217,7 @@ box-shadow:0 2px 10px rgba(0,0,0,.25);display:none">
 
 # ---------------------------------------------------------------- marchio elParet
 from .logo_dati import MARCA as LOGO
+_RX_BODY = re.compile(rb'<body[^>]*>', re.I)
 _RX_BRAND = re.compile(rb'(<a class="navbar-brand"[^>]*>)\s*<img[^>]*escriptorium[^>]*>\s*eScriptorium\s*(</a>)', re.I)
 
 
@@ -244,6 +248,12 @@ class PannelloMiddleware:
                         response['Content-Length'] = str(len(response.content))
                     return response
                 response.content = marca(response.content)
+                if getattr(request, 'user', None) and request.user.is_authenticated:
+                    from .ui import barra
+                    m = _RX_BODY.search(response.content)
+                    if m:
+                        scheda = 'documenti' if request.path.startswith('/document') else ''
+                        response.content = response.content[:m.end()] + barra(request, scheda) + response.content[m.end():]
                 if response.has_header('Content-Length'):
                     response['Content-Length'] = str(len(response.content))
         except Exception:

@@ -18,17 +18,41 @@ class GoocrClaudeConfig(AppConfig):
         try:
             urls = import_module(settings.ROOT_URLCONF)
             if not getattr(urls, '_goocr_claude', False):
-                from . import archivio, pagine
+                from . import archivio, interesse, lotto, pagine, statistiche
                 urls.urlpatterns[0:0] = [
                     path('', pagine.archivio, name='elparet-home'),        # la home diventa l'archivio
                     path('archivio/dati.json', pagine.archivio_dati),
+                    path('archivio/excel/immagini.json', pagine.excel_immagini),
                     path('archivio/aggiorna.json', pagine.archivio_aggiorna),
                     path('archivio/evento/<int:pk>.json', pagine.evento_dati),
+                    path('archivio/riga/<int:line_pk>.png', pagine.riga_immagine),
                     path('archivio/evento/<int:pk>/', archivio.evento, name='elparet-evento'),
+                    path('progetti/', lotto.progetti, name='elparet-progetti'),
+                    path('progetti/dati.json', lotto.progetti_dati),
+                    path('progetti/modifica.json', lotto.progetti_modifica),
+                    path('progetti/unisci.json', lotto.progetti_unisci),
+                    path('interesse/', interesse.interesse, name='elparet-interesse'),
+                    path('interesse/dati.json', interesse.interesse_dati),
+                    path('interesse/albero.json', interesse.interesse_albero),
+                    path('interesse/ricalcola.json', interesse.interesse_ricalcola),
+                    path('interesse/segna.json', interesse.interesse_segna),
+                    path('interesse/campagna.json', interesse.interesse_campagna),
+                    path('statistiche/', statistiche.statistiche, name='elparet-statistiche'),
+                    path('statistiche/dati.json', statistiche.statistiche_dati),
+                    path('lotto/', lotto.lotto, name='elparet-lotto'),
+                    path('lotto/carica.json', lotto.lotto_carica),
+                    path('lotto/avvia.json', lotto.lotto_avvia),
+                    path('lotto/stato.json', lotto.lotto_stato),
+                    path('lotto/svuota.json', lotto.lotto_svuota),
                     path('documenti/', pagine.documenti, name='elparet-documenti'),
                     path('documenti/dati.json', pagine.documenti_dati),
+                    path('documenti/trascrivi.json', pagine.documenti_trascrivi),
                     path('documenti/<int:pk>/', pagine.pagine, name='elparet-pagine'),
                     path('documenti/<int:pk>/dati.json', pagine.pagine_dati),
+                    path('documenti/<int:pk>/strisce.json', pagine.strisce_documento),
+                    path('documenti/<int:pk>/pagina/<int:part_pk>/striscia.json', pagine.striscia_pagina),
+                    path('documenti/<int:pk>/pagina/<int:part_pk>/ritaglia/', pagine.ritaglia),
+                    path('documenti/<int:pk>/pagina/<int:part_pk>/ritaglia/dati.json', pagine.ritaglia_dati),
                     path('anteprima/<int:part_pk>.jpg', pagine.anteprima),
                     path('lavori/', pagine.lavori, name='elparet-lavori'),
                     path('archivio/excel/', archivio.excel, name='elparet-excel'),
@@ -51,6 +75,11 @@ class GoocrClaudeConfig(AppConfig):
             post_save.connect(nuovo_documento, sender=Document, weak=False, dispatch_uid='elparet_etichette')
         except Exception:
             log.exception('elParet: impossibile collegare le etichette automatiche')
+        try:
+            from . import ritagli
+            ritagli.collega_segnali()
+        except Exception:
+            log.exception('elParet: impossibile collegare la pulizia dopo la segmentazione')
         try:
             from . import gpu
             gpu.collega_segnali()

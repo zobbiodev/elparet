@@ -80,29 +80,47 @@ CATEGORIE = ['Atti di nascita', 'Atti di morte', 'Atti di matrimonio', 'Allegati
 QUOTE_PREDEFINITE = {'Atti di nascita': 8, 'Atti di morte': 8, 'Atti di matrimonio': 6, 'Allegati': 8, 'Indici': 6}
 
 
-def _scegli(user, progetto_id, trascr, quote, max_per_reg, righe_min):
+def _scegli(user, progetto_id, trascr, quote, max_per_reg, righe_min, registro_id=0, diag=None):
     """quote: {categoria: numero di pagine}. Esclude copertine, frontespizi e pagine vuote."""
     from .categorie import NON_UTILI, categoria_campagna
     from core.models import DocumentPart, LineTranscription
     docs = _documenti(user)
     if progetto_id:
         docs = docs.filter(project_id=progetto_id)
+    if registro_id:
+        docs = docs.filter(pk=registro_id)
     candidati = []
     cat_doc = {}
+    d = diag if diag is not None else {}
+    for k in ('pagine', 'non_utili', 'quota_zero', 'senza_trascrizione', 'poche_righe', 'gia_claude'):
+        d[k] = 0
     for part in DocumentPart.objects.filter(document__in=docs, order__gte=2).select_related('document', 'typology'):
+        d['pagine'] += 1
         if part.typology_id and part.typology.name in NON_UTILI:
+            d['non_utili'] += 1
             continue
         if part.document_id not in cat_doc:
             cat_doc[part.document_id] = categoria_campagna(part.document)
+            if registro_id and quote.get(cat_doc[part.document_id], 0) <= 0:
+                # registro scelto a mano, ma di una categoria senza quota (es. «Altro»): vale la quota più alta
+                quote = dict(quote)
+                quote[cat_doc[part.document_id]] = max(list(quote.values()) + [8])
         if quote.get(cat_doc[part.document_id], 0) <= 0:
+            d['quota_zero'] += 1
+            d.setdefault('cat', cat_doc[part.document_id])
             continue
         q = LineTranscription.objects.filter(line__document_part=part)
         st = q.filter(transcription__name=trascr).exclude(content='').aggregate(
             conf=Avg('avg_confidence'), n=Count('pk'))
-        if not st['n'] or st['n'] < righe_min:
+        if not st['n']:
+            d['senza_trascrizione'] += 1
+            continue
+        if st['n'] < righe_min:
+            d['poche_righe'] += 1
             continue
         claude = q.filter(transcription__name=TRASCRIZIONE).exclude(content='').count()
         if claude >= st['n'] * 0.5:
+            d['gia_claude'] += 1
             continue                     # pagina già letta da Claude
         candidati.append((st['conf'] or 0, st['n'], part))
     # per ogni registro: pagine nel quartile basso di confidenza, non le peggiori in assoluto
@@ -127,6 +145,53 @@ def _scegli(user, progetto_id, trascr, quote, max_per_reg, righe_min):
                        'conf': round(100 * conf, 1), 'righe': n, 'cat': cat})
     scelte.sort(key=lambda s: (s['doc'], s['pag']))
     return scelte
+
+
+def _scheda(part, trascr, cat):
+    from core.models import LineTranscription
+    st = (LineTranscription.objects.filter(line__document_part=part, transcription__name=trascr).exclude(content='')
+          .aggregate(conf=Avg('avg_confidence'), n=Count('pk')))
+    n = st['n'] or part.lines.count()
+    return {'part': part.pk, 'doc': part.document.name, 'pag': part.order + 1,
+            'conf': round(100 * (st['conf'] or 0), 1), 'righe': n, 'cat': cat}
+
+
+def pagine_interesse(user, progetto_id=0, gia=(), registro_id=0):
+    """Pagine segnate (a mano o ★★ e più in automatico), non escluse, non ancora lette da Claude."""
+    from core.models import DocumentPart, LineTranscription
+    from .models import Interesse
+    from .interesse import livello_pagina
+    docs = _documenti(user)
+    if progetto_id:
+        docs = docs.filter(project_id=progetto_id)
+    if registro_id:
+        docs = docs.filter(pk=registro_id)
+    out = []
+    for i in Interesse.objects.filter(parte__document__in=docs).exclude(manuale='no').select_related('parte__document'):
+        if livello_pagina(i) < 2 or i.parte_id in gia:
+            continue
+        p = i.parte
+        tot = p.lines.count()
+        claude = LineTranscription.objects.filter(line__document_part=p, transcription__name=TRASCRIZIONE).exclude(content='').count()
+        if tot and claude < tot * 0.5:
+            out.append(p)
+    return out
+
+
+def crea_da_parti(user, part_pks, trascr):
+    """Campagna con le pagine scelte (da «Pagine di interesse»). Restituisce l'id."""
+    from core.models import DocumentPart
+    parti = list(DocumentPart.objects.filter(pk__in=part_pks, document__in=_documenti(user))
+                 .select_related('document').order_by('document__name', 'order'))
+    if not parti:
+        raise ValueError('Nessuna pagina scelta.')
+    scelte = [_scheda(p, trascr, 'Interesse') for p in parti]
+    c = {'id': uuid.uuid4().hex[:8], 'creata': time.strftime('%d/%m %H:%M'), 'trascrizione': trascr or '(nessuna)',
+         'lotti': _dividi(scelte, 150, 6)}
+    tutte = _campagne(user)
+    tutte.insert(0, c)
+    _salva(user, tutte[:20])
+    return c['id']
 
 
 def _dividi(scelte, righe_lotto, pagine_lotto):
@@ -191,13 +256,41 @@ def campagne(request):
         try:
             p = request.POST
             quote = {c: int(p.get('quota_' + str(i), 0) or 0) for i, c in enumerate(CATEGORIE)}
-            scelte = _scegli(request.user, int(p.get('progetto') or 0), p['trascrizione'],
-                             quote, int(p.get('per_registro', 3)), int(p.get('righe_min', 15)))
+            reg = int(p.get('registro') or 0)
+            # un solo registro: il tetto per registro non serve, valgono le quote per categoria
+            per_reg = 10 ** 6 if reg else int(p.get('per_registro', 3))
+            diag = {}
+            trasc = p['trascrizione']
+            if reg:
+                # registro scelto: la trascrizione deve esistere in quel registro; se il modello scelto non l'ha
+                # mai trascritto, si usa quella kraken che il registro ha davvero (la più completa)
+                from core.models import LineTranscription, Transcription
+                nel_reg = dict(Transcription.objects.filter(document_id=reg, name__startswith='kraken:')
+                               .values_list('name', 'pk'))
+                if nel_reg and trasc not in nel_reg:
+                    trasc = max(nel_reg, key=lambda n: LineTranscription.objects.filter(
+                        transcription_id=nel_reg[n]).exclude(content='').count())
+                elif not nel_reg:
+                    raise ValueError('questo registro non ha ancora nessuna trascrizione kraken: '
+                                     'trascrivilo prima con un modello (Segmentazione e trascrizione)')
+            scelte = _scegli(request.user, int(p.get('progetto') or 0), trasc,
+                             quote, per_reg, int(p.get('righe_min', 15)), reg, diag)
+            if p.get('interesse'):
+                from core.models import DocumentPart
+                gia = {x['part'] for x in scelte}
+                scelte += [_scheda(pp, trasc, 'Interesse')
+                           for pp in pagine_interesse(request.user, int(p.get('progetto') or 0), gia, reg)]
+                scelte.sort(key=lambda x: (x['doc'], x['pag']))
             if not scelte:
-                raise ValueError('nessuna pagina candidata (tutte già lette da Claude o senza trascrizione del modello)')
+                raise ValueError(
+                    f'nessuna pagina candidata. Pagine esaminate: {diag.get("pagine", 0)} (dalla 3ª in poi); '
+                    f'copertine/vuote: {diag.get("non_utili", 0)}; categoria con quota 0'
+                    + (f' ({diag["cat"]})' if diag.get('cat') else '') + f': {diag.get("quota_zero", 0)}; '
+                    f'senza la trascrizione «{trasc}»: {diag.get("senza_trascrizione", 0)}; '
+                    f'con meno righe del minimo: {diag.get("poche_righe", 0)}; già lette da Claude: {diag.get("gia_claude", 0)}')
             lotti = _dividi(scelte, int(p.get('righe_lotto', 150)), int(p.get('pagine_lotto', 6)))
             c = {'id': uuid.uuid4().hex[:8], 'creata': time.strftime('%d/%m %H:%M'),
-                 'trascrizione': p['trascrizione'], 'lotti': lotti}
+                 'trascrizione': trasc, 'lotti': lotti}
             tutte = _campagne(request.user); tutte.insert(0, c); _salva(request.user, tutte[:20])
             return redirect(f'{c["id"]}/')
         except Exception as e:
@@ -208,6 +301,9 @@ def campagne(request):
                       .values_list('name', flat=True)))
     opt_p = '<option value="0">tutti</option>' + ''.join(
         f'<option value="{k}">{html.escape(v)}</option>' for k, v in sorted(progetti.items(), key=lambda kv: kv[1]))
+    opt_r = '<option value="0">tutti i registri del comune</option>' + ''.join(
+        f'<option value="{d.pk}" data-c="{d.project_id or ""}">{html.escape(d.name)}</option>'
+        for d in sorted(docs, key=lambda d: (progetti.get(d.project_id, '').lower(), d.name)))
     opt_t = ''.join(f'<option{" selected" if i == len(nomi) - 1 else ""}>{html.escape(n)}</option>' for i, n in enumerate(nomi))
     elenco = ''.join(
         f'<tr><td><a href="{c["id"]}/">{c["creata"]}</a></td><td>{html.escape(c["trascrizione"])}</td>'
@@ -216,16 +312,23 @@ def campagne(request):
                  '<h1>Campagne di trascrizione con Claude</h1>' + msg +
                  '<form method="post" class="box">{% csrf_token %}<input type="hidden" name="azione" value="crea">'
                  '<table>'
-                 f'<tr><td>Progetto</td><td><select name="progetto">{opt_p}</select></td></tr>'
+                 f'<tr><td>Comune</td><td><select name="progetto" id="comune">{opt_p}</select></td></tr>'
+                 f'<tr><td>Solo un registro</td><td><select name="registro" id="registro">{opt_r}</select>'
+                 ' <span style="color:#888">se scelto, il «massimo per registro» non vale: contano le quote per categoria</span></td></tr>'
                  f'<tr><td>Trascrizione del modello</td><td><select name="trascrizione">{opt_t}</select></td></tr>'
                  '<tr><td>Pagine per categoria</td><td>' + ' '.join(
                      f'{c} <input name="quota_{i}" value="{QUOTE_PREDEFINITE[c]}" size="2">' for i, c in enumerate(CATEGORIE)) +
                  ' <span style="color:#888">(le più incerte; escluse copertine, frontespizi e pagine vuote)</span></td></tr>'
+                 '<tr><td>Pagine di interesse</td><td><label><input type="checkbox" name="interesse" value="1" checked> aggiungi tutte quelle '
+                 'segnate (a mano o ★★ e più) non ancora lette da Claude, oltre alle quote</label></td></tr>'
                  '<tr><td>Massimo per registro</td><td><input name="per_registro" value="3" size="4"> pagine</td></tr>'
                  '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="15" size="4"> (salta le pagine quasi vuote)</td></tr>'
                  '<tr><td>Dimensione lotto</td><td>max <input name="righe_lotto" value="150" size="4"> righe e '
                  '<input name="pagine_lotto" value="6" size="3"> pagine</td></tr>'
                  '</table><button>Scegli le pagine e crea i lotti</button></form>'
+                 '<script>(function(){var c=document.getElementById("comune"),r=document.getElementById("registro");'
+                 'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=o.value=="0"||v=="0"||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
+                 'if(r.selectedOptions[0]&&r.selectedOptions[0].disabled)r.value="0"}c.onchange=f;f()})()</script>'
                  '<h2 style="font-size:16px">Campagne precedenti</h2><table><tr><th>Creata</th><th>Trascrizione</th>'
                  '<th>Lotti</th><th>Pagine</th></tr>' + elenco + '</table>'
                  '<p><a href="../">scambio per singolo documento</a> | <a href="/">eScriptorium</a></p>')

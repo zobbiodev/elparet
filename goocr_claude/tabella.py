@@ -76,7 +76,8 @@ def testi_pagina(part):
     for lt in LineTranscription.objects.filter(line__document_part=part).exclude(content='').select_related('transcription'):
         nome = lt.transcription.name
         prio = ((3, 0) if nome.startswith('Manuale - ') else (2, 0) if nome == 'Claude'
-                else ((1, ver(nome)) if nome.startswith('kraken:') else (0, 0)))
+                else ((1, int(any(v in nome.lower() for v in ('indici', 'nati', 'morti', 'matrimoni', 'allegati'))), ver(nome))
+                      if nome.startswith('kraken:') else (0, 0)))
         if lt.line_id not in scelte or prio > scelte[lt.line_id][0]:
             scelte[lt.line_id] = (prio, lt.content, nome)
     return {k: (v[1], v[2]) for k, v in scelte.items()}
