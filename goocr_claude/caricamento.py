@@ -163,7 +163,7 @@ def _pagina(request, messaggio=''):
     opt_tipi = ''.join(f'<option value="{t}">{t.replace("_", " ")}</option>' for t in TIPI)
     corpo = (
         '<div class="col"><div class="row wrap small" style="gap:8px;align-items:center"><h1 style="margin:0">Caricamento</h1>'
-        '<a class="btn btn-o btn-s" href="/goocr/claude/antenati/">Apri Antenati (frame)</a></div>'
+        '<a class="btn btn-o btn-s" href="/goocr/claude/antenati/">Antenati</a></div>'
         + (f'<div class="small">{messaggio}</div>' if messaggio else '') +
         '<div class="card flat"><form method="post" enctype="multipart/form-data" class="row wrap small" style="gap:6px;align-items:center">'
         f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
@@ -278,15 +278,13 @@ def _segnalibro():
 
 @login_required
 def antenati(request):
-    """Antenati in un frame, nel tuo browser e con la tua sessione: si naviga qui, si scarica con lo script.
-    Il frame non può essere letto da elParet (è un altro sito): niente download automatici da qui."""
+    """Segnalibro per scaricare i registri di Antenati: si trascina una volta nella barra dei segnalibri,
+    poi si clicca sulla pagina di Antenati nel proprio browser (con la propria sessione)."""
     corpo = (
         '<div class="col"><div class="row wrap small" style="gap:8px;align-items:center">'
         '<h1 style="margin:0">Antenati</h1>'
-        '<a class="btn btn-o btn-s" href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Apri in una scheda</a>'
-        f'<a class="btn btn-f btn-s" href="{_segnalibro()}" title="Trascinalo nella barra dei segnalibri, poi cliccalo sulla pagina di Antenati">'
-        '<span class="ms">download</span>Scarica registri (trascina in segnalibri)</a>'
-        '<span class="muted">Se la pagina resta vuota, il sito non permette di mostrarlo qui: usa «Apri in una scheda».</span></div>'
-        '<iframe src="https://antenati.cultura.gov.it/" title="Antenati" '
-        'style="width:100%;height:calc(100vh - 170px);border:1px solid var(--ln);border-radius:8px;margin-top:8px"></iframe></div>')
+        '<a class="btn btn-o btn-s" href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Apri Antenati</a>'
+        f'<a class="btn btn-f btn-s" href="{_segnalibro()}" title="Trascinalo nella barra dei segnalibri">Registri Antenati</a>'
+        '<span class="muted">Trascina «Registri Antenati» nella barra dei segnalibri. Poi, su Antenati, cerca il comune e clicca il segnalibro.</span>'
+        '</div></div>')
     return guscio(request, 'Antenati', 'upload', corpo)

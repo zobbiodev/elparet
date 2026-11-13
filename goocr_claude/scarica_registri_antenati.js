@@ -1,8 +1,8 @@
 /*
  Scarica registri da Antenati, un file ZIP per registro (uso personale di ricerca).
- Si avvia con il tasto «Scarica registri» della scheda Antenati di elParet, trascinato nella barra dei segnalibri.
- Apri la pagina di Antenati nella scheda e clicca il segnalibro: appare il pannello in alto a destra.
- Scrivi il comune, premi Cerca, poi Scarica per ogni registro (pagine vuoto = tutte, oppure es. 12-20).
+ Si avvia con il segnalibro «Registri Antenati» trascinato dalla scheda Antenati di elParet.
+ Apri Antenati in una scheda, cerca il comune, clicca il segnalibro: appare il pannello in alto a destra.
+ Pagine vuoto = tutte, oppure es. 12-20. «Scarica tutti» mette in coda i registri visibili non ancora scaricati.
  Gli ZIP finiscono nei Download: caricali nella scheda Caricamento di elParet.
 */
 (() => {
@@ -12,30 +12,32 @@
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
   const oggi = () => new Date().toLocaleDateString('it-IT');
+  const durata = s => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s';
 
   const stile = document.createElement('style');
   stile.textContent =
-    '#azd{position:fixed;top:8px;right:8px;width:min(640px,calc(100vw - 16px));max-height:calc(100vh - 16px);display:flex;flex-direction:column;background:#fffdf8;color:#24211c;border:1px solid #b9ae98;box-shadow:0 6px 24px rgba(0,0,0,.25);font:12px/1.3 system-ui,sans-serif;z-index:2147483647}' +
+    '#azd{position:fixed;top:6px;right:6px;width:min(1000px,calc(100vw - 12px));max-height:calc(100vh - 12px);display:flex;flex-direction:column;background:#fffdf8;color:#24211c;border:1px solid #b9ae98;box-shadow:0 6px 24px rgba(0,0,0,.25);font:11.5px/1.25 system-ui,sans-serif;z-index:2147483647}' +
     '#azd *{box-sizing:border-box}' +
-    '#azd .h{display:flex;gap:4px;align-items:center;padding:5px 8px;background:#6b3e26;color:#fff}' +
+    '#azd .h{display:flex;gap:4px;align-items:center;padding:4px 8px;background:#6b3e26;color:#fff}' +
     '#azd .h b{flex:1}' +
-    '#azd button{font:inherit;cursor:pointer;border:1px solid #6b3e26;background:#6b3e26;color:#fff;padding:2px 8px;border-radius:3px}' +
+    '#azd button{font:inherit;cursor:pointer;border:1px solid #6b3e26;background:#6b3e26;color:#fff;padding:1px 7px;border-radius:3px}' +
     '#azd button.g{background:transparent;color:#6b3e26}' +
     '#azd .h button{background:transparent;border-color:#fff;color:#fff}' +
     '#azd button:disabled{opacity:.5;cursor:default}' +
-    '#azd input{font:inherit;padding:2px 5px;border:1px solid #b9ae98;background:#fff;color:#24211c;min-width:0}' +
-    '#azd .f{display:flex;gap:4px;padding:4px 8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #ddd6c8}' +
+    '#azd input{font:inherit;padding:1px 4px;border:1px solid #b9ae98;background:#fff;color:#24211c;min-width:0}' +
+    '#azd .f{display:flex;gap:4px;padding:3px 8px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #ddd6c8}' +
     '#azd .l{overflow:auto;flex:1}' +
     '#azd table{width:100%;border-collapse:collapse}' +
-    '#azd td{padding:3px 6px;border-bottom:1px solid #eee6d8;vertical-align:middle}' +
-    '#azd td.n{width:100%}' +
-    '#azd .m{color:#6c665b;font-size:11px}' +
+    '#azd th{position:sticky;top:0;background:#efe7d8;text-align:left;font-weight:600;padding:2px 5px;border-bottom:1px solid #b9ae98}' +
+    '#azd td{padding:2px 5px;border-bottom:1px solid #eee6d8;vertical-align:middle;white-space:nowrap}' +
+    '#azd td.t{white-space:normal;min-width:220px}' +
+    '#azd .m{color:#6c665b;font-size:10.5px}' +
     '#azd .ok td{background:#f3f7f1}' +
-    '#azd .pg{width:72px}' +
-    '#azd .st{font-size:11px;white-space:nowrap}' +
+    '#azd .pg{width:64px}' +
     '#azd .e{color:#a33}' +
-    '#azd .bar{height:4px;background:#eee6d8;margin-top:2px}' +
-    '#azd .bar i{display:block;height:100%;width:0;background:#2f6b3a}';
+    '#azd .bar{height:3px;background:#eee6d8;margin-top:2px;min-width:90px;display:none}' +
+    '#azd .bar i{display:block;height:100%;width:0;background:#2f6b3a}' +
+    '#azd .stima{font-weight:600;color:#6b3e26}';
   document.head.appendChild(stile);
 
   const box = document.createElement('div');
@@ -43,11 +45,12 @@
   box.innerHTML =
     '<div class="h"><b>Registri Antenati</b><button id="azd-min">–</button><button id="azd-x">×</button></div>' +
     '<div id="azd-corpo" style="display:contents">' +
-    '<div class="f"><input id="azd-com" placeholder="Comune" style="flex:1"><button id="azd-go">Cerca</button></div>' +
-    '<div class="f"><input id="azd-flt" placeholder="filtra" style="flex:1"><label><input type="checkbox" id="azd-nasc"> nascondi fatti</label>' +
-    '<button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button><input type="file" id="azd-file" accept=".json" hidden></div>' +
-    '<div class="f"><span id="azd-info" class="m" style="flex:1"></span><span id="azd-cont" class="m"></span><button id="azd-tutti">Scarica tutti</button></div>' +
-    '<div class="l"><table id="azd-tab"></table></div></div>';
+    '<div class="f"><input id="azd-com" placeholder="Comune" style="flex:1"><button id="azd-go">Cerca</button>' +
+    '<input id="azd-flt" placeholder="filtra" style="flex:1"><label><input type="checkbox" id="azd-nasc"> nascondi fatti</label></div>' +
+    '<div class="f"><span id="azd-stima" class="stima"></span><span id="azd-info" class="m" style="flex:1"></span>' +
+    '<span id="azd-cont" class="m"></span><button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button>' +
+    '<input type="file" id="azd-file" accept=".json" hidden><button id="azd-tutti">Scarica tutti</button></div>' +
+    '<div class="l"><table id="azd-tab"><thead><tr><th>Registro</th><th>Fondo</th><th>Segnatura</th><th>Pagine</th><th>Stato</th><th></th><th></th></tr></thead><tbody id="azd-corpo-tab"></tbody></table></div></div>';
   document.body.appendChild(box);
 
   let fatti = {};
@@ -57,7 +60,9 @@
   const titoloOriginale = document.title;
   let registri = [];
   let coda = [];
+  let corrente = null;
   let lavorando = false;
+  let statMs = 0, statPag = 0;
 
   const visibile = r => {
     const parole = $('azd-flt').value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -65,12 +70,29 @@
     return parole.every(p => testo.includes(p)) && !($('azd-nasc').checked && fatti[r.ark]);
   };
 
+  const pagineAttese = r => {
+    if (r.tot) return r.tot;
+    const cono = r.inp.value.trim().split('-').map(Number);
+    if (cono[0]) return Math.max(1, (cono[1] || cono[0]) - cono[0] + 1);
+    const noti = registri.filter(x => x.tot).map(x => x.tot);
+    return noti.length ? Math.round(noti.reduce((s, v) => s + v, 0) / noti.length) : 200;
+  };
+
+  const aggiornaStima = () => {
+    const secPag = statPag >= 3 ? statMs / statPag / 1000 : 4;
+    const lista = (corrente ? [corrente] : []).concat(coda);
+    if (!lista.length) { $('azd-stima').textContent = ''; return; }
+    let pagine = 0;
+    lista.forEach(r => { pagine += corrente === r ? Math.max(0, pagineAttese(r) - (r.fatte || 0)) : pagineAttese(r); });
+    $('azd-stima').textContent = 'In coda: ' + lista.length + ' · ' + pagine + ' pagine · circa ' + durata(pagine * secPag);
+  };
+
   const aggiornaRiga = r => {
     const f = fatti[r.ark];
     r.tr.className = f ? 'ok' : '';
     r.btn.textContent = f ? 'Riscarica' : 'Scarica';
     if (!r.stato) {
-      r.msg.className = 'st';
+      r.msg.className = 'e';
       r.msg.textContent = f ? 'fatto ' + f.data + ' · ' + f.pagine + (f.parziale ? ' parziale' : '') : '';
     }
     r.tr.style.display = visibile(r) ? '' : 'none';
@@ -79,11 +101,14 @@
   const aggiungi = r => {
     r.tr = document.createElement('tr');
     r.tr.innerHTML =
-      '<td class="n">' + esc(r.tit) + '<div class="m">' + esc(r.fondo) + ' · ' + esc(r.seg) +
-      ' · <a href="/ark:/12657/' + r.ark + '" target="_blank">apri</a></div><div class="bar" style="display:none"><i></i></div></td>' +
+      '<td class="t">' + esc(r.tit) + '</td>' +
+      '<td>' + esc(r.fondo) + '</td>' +
+      '<td>' + esc(r.seg) + '</td>' +
       '<td><input class="pg" placeholder="tutte" title="es. 12-20"></td>' +
-      '<td class="st"></td><td><button>Scarica</button></td>';
-    $('azd-tab').appendChild(r.tr);
+      '<td><span class="st"></span><div class="bar"><i></i></div></td>' +
+      '<td><button>Scarica</button></td>' +
+      '<td><a href="/ark:/12657/' + r.ark + '" target="_blank" title="apri la pagina del registro">↗</a></td>';
+    $('azd-corpo-tab').appendChild(r.tr);
     r.inp = r.tr.querySelector('input');
     r.btn = r.tr.querySelector('button');
     r.msg = r.tr.querySelector('.st');
@@ -100,7 +125,7 @@
     if (!com) return;
     try { localStorage.setItem('azd-com', com); } catch (e) {}
     registri = [];
-    $('azd-tab').innerHTML = '';
+    $('azd-corpo-tab').innerHTML = '';
     $('azd-go').disabled = true;
     let totale = 0;
     for (let p = 1; p <= 150; p++) {
@@ -114,7 +139,7 @@
         if (!ark || registri.some(r => r.ark === ark)) return;
         const testo = (a.closest('li') || a.parentElement.parentElement).innerText.replace(/\s+/g, ' ');
         const m = testo.match(/Registro:\s*(.+?)\s*Segnatura attuale:\s*(\S+)\s*(.+?)\s*Conservato da/);
-        const r = { ark, tit: m ? m[1] : testo.slice(0, 80), seg: m ? m[2] : '', fondo: m ? m[3] : '', stato: '' };
+        const r = { ark, tit: m ? m[1] : testo.slice(0, 80), seg: m ? m[2] : '', fondo: m ? m[3] : '', stato: '', tot: 0, fatte: 0 };
         registri.push(r);
         aggiungi(r);
         nuovi++;
@@ -124,23 +149,32 @@
     }
     $('azd-info').textContent = registri.length + ' registri per ' + com + '. Un ZIP per registro.';
     $('azd-go').disabled = false;
+    aggiornaStima();
   }
 
   const metti = r => {
     if (r.stato) return;
     r.stato = 'coda';
     r.btn.disabled = true;
+    r.msg.className = 'st';
     r.msg.textContent = 'in coda';
     coda.push(r);
+    aggiornaStima();
     lavora();
   };
 
   async function lavora() {
     if (lavorando) return;
     lavorando = true;
-    while (coda.length) await scarica(coda.shift());
+    while (coda.length) {
+      corrente = coda.shift();
+      await scarica(corrente);
+      corrente = null;
+      aggiornaStima();
+    }
     lavorando = false;
     document.title = titoloOriginale;
+    aggiornaStima();
   }
 
   const CRC = [];
@@ -195,6 +229,7 @@
       if (!link) throw new Error('elenco delle pagine non trovato');
       const man = await fetch(link[0]).then(x => x.json());
       const tele = man.sequences[0].canvases;
+      r.tot = tele.length;
       const meta = k => ((man.metadata || []).find(e => e.label === k) || {}).value || '';
       nome = ((man.label || 'Registro').replace(/\s*\(oggi[^)]*\)/, '').split('>').map(x => x.trim()).slice(-2).join('_') + '_' + meta('Tipologia'))
         .replace(/[^\wÀ-ÿ]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
@@ -202,7 +237,7 @@
       if (voglio) { [da, a] = voglio.split('-').map(Number); a = a || da; } else { da = 1; a = tele.length; }
       da = Math.max(1, da || 1);
       a = Math.min(tele.length, a);
-      const t0 = Date.now();
+      let tPrec = Date.now();
       for (let n = da; n <= a; n++) {
         const svc = tele[n - 1].images[0].resource.service['@id'];
         let img = null;
@@ -222,13 +257,18 @@
         }
         pagine.push({ n: nome + '_pag' + String(n).padStart(3, '0') + '.jpg', d: img });
         byte += img.length;
-        const fatte = n - da + 1, tot = a - da + 1;
-        const restano = Math.round((Date.now() - t0) / fatte * (tot - fatte) / 1000);
+        r.fatte = n - da + 1;
+        const fatte = r.fatte, tot = a - da + 1;
+        const restano = Math.round((statPag >= 3 ? statMs / statPag / 1000 : 4) * (tot - fatte));
         r.fill.style.width = (100 * fatte / tot) + '%';
-        r.msg.textContent = 'pag ' + n + '/' + a + ' · ' + (byte / 1048576).toFixed(1) + ' MB · ' +
-          (restano >= 60 ? Math.round(restano / 60) + ' min' : restano + ' s') + ' restanti';
+        r.msg.textContent = 'pag ' + n + '/' + a + ' · ' + (byte / 1048576).toFixed(1) + ' MB · restano ' + durata(restano);
         document.title = '[' + fatte + '/' + tot + '] ' + r.tit;
         if (n < a) await pausa(1500);
+        const ora = Date.now();
+        statMs += ora - tPrec;
+        statPag += 1;
+        tPrec = ora;
+        aggiornaStima();
       }
       const file = nome + '_pag' + da + '-' + a + '.zip';
       salvaZip(pagine, file);
@@ -237,7 +277,7 @@
       r.stato = 'fatto';
       r.msg.textContent = 'fatto: ' + pagine.length + ' pag, ' + (byte / 1048576).toFixed(1) + ' MB';
     } catch (err) {
-      r.msg.className = 'st e';
+      r.msg.className = 'e';
       if (pagine.length) {
         const fine = da + pagine.length - 1;
         const file = nome + '_pag' + da + '-' + fine + '_parziale.zip';
