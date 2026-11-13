@@ -13,7 +13,12 @@ import time
 
 from django.conf import settings
 
-SOGLIA_PAGINE = 10       # pagine nuove (con riferimenti) prima di un nuovo addestramento
+SOGLIA_PAGINE = 10       # pagine nuove (con riferimenti), usata solo come informazione
+# Righe nuove da Oracolo o da utente prima di un nuovo addestramento. Fonti: studi di fine-tuning HTR
+# su 16 e 256 righe (arxiv.org/abs/2503.19546 e arxiv.org/html/2302.06308v2): con 16 righe il guadagno
+# comincia, con 256 è di circa il 25-50% di errore in meno. Non è una misura diretta su Kraken.
+SOGLIA_RIGHE = 256
+TRASCRIZIONE = 'Claude'      # trascrizione dell'Oracolo (come in addestra.py)
 ETICHETTA = 'Autopilota'
 
 
@@ -34,6 +39,8 @@ def stato():
     s.setdefault('fase', 'lavoro')
     s.setdefault('batch', [])
     s.setdefault('batch_t', 0)
+    s.setdefault('righe_addestrate', None)
+    s.setdefault('da_indicizzare', False)
     return s
 
 
@@ -111,6 +118,15 @@ def _modello(s):
     return OcrModel.objects.filter(job=OcrModel.MODEL_JOB_RECOGNIZE).exclude(file='').order_by('-pk').first()
 
 
+def _righe_riferimento(user):
+    """Righe con un riferimento: trascrizione Oracolo o correzione a mano."""
+    from django.db.models import Q
+    from core.models import LineTranscription
+    return (LineTranscription.objects.filter(line__document_part__document__in=_docs(user))
+            .filter(Q(transcription__name=TRASCRIZIONE) | Q(transcription__name__startswith='Manuale - '))
+            .exclude(content='').count())
+
+
 def _da_segmentare(user):
     from core.models import DocumentPart
     return DocumentPart.objects.filter(document__in=_docs(user)).exclude(workflow_state__in=STATI_SEGMENTATE)
@@ -150,7 +166,7 @@ def _fase_applica(user, s, m):
         pg = DocumentPart.objects.select_related('document').get(pk=pk)
         t, _ = Transcription.objects.get_or_create(document=pg.document, name=f'kraken:{m.name}', archived=False)
         transcribe.si(instance_pks=[pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk).apply_async()
-    s['batch'], s['batch_t'] = todo, time.time()
+    s['batch'], s['batch_t'], s['da_indicizzare'] = todo, time.time(), True
     _salva(s)
     return f'{len(todo)} pagine inviate a trascrizione con {m.name}'
 
@@ -178,6 +194,9 @@ def passo():
     user = _utente()
     if user is None:
         return 'nessun utente amministratore'
+    if s.get('righe_addestrate') is None:
+        s['righe_addestrate'] = _righe_riferimento(user)   # punto di partenza: nessun addestramento da rifare
+        _salva(s)
     # una cosa alla volta: niente se la segmentazione o un addestramento sono in corso
     if _stato_lotto(user)['attivo']:
         return 'segmentazione in corso: aspetto'
@@ -186,6 +205,14 @@ def passo():
     prove = cache.get(_chiave(user)) or []
     ultima = prove[0] if prove else None
     fase = s.get('fase', 'lavoro')
+
+    if fase == 'attesa':
+        nuove = _righe_riferimento(user) - (s['righe_addestrate'] or 0)
+        if nuove < SOGLIA_RIGHE and not _da_segmentare(user).exists():
+            return f'in attesa di dati nuovi: {nuove} righe su {SOGLIA_RIGHE} necessarie'
+        s['fase'] = 'lavoro'
+        _salva(s)
+        fase = 'lavoro'
 
     if fase == 'lavoro':
         m = _modello(s)
@@ -210,7 +237,8 @@ def passo():
             esito = _fase_applica(user, s, m)
             if esito:
                 return esito
-            esito = _fase_indice(user)
+            esito = _fase_indice(user) if s.get('da_indicizzare') else 'nulla di nuovo da indicizzare'
+            s['da_indicizzare'] = False
             s['storico'].insert(0, {'quando': time.strftime('%d/%m %H:%M'), 'evento': 'applicato ' + m.name, 'dettaglio': esito})
             s['fase'] = 'addestra'
             _salva(s)
@@ -247,17 +275,19 @@ def passo():
         s['fase'] = 'lavoro'          # giro finito: si ricomincia dalla segmentazione
         _salva(s)
         return f'{nome}: {motivo}'
-    pagine, _esclusi = pagine_coerenti(_pagine_claude(user, 5, True))
-    nuove = len(pagine) - s['pagine_addestrate']
-    if nuove < SOGLIA_PAGINE:
-        s['fase'] = 'lavoro'          # niente da addestrare: si ricomincia
+    totale = _righe_riferimento(user)
+    nuove = totale - (s['righe_addestrate'] or 0)
+    if nuove < SOGLIA_RIGHE:
+        s['fase'] = 'attesa'           # niente di nuovo da addestrare: si aspetta, senza girare a vuoto
         _salva(s)
-        return f'nessun dato nuovo da addestrare ({nuove} su {SOGLIA_PAGINE}): ricomincio dalla segmentazione'
+        return f'in attesa di dati nuovi: {nuove} righe su {SOGLIA_RIGHE} necessarie'
+    pagine, _esclusi = pagine_coerenti(_pagine_claude(user, 5, True))
     nome = 'Autopilota-' + time.strftime('%Y%m%d-%H%M')
     prove, msg = lancia_addestramento(user, pagine, '', nome, 10, None, prove)
     prove[0]['modello'] = nome
     cache.set(_chiave(user), prove[:10], timeout=None)
     s['pagine_addestrate'] = len(pagine)
+    s['righe_addestrate'] = totale
     s['storico'].insert(0, {'quando': time.strftime('%d/%m %H:%M'), 'evento': 'addestramento avviato', 'dettaglio': nome})
     s['storico'] = s['storico'][:50]
     _salva(s)
