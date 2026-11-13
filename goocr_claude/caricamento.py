@@ -9,10 +9,12 @@ import html
 import io
 import os
 import re
+import shlex
+import subprocess
+import time
 import zipfile
 
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, HttpResponseRedirect
 from django.middleware.csrf import get_token
 
 from .ui import guscio
@@ -101,6 +103,44 @@ def _elenco(d):
     return ''.join(righe) or '<tr><td colspan="4" class="muted">Nessuno zip nella cartella del lotto.</td></tr>'
 
 
+def _progresso(d):
+    log = os.path.join(d, 'scaricamento.log')
+    if not os.path.exists(log):
+        return ''
+    with open(log, encoding='utf-8', errors='replace') as f:
+        righe = f.read().splitlines()[-15:]
+    return ('<h2 style="font-size:16px">Ultimo scaricamento</h2><pre class="card flat small" style="white-space:pre-wrap">'
+            + html.escape('\n'.join(righe)) + '</pre>')
+
+
+def _in_corso(d):
+    log = os.path.join(d, 'scaricamento.log')
+    if not os.path.exists(log):
+        return False
+    ultima = open(log, encoding='utf-8', errors='replace').read().splitlines()[-1:]
+    return bool(ultima) and not ultima[0].split(' ', 2)[-1].startswith('fine:') and time.time() - os.path.getmtime(log) < 600
+
+
+def _avvia_scarica(request, d):
+    testo = request.POST.get('lista', '')
+    if request.FILES.get('lista_file'):
+        testo += '\n' + request.FILES['lista_file'].read().decode('utf-8', errors='replace')
+    links = [x.strip() for x in testo.splitlines() if x.strip()]
+    if not links:
+        return '<p class="err">La lista è vuota.</p>'
+    if _in_corso(d):
+        return '<p class="err">C\'è già uno scaricamento in corso: aspetta che finisca.</p>'
+    lista = os.path.join(d, 'scaricamento_lista.txt')
+    with open(lista, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(links) + '\n')
+    with open(os.path.join(d, 'scaricamento.log'), 'a', encoding='utf-8') as f:
+        f.write(f"{time.strftime('%d/%m %H:%M:%S')} avvio: {len(links)} link\n")
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scarica_lista.py')
+    subprocess.Popen(['sh', '-c', f'nohup python3 {shlex.quote(script)} --cartella {shlex.quote(d)} --lista {shlex.quote(lista)} >/dev/null 2>&1 &'],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait()
+    return f'<p class="ok">Scaricamento avviato: {len(links)} link. Lo stato compare qui sotto.</p>'
+
+
 def _pagina(request, messaggio=''):
     d = _cartella(request.user)
     heic = 'sì' if _heic_disponibile() else 'no (le foto HEIC vanno convertite prima, oppure installare pillow-heif)'
@@ -119,6 +159,16 @@ def _pagina(request, messaggio=''):
         f'<label>Tipo <select name="tipo">{opt_tipi}</select></label>'
         '<label>File <input type="file" name="file" multiple accept=".zip,.jpg,.jpeg,.png,.heic,.heif"></label>'
         '<div><button class="btn btn-f" type="submit">Carica</button></div></form>'
+        '<form method="post" enctype="multipart/form-data" class="card flat" style="display:grid;gap:8px;max-width:760px">'
+        f'<input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">'
+        '<input type="hidden" name="azione" value="scarica">'
+        '<b>3. Scarica una lista di zip di Antenati</b>'
+        '<span class="small muted">Un link per riga (solo antenati.cultura.gov.it e antenati.san.beniculturali.it). '
+        'Gli zip vengono scaricati in sottofondo, controllati e messi nella cartella del lotto.</span>'
+        '<textarea name="lista" rows="6" style="width:100%" placeholder="https://antenati.../Sale_Marasino_1812_Morti_pag1-43.zip"></textarea>'
+        '<label>oppure un file .txt <input type="file" name="lista_file" accept=".txt"></label>'
+        '<div><button class="btn btn-f" type="submit">Scarica la lista</button></div></form>'
+        + _progresso(d) +
         '<h2 style="font-size:16px">Cartella del lotto: verifica</h2>'
         '<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>File</th><th>Dimensione</th><th>Esito</th><th>Dettaglio</th></tr></thead>'
         f'<tbody>{_elenco(d)}</tbody></table></div></div>')
@@ -130,6 +180,8 @@ def upload(request):
     if request.method != 'POST':
         return _pagina(request)
     d = _cartella(request.user)
+    if request.POST.get('azione') == 'scarica':
+        return _pagina(request, _avvia_scarica(request, d))
     esiti = []
     zip_f = [f for f in request.FILES.getlist('file') if f.name.lower().endswith('.zip')]
     foto = [f for f in request.FILES.getlist('file') if f.name.lower().endswith(ESTENSIONI_FOTO)]
