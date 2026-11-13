@@ -32,10 +32,9 @@ def modo():
 
 
 def addestramento_in_corso():
-    from reporting.models import TaskReport
-    return TaskReport.objects.filter(
-        workflow_state=1,
-        method__in=['core.tasks.' + n for n in ADDESTRAMENTO]).exists()
+    """Conta solo un addestramento che un worker sta davvero eseguendo (v12: non lo stato nel DB)."""
+    from .vivi import addestramento_vivo
+    return addestramento_vivo()
 
 
 def scegli():

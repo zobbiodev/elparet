@@ -45,6 +45,9 @@ services:
   nginx:
     image: registry.gitlab.com/scripta/escriptorium/nginx
     build: ./nginx
+    depends_on:
+      web:
+        condition: service_healthy
     environment:
       - SERVERNAME=${DOMAIN:-localhost}
     volumes:
@@ -64,7 +67,7 @@ services:
     <<: *app
     environment:
       - OMP_NUM_THREADS=1
-    command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q default -c ${CELERY_MAIN_CONC:-10} --max-tasks-per-child=10"
+    command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q default -c ${CELERY_MAIN_CONC:-2} --max-tasks-per-child=10"
 
   celery-live:
     <<: *app
