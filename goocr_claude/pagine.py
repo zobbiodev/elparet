@@ -792,6 +792,20 @@ def anteprima(request, part_pk):
 
 
 # ---------------------------------------------------------------- Lavori in corso
+def _confronto_html():
+    """v13 (R3): velocità CPU e GPU per tipo di lavoro, ultimi 14 giorni."""
+    from .storico import confronto_dispositivi
+    righe = confronto_dispositivi()
+    if not righe:
+        return ''
+    etich = {'segment': 'Segmentazione', 'transcribe': 'Trascrizione'}
+    corpo = ''.join(f'<tr><td>{etich.get(m, m)}</td><td>{html.escape(d)}</td><td class="num">{n}</td>'
+                    f'<td class="num b">{t} s</td></tr>' for m, d, n, t in righe)
+    return ('<h2 style="font-size:16px">Velocità CPU e GPU (ultimi 14 giorni)</h2><div class="card flat" style="overflow-x:auto"><table>'
+            '<thead><tr><th>Lavoro</th><th>Dispositivo</th><th>Lavori</th><th>Durata media</th></tr></thead>'
+            f'<tbody>{corpo}</tbody></table></div>')
+
+
 def _storico_html(user):
     """v13 (R3): storico dei lavori dal registro unico, raggruppato per comune e registro, con data e ora."""
     from django.utils import timezone
@@ -833,7 +847,7 @@ def lavori(request):
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span>'
         '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
         '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
-        '<div class="card flat" id="tab"></div>' + _storico_html(request.user) + '</div>')
+        '<div class="card flat" id="tab"></div>' + _confronto_html() + _storico_html(request.user) + '</div>')
     js = r"""
 document.getElementById('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){document.getElementById('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
