@@ -99,7 +99,7 @@ function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
     d.simili.map(function(s){return '<tr><td class="b">'+E(s.cognome)+'<div class="small muted">'+E(s.ruolo)+'</div></td><td class="wr"><div class="row wrap" style="gap:4px">'+
      (s.lista.length?s.lista.map(function(c){return '<button class="btn btn-o btn-s" data-cogn="'+s.id+'" data-c="'+E(c.c)+'" title="'+c.n+' volte nel comune">'+E(c.c)+' <span class="muted">'+c.n+'</span></button>'}).join(''):'<span class="muted small">nessuno simile</span>')+
      '</div></td></tr>'}).join('')+'</tbody></table><div class="small muted">La correzione va nella riga '+E(d.manuale)+' e servirà ai prossimi addestramenti.</div></div>':'')+'</div>':'')+
-  '<div class="card flat"><table><thead><tr><th>Modello</th><th>Testo letto</th><th>Errore vs Claude</th><th>In uso</th></tr></thead><tbody>';
+  '<div class="card flat"><table><thead><tr><th>Modello</th><th>Testo letto</th><th>Errore vs Oracolo</th><th>In uso</th></tr></thead><tbody>';
  d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome)+'</td><td class="serif wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
   (t.uso?'<span class="pill uso">in uso</span>':'<button class="btn btn-o btn-s" data-usa="'+i+'">usa questa</button>')+'</td></tr>'});
  if(mod){h+='<tr class="sel"><td class="b">'+E(d.manuale)+'<div class="small muted">nuova riga</div></td><td colspan="2" class="wr"><textarea class="serif" data-testo style="height:44px">'+E(d.testoUso)+'</textarea>'+
@@ -382,7 +382,7 @@ def _evento_json(request, e):
     tr = []
     for n in nomi:
         t = unisci(testi[n])
-        err = ('riferimento' if n == 'Claude' else 'Claude non l\'ha letta' if claude is None
+        err = ('riferimento' if n == 'Claude' else 'Oracolo non l\'ha letta' if claude is None
                else f'{100 * _lev(t, claude) / max(1, len(claude)):.1f}%'.replace('.', ','))
         tr.append({'nome': n, 'testo': t, 'err': err, 'uso': n == uso})
     f = e.fonte
@@ -568,7 +568,7 @@ def documenti(request):
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
 var COLS=[{k:'n',n:'N.',cls:'num'},{k:'nome',n:'Registro',cls:'p'},{k:'tipo',n:'Tipo'},{k:'forma',n:'Forma'},{k:'comune',n:'Comune'},{k:'anni',n:'Anni'},
- {k:'pagine',n:'Pagine',cls:'num'},{k:'utili',n:'Pagine utili',cls:'num'},{k:'claude',n:'Lette da Claude',cls:'num'},{k:'conf',n:'Confidenza media',cls:'num'},
+ {k:'pagine',n:'Pagine',cls:'num'},{k:'utili',n:'Pagine utili',cls:'num'},{k:'claude',n:'Lette da Oracolo',cls:'num'},{k:'conf',n:'Confidenza media',cls:'num'},
  {k:'eventi',n:'Eventi indicizzati',cls:'num'},{k:'modello',n:'Trascrizione'}];
 var box=document.getElementById('tab'),tab=new ElTab(box,{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),clic:function(r){location.href='/documenti/'+r.id+'/'}});
 new ElAnteprima(box,document.getElementById('ant'),function(i){var r=tab.righe[i];return{src:r.anteprima?'/anteprima/'+r.anteprima+'.jpg':'',testo:r.nome+' · frontespizio'}});
@@ -679,7 +679,7 @@ def pagine(request, pk):
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
 var COLS=[{k:'n',n:'Pagina',cls:'num b'},{k:'tipo',n:'Tipo pagina'},{k:'righe',n:'Righe',cls:'num'},{k:'uso',n:'Trascrizione in uso'},{k:'conf',n:'Confidenza',cls:'num'},
- {k:'claude',n:'Letta da Claude'},{k:'manuale',n:'Corretta a mano'},{k:'eventi',n:'Eventi',cls:'num'},{k:'interesse',n:'Interesse'},{k:'striscia',n:'Righe della pagina accanto',cls:'num'}];
+ {k:'claude',n:'Letta da Oracolo'},{k:'manuale',n:'Corretta a mano'},{k:'eventi',n:'Eventi',cls:'num'},{k:'interesse',n:'Interesse'},{k:'striscia',n:'Righe della pagina accanto',cls:'num'}];
 var modo=ELP.ls('elp_clic_pagina','editor');
 function segna(){document.querySelectorAll('[data-modo]').forEach(function(b){b.classList.toggle('on',b.dataset.modo===modo)})}
 document.querySelectorAll('[data-modo]').forEach(function(b){b.onclick=function(){modo=b.dataset.modo;ELP.ss('elp_clic_pagina',modo);segna()}});segna();

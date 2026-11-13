@@ -1,11 +1,11 @@
-"""goocr: campagne di trascrizione con Claude (abbonamento, via chat).
+"""goocr: campagne di trascrizione con Oracolo (abbonamento, via chat).
 
 /goocr/claude/campagna/
   1. scegli progetto, trascrizione del modello e quante pagine;
   2. goocr sceglie da solo le pagine più incerte (confidenza media più bassa),
-     al massimo N per registro, saltando quelle già lette da Claude o quasi vuote;
+     al massimo N per registro, saltando quelle già lette da Oracolo o quasi vuote;
   3. le divide in lotti piccoli (righe e MB massimi), ognuno con il suo zip;
-  4. un solo riquadro per incollare le risposte di Claude, di qualsiasi lotto.
+  4. un solo riquadro per incollare le risposte di Oracolo, di qualsiasi lotto.
 Le campagne sono salvate in Redis (cache di Django), senza scadenza.
 """
 import html
@@ -121,7 +121,7 @@ def _scegli(user, progetto_id, trascr, quote, max_per_reg, righe_min, registro_i
         claude = q.filter(transcription__name=TRASCRIZIONE).exclude(content='').count()
         if claude >= st['n'] * 0.5:
             d['gia_claude'] += 1
-            continue                     # pagina già letta da Claude
+            continue                     # pagina già letta da Oracolo
         candidati.append((st['conf'] or 0, st['n'], part))
     # per ogni registro: pagine nel quartile basso di confidenza, non le peggiori in assoluto
     from collections import defaultdict
@@ -157,7 +157,7 @@ def _scheda(part, trascr, cat):
 
 
 def pagine_interesse(user, progetto_id=0, gia=(), registro_id=0):
-    """Pagine segnate (a mano o ★★ e più in automatico), non escluse, non ancora lette da Claude."""
+    """Pagine segnate (a mano o ★★ e più in automatico), non escluse, non ancora lette da Oracolo."""
     from core.models import DocumentPart, LineTranscription
     from .models import Interesse
     from .interesse import livello_pagina
@@ -252,6 +252,18 @@ def importa_globale(user, testo):
 def campagne(request):
     from core.models import Transcription
     msg = ''
+    if request.method == 'POST' and request.POST.get('azione') == 'cancella':
+        # v13: cancella una campagna solo se non è stata eseguita (nessuna risposta importata)
+        tutte = _campagne(request.user)
+        cid = request.POST.get('cid', '')
+        c = next((x for x in tutte if x['id'] == cid), None)
+        if c is None:
+            msg = '<p class="err">Campagna non trovata: forse è già stata cancellata.</p>'
+        elif any(_stato_lotto(l)[0] > 0 for l in c['lotti']):
+            msg = '<p class="err">Questa campagna è già stata eseguita: non si cancella.</p>'
+        else:
+            _salva(request.user, [x for x in tutte if x['id'] != cid])
+            return redirect('/goocr/claude/campagna/')
     if request.method == 'POST' and request.POST.get('azione') == 'crea':
         try:
             p = request.POST
@@ -287,7 +299,7 @@ def campagne(request):
                     f'copertine/vuote: {diag.get("non_utili", 0)}; categoria con quota 0'
                     + (f' ({diag["cat"]})' if diag.get('cat') else '') + f': {diag.get("quota_zero", 0)}; '
                     f'senza la trascrizione «{trasc}»: {diag.get("senza_trascrizione", 0)}; '
-                    f'con meno righe del minimo: {diag.get("poche_righe", 0)}; già lette da Claude: {diag.get("gia_claude", 0)}')
+                    f'con meno righe del minimo: {diag.get("poche_righe", 0)}; già lette da Oracolo: {diag.get("gia_claude", 0)}')
             lotti = _dividi(scelte, int(p.get('righe_lotto', 150)), int(p.get('pagine_lotto', 6)))
             c = {'id': uuid.uuid4().hex[:8], 'creata': time.strftime('%d/%m %H:%M'),
                  'trascrizione': trasc, 'lotti': lotti}
@@ -305,11 +317,18 @@ def campagne(request):
         f'<option value="{d.pk}" data-c="{d.project_id or ""}">{html.escape(d.name)}</option>'
         for d in sorted(docs, key=lambda d: (progetti.get(d.project_id, '').lower(), d.name)))
     opt_t = ''.join(f'<option{" selected" if i == len(nomi) - 1 else ""}>{html.escape(n)}</option>' for i, n in enumerate(nomi))
+    def _azione(c):
+        if any(_stato_lotto(l)[0] > 0 for l in c['lotti']):
+            return '<span class="muted">eseguita</span>'
+        return ('<form method="post" style="margin:0" onsubmit="return confirm(\'Cancellare questa campagna? '
+                'Non si può annullare.\')">{% csrf_token %}<input type="hidden" name="azione" value="cancella">'
+                f'<input type="hidden" name="cid" value="{c["id"]}"><button>Cancella</button></form>')
     elenco = ''.join(
         f'<tr><td><a href="{c["id"]}/">{c["creata"]}</a></td><td>{html.escape(c["trascrizione"])}</td>'
-        f'<td>{len(c["lotti"])}</td><td>{sum(len(l) for l in c["lotti"])}</td></tr>' for c in _campagne(request.user))
-    t = Template('<!doctype html><meta charset=utf-8><title>Campagne Claude</title>' + STILE +
-                 '<h1>Campagne di trascrizione con Claude</h1>' + msg +
+        f'<td>{len(c["lotti"])}</td><td>{sum(len(l) for l in c["lotti"])}</td><td>{_azione(c)}</td></tr>'
+        for c in _campagne(request.user))
+    t = Template('<!doctype html><meta charset=utf-8><title>Campagne Oracolo</title>' + STILE +
+                 '<h1>Campagne di trascrizione con Oracolo</h1>' + msg +
                  '<form method="post" class="box">{% csrf_token %}<input type="hidden" name="azione" value="crea">'
                  '<table>'
                  f'<tr><td>Comune</td><td><select name="progetto" id="comune">{opt_p}</select></td></tr>'
@@ -320,7 +339,7 @@ def campagne(request):
                      f'{c} <input name="quota_{i}" value="{QUOTE_PREDEFINITE[c]}" size="2">' for i, c in enumerate(CATEGORIE)) +
                  ' <span style="color:#888">(le più incerte; escluse copertine, frontespizi e pagine vuote)</span></td></tr>'
                  '<tr><td>Pagine di interesse</td><td><label><input type="checkbox" name="interesse" value="1" checked> aggiungi tutte quelle '
-                 'segnate (a mano o ★★ e più) non ancora lette da Claude, oltre alle quote</label></td></tr>'
+                 'segnate (a mano o ★★ e più) non ancora lette da Oracolo, oltre alle quote</label></td></tr>'
                  '<tr><td>Massimo per registro</td><td><input name="per_registro" value="3" size="4"> pagine</td></tr>'
                  '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="15" size="4"> (salta le pagine quasi vuote)</td></tr>'
                  '<tr><td>Dimensione lotto</td><td>max <input name="righe_lotto" value="150" size="4"> righe e '
@@ -330,7 +349,7 @@ def campagne(request):
                  'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=o.value=="0"||v=="0"||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
                  'if(r.selectedOptions[0]&&r.selectedOptions[0].disabled)r.value="0"}c.onchange=f;f()})()</script>'
                  '<h2 style="font-size:16px">Campagne precedenti</h2><table><tr><th>Creata</th><th>Trascrizione</th>'
-                 '<th>Lotti</th><th>Pagine</th></tr>' + elenco + '</table>'
+                 '<th>Lotti</th><th>Pagine</th><th></th></tr>' + elenco + '</table>'
                  '<p><a href="../">scambio per singolo documento</a> | <a href="/">eScriptorium</a></p>')
     return HttpResponse(t.render(RequestContext(request)))
 

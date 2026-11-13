@@ -266,4 +266,4 @@ def elenco(request):
                         'gli atti arriveranno con la fase di estrazione. CSV con separatore ; (si apre con Excel).</p>'
                         f'<ul>{prog}<li><a href="progetto/0.csv">Indice unico: tutti i progetti</a></li></ul>'
                         '<table><tr><th>Registro</th><th>Tipo</th><th>Fonte</th><th></th></tr>' + righe + '</table>'
-                        '<p><a href="../">scambio con Claude</a> | <a href="/">eScriptorium</a></p>')
+                        '<p><a href="../">scambio con Oracolo</a> | <a href="/">eScriptorium</a></p>')

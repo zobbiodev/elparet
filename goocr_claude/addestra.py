@@ -1,4 +1,4 @@
-"""goocr: addestramento da tutte le pagine lette da Claude, su più registri.
+"""goocr: addestramento da tutte le pagine lette da Oracolo, su più registri.
 
 /goocr/claude/addestra/
   - raccoglie ogni pagina con almeno N righe nella trascrizione "Claude", in tutti i documenti;
@@ -6,7 +6,7 @@
   - crea una collezione virtuale di eScriptorium e avvia l'addestramento da un modello di partenza;
   - si può limitare a un comune o a un solo registro di un comune (modello verticale);
   - sezione "prova": trascrive le pagine tenute da parte con un modello e misura l'errore
-    rispetto alla trascrizione Claude.
+    rispetto alla trascrizione Oracolo.
 """
 import html
 import time
@@ -21,7 +21,7 @@ from django.template import RequestContext, Template
 
 from .views import STILE, TRASCRIZIONE
 
-MANUALE = 'Manuale - '                   # correzioni a mano (Archivio, cognomi simili): valgono più di Claude
+MANUALE = 'Manuale - '                   # correzioni a mano (Archivio, cognomi simili): valgono più di Oracolo
 STRATO = 'elParet addestramento'         # strato costruito a ogni addestramento: Manuale se c'è, altrimenti Claude
 
 
@@ -82,7 +82,7 @@ def _lev(a, b):
 
 
 def _confronto(part_pks):
-    """Errore di ogni modello rispetto a Claude, in totale e per categoria di registro.
+    """Errore di ogni modello rispetto a Oracolo, in totale e per categoria di registro.
     Restituisce ([(errore_totale, nome, {categoria: errore})], righe, categorie)."""
     from core.models import LineTranscription
     from .categorie import categoria_campagna
@@ -149,7 +149,7 @@ def addestra(request):
                 viste_tutte |= set(x['parti']) | set(x.get('usate', []))
             if prec:
                 # banco di prova fisso: le pagine di prova precedenti restano di prova, e si aggiungono
-                # pagine nuove (lette da Claude dopo l'ultimo addestramento, mai viste da nessun modello)
+                # pagine nuove (lette da Oracolo dopo l'ultimo addestramento, mai viste da nessun modello)
                 vecchie = set(prec['parti'])
                 viste = vecchie | viste_tutte
                 nuove = [pg for pg in pagine if pg.pk not in viste]
@@ -159,7 +159,7 @@ def addestra(request):
                 prova = [pg for i, pg in enumerate(pagine) if ogni and i % ogni == ogni // 2]
             usate = [pg for pg in pagine if pg not in prova]
             if len(usate) < 5:
-                raise ValueError('troppo poche pagine lette da Claude')
+                raise ValueError('troppo poche pagine lette da Oracolo')
             nome = p['nome'].strip()
             coll = VirtualCollection.objects.create(name=f'goocr {nome}', owner=request.user)
             per_doc_pg = defaultdict(list)
@@ -234,18 +234,18 @@ def addestra(request):
                         '<tr><td colspan=9>nessun modello ancora eseguito su queste pagine</td></tr>')
         sez_prove += (f'<div class="box"><b>Prova di {html.escape(pr["nome"])}</b> ({pr["creata"]})'
                       + (f' · solo {html.escape(pr["ambito"])}' if pr.get('ambito') else '') + ': '
-                      f'{len(pr["parti"])} pagine, {nrighe} righe lette da Claude<br><small>'
+                      f'{len(pr["parti"])} pagine, {nrighe} righe lette da Oracolo<br><small>'
                       + ', '.join(html.escape(e.replace('Sale_con_Marasino_', '')) for e in pr['etichette'])
-                      + '</small><table>' + tab + '</table><small>Errore = percentuale di caratteri diversi dalla lettura di Claude '
+                      + '</small><table>' + tab + '</table><small>Errore = percentuale di caratteri diversi dalla lettura di Oracolo '
                       'sulle stesse righe (più basso è meglio: 3% vuol dire circa 1 carattere sbagliato ogni 33). Sono pagine tenute da parte, '
                       'che il modello non ha visto in addestramento; attenzione ai modelli addestrati prima di questa prova, che potrebbero averle viste.</small>'
                       '<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="trascrivi_prova">'
                       f'<input type="hidden" name="prova" value="{i}">Trascrivi queste pagine con '
                       f'<select name="modello">{opt_m}</select> <button>Avvia</button></form></div>')
 
-    t = Template('<!doctype html><meta charset=utf-8><title>Addestramento da Claude</title>' + STILE +
-                 '<h1>Addestramento da tutte le pagine lette da Claude</h1>' + msg +
-                 f'<p>Pagine con trascrizione Claude (almeno 5 righe): <b>{len(pagine)}</b> in {len(per_doc)} registri.</p>'
+    t = Template('<!doctype html><meta charset=utf-8><title>Addestramento da Oracolo</title>' + STILE +
+                 '<h1>Addestramento da tutte le pagine lette da Oracolo</h1>' + msg +
+                 f'<p>Pagine con trascrizione Oracolo (almeno 5 righe): <b>{len(pagine)}</b> in {len(per_doc)} registri.</p>'
                  '<details><summary>dettaglio per registro</summary><table>' + righe_doc + '</table></details>'
                  '<form method="post" class="box">{% csrf_token %}<input type="hidden" name="azione" value="addestra"><table>'
                  f'<tr><td>Nuovo modello</td><td><input name="nome" value="{html.escape(nuovo)}"></td></tr>'

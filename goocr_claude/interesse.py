@@ -457,7 +457,7 @@ def interesse(request):
         '<div id="msg"></div>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· riga = editor della pagina · '
         '★ = segna a mano · ✕ = escludi (falso positivo) · nota = perché è importante</span><span class="grow"></span>'
-        f'<span id="camp" class="row"><span class="muted">scegli le pagine con ☐ per una campagna Claude</span></span></div>'
+        f'<span id="camp" class="row"><span class="muted">scegli le pagine con ☐ per una campagna Oracolo</span></span></div>'
         '<div class="card flat" id="tab"></div>'
         '<div class="small muted">Livelli automatici: ★★★ probabile antenato diretto (o figlio/a di un tuo avo, cioè un fratello o una sorella di un avo); '
         '★★ probabile persona dell\'albero; ★ solo il cognome di un avo nello stesso comune. «segnata» = scelta a mano, vale come ★★★. '
@@ -465,14 +465,14 @@ def interesse(request):
     js = r"""
 var E=ELP.esc,msg=document.getElementById('msg');
 var COLS=[{k:'stelle',n:'Livello'},{k:'segno',n:'A mano'},{k:'registro',n:'Registro',cls:'p'},{k:'pagina',n:'Pag.',cls:'num'},{k:'tipo',n:'Tipo pagina'},
- {k:'eventi',n:'Eventi ★★+',cls:'num'},{k:'chi',n:'Perché (automatico)',cls:'wr',html:function(r){return E(r.chi).replace(/ \|\| /g,'<br>')}},{k:'nota',n:'Nota',cls:'wr'},{k:'claude',n:'Letta da Claude'},{k:'manuale_t',n:'Corretta a mano'}];
+ {k:'eventi',n:'Eventi ★★+',cls:'num'},{k:'chi',n:'Perché (automatico)',cls:'wr',html:function(r){return E(r.chi).replace(/ \|\| /g,'<br>')}},{k:'nota',n:'Nota',cls:'wr'},{k:'claude',n:'Letta da Oracolo'},{k:'manuale_t',n:'Corretta a mano'}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'liv',dir:-1,conta:document.getElementById('conta'),scelta:true,
  azioni:function(r){return '<button class="icon-btn" data-azione="si" title="Segna a mano">★</button><button class="icon-btn" data-azione="no" title="Escludi: non è interessante">✕</button>'+
   '<button class="icon-btn" data-azione="nota" title="Nota: perché è importante"><span class="ms">edit_note</span></button>'},
  azione:function(a,r){var o={parte:r.id};if(a==='nota'){var n=prompt('Perché questa pagina è importante?',r.nota||'');if(n===null)return;o.nota=n}
   else o.manuale=r.manuale===a?'':a;ELP.post('/interesse/segna.json',o).then(carica)},
- cambio:function(sc){var c=document.getElementById('camp');if(!sc.length){c.innerHTML='<span class="muted">scegli le pagine con ☐ per una campagna Claude</span>';return}
-  c.innerHTML=sc.length+' pagine · trascrizione <select id="tr">%OPT%</select> <button class="btn btn-f btn-s" id="vai"><span class="ms">auto_awesome</span>Crea campagna Claude</button>';
+ cambio:function(sc){var c=document.getElementById('camp');if(!sc.length){c.innerHTML='<span class="muted">scegli le pagine con ☐ per una campagna Oracolo</span>';return}
+  c.innerHTML=sc.length+' pagine · trascrizione <select id="tr">%OPT%</select> <button class="btn btn-f btn-s" id="vai"><span class="ms">auto_awesome</span>Crea campagna Oracolo</button>';
   document.getElementById('vai').onclick=function(){ELP.post('/interesse/campagna.json',{parti:sc.map(function(r){return r.id}),trascrizione:document.getElementById('tr').value})
    .then(function(x){if(x.url)location.href=x.url;else msg.innerHTML='<span class="snack">'+E(x.messaggio)+'</span>'})}},
  clic:function(r){location.href=r.editor}});
