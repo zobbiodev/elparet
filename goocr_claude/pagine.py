@@ -70,7 +70,8 @@ var COLS=[{k:'tipo',n:'Tipo'},{k:'data',n:'Data',tipo:'data'},{k:'cognome',n:'Co
  {k:'conCognome',n:'Coniuge cognome'},{k:'conNome',n:'Coniuge nome'},{k:'comune',n:'Comune'},{k:'foglio',n:'Fog.',cls:'num'},{k:'atto',n:'Atto',cls:'num'},
  {k:'documento',n:'Documento',cls:'muted'},{k:'pagina',n:'Pagina',cls:'muted'},{k:'note',n:'Note'},{k:'interesse',n:'Interesse'},{k:'perche',n:'Perché'}];
 var selInt=document.getElementById('int');selInt.value=ELP.ls('elp_interesse','0');selInt.onchange=function(){ELP.ss('elp_interesse',selInt.value);carica()};
-function carica(){fetch('/archivio/dati.json?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+var caricoAt=Date.now();
+function carica(){caricoAt=Date.now();fetch('/archivio/dati.json?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  document.getElementById('stat').textContent=d.stat;document.getElementById('var').textContent=d.varianti.length?'varianti: '+d.varianti.join(', '):'';
  document.getElementById('xls').href='/archivio/excel/?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value;tab.dati(d.righe)})}
 var xImg=document.getElementById('xls-img');xImg.checked=ELP.ls('elp_xls_img','')==='1';xImg.onchange=function(){ELP.ss('elp_xls_img',xImg.checked?'1':'')};
@@ -129,7 +130,9 @@ var aggB=document.getElementById('agg'),aggT=null,aggVisto=false;
 function aggStato(x){var m=document.getElementById('msg');
  if(x.stato==='in corso'){aggB.disabled=true;aggVisto=true;m.innerHTML='<div class="snack">Aggiorno l\'indice in sottofondo: '+x.fatti+' di '+x.totale+' registri. Puoi continuare a usare il sito.</div>';
   clearTimeout(aggT);aggT=setTimeout(function(){fetch('/archivio/aggiorna.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(aggStato)},3000)}
- else{aggB.disabled=false;if(x.stato==='fatto'&&aggVisto){m.innerHTML='<div class="snack">'+ELP.esc(x.messaggio)+'</div>';aggVisto=false;carica()}}}
+ else{aggB.disabled=false;if(x.stato==='fatto'&&(aggVisto||(x.fine&&x.fine*1000>caricoAt))){m.innerHTML='<div class="snack">'+ELP.esc(x.messaggio)+'</div>';aggVisto=false;carica()}}}
+/* v13 (R2): l'archivio si aggiorna da solo anche se l'indice è stato rifatto da un'altra scheda o in automatico */
+setInterval(function(){if(!aggB.disabled)fetch('/archivio/aggiorna.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(aggStato)},15000);
 aggB.onclick=function(){aggVisto=true;ELP.post('/archivio/aggiorna.json',{}).then(aggStato)};
 fetch('/archivio/aggiorna.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(aggStato);
 carica();

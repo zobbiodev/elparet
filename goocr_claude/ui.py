@@ -194,6 +194,11 @@ function ElTab(box,o){
  var cmp=function(a,b){return a===b?0:a===''?1:b===''?-1:a.localeCompare(b,'it',{numeric:true,sensitivity:'base'})};
  var passa=function(r,salta){return o.cols.every(function(c){return c.k===salta||!(fl[c.k]||[]).includes(val(r,c.k))})};
  this.righe=[];this.visibili=[];this.aperta=null;this.scelti={};
+ /* v13 (R2): si disegnano solo le righe viste; altre se si scorre in fondo */
+ var BLOCCO=o.blocco||200,limite=BLOCCO;
+ function piuRighe(){if(limite>=self.visibili.length)return;var vicino=(box.scrollHeight-box.scrollTop-box.clientHeight<400)||(box.getBoundingClientRect().bottom<innerHeight+400);
+  if(vicino){limite+=BLOCCO;self.disegna()}}
+ box.addEventListener('scroll',piuRighe);addEventListener('scroll',piuRighe,{passive:true});
  this.scelte=function(){return self.righe.filter(function(r){return self.scelti[r.id]})};
  box.addEventListener('change',function(e){var t=e.target;
   if(t.matches('[data-selall]')){self.visibili.forEach(function(r){if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]});self.disegna()}
@@ -205,13 +210,13 @@ function ElTab(box,o){
    return '<button class="mi" data-fcol="'+c.k+'"><span class="ms">'+(n?'filter_alt':'filter_alt_off')+'</span>'+ELP.esc(c.n)+(n?' <span class="muted">('+n+' attivi)</span>':'')+'</button>'}).join('');
   dd.onclick=function(e){var b=e.target.closest('[data-fcol]');if(!b)return;filtro(b.dataset.fcol,{getBoundingClientRect:function(){return rc}})};
   (document.getElementById('elp')||document.body).appendChild(dd);setTimeout(function(){document.addEventListener('click',fuori,true)},0)};
- this.dati=function(r){r.forEach(function(x,i){x._i=i});this.righe=r;this.disegna()};
+ this.dati=function(r){r.forEach(function(x,i){x._i=i});this.righe=r;limite=BLOCCO;this.disegna()};
  this.disegna=function(){
   var vis=this.righe.filter(function(r){return passa(r,null)}).sort(function(a,b){return cmp(chiave(s.col,val(a,s.col)),chiave(s.col,val(b,s.col)))*s.dir});
   this.visibili=vis;
   var nc=o.cols.length+(o.scelta?1:0)+(o.azioni?1:0);
   var h='<table><thead><tr>'+(o.scelta?'<th style="width:1%"><input type="checkbox" data-selall title="Seleziona tutte le righe visibili"></th>':'')+o.cols.map(function(c){return '<th><button class="thb" data-ord="'+c.k+'">'+ELP.esc(c.n)+(s.col===c.k?(s.dir>0?' ▲':' ▼'):'')+'</button><button class="fbtn'+((fl[c.k]||[]).length?' on':'')+'" data-fil="'+c.k+'" title="Filtro">▾</button></th>'}).join('')+(o.azioni?'<th style="width:1%"></th>':'')+'</tr></thead><tbody>';
-  vis.forEach(function(r,i){h+='<tr class="click'+(self.aperta===r.id?' sel':'')+'" data-i="'+r._i+'">'+(o.scelta?'<td style="width:1%"><input type="checkbox" data-sel'+(self.scelti[r.id]?' checked':'')+'></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+(c.html?c.html(r):ELP.esc(val(r,c.k)))+'</td>'}).join('')+(o.azioni?'<td style="width:1%;white-space:nowrap">'+o.azioni(r)+'</td>':'')+'</tr>';
+  vis.slice(0,limite).forEach(function(r,i){h+='<tr class="click'+(self.aperta===r.id?' sel':'')+'" data-i="'+r._i+'">'+(o.scelta?'<td style="width:1%"><input type="checkbox" data-sel'+(self.scelti[r.id]?' checked':'')+'></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+(c.html?c.html(r):ELP.esc(val(r,c.k)))+'</td>'}).join('')+(o.azioni?'<td style="width:1%;white-space:nowrap">'+o.azioni(r)+'</td>':'')+'</tr>';
    if(self.aperta===r.id&&o.dettaglio)h+='<tr><td class="sub" colspan="'+nc+'" data-det="'+r.id+'"></td></tr>'});
   box.innerHTML=h+'</tbody></table>';
   if(o.scelta){var sa=box.querySelector('[data-selall]');sa.checked=vis.length>0&&vis.every(function(r){return self.scelti[r.id]})}
