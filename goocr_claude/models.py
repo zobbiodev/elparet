@@ -134,6 +134,7 @@ class Lavoro(models.Model):
     registro = models.CharField(max_length=300, blank=True)
     utente = models.CharField(max_length=150, blank=True)
     dispositivo = models.CharField(max_length=30, blank=True)
+    riferimento = models.CharField(max_length=60, blank=True)   # es. gruppo di addestramento
     inizio = models.DateTimeField(auto_now_add=True, db_index=True)
     fine = models.DateTimeField(null=True, blank=True)
     messaggio = models.TextField(blank=True)

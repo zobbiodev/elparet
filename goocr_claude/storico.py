@@ -1,11 +1,25 @@
-"""elParet: apre e chiude le voci del registro unico dei lavori (v13, R3)."""
+"""elParet: registro unico dei lavori (v13, R3).
+
+- avvia / chiudi: aprono e chiudono una voce (indice, interesse, campagne, addestramento, lotto)
+- aggiorna_addestramenti: chiude le voci di addestramento quando i loro task sono finiti
+- api: endpoint per lo script del lotto, che ha solo il token API (non la sessione)
+- confronto_dispositivi: velocità CPU e GPU dagli storici dei task
+"""
+import json
+import re
+from datetime import timedelta
+
+from django.http import JsonResponse
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
 
 
-def avvia(tipo, comune='', registro='', utente='', dispositivo=''):
+def avvia(tipo, comune='', registro='', utente='', dispositivo='', riferimento=''):
     from .models import Lavoro
     return Lavoro.objects.create(tipo=tipo, comune=comune[:200], registro=registro[:300],
-                                 utente=utente[:150], dispositivo=dispositivo[:30]).pk
+                                 utente=utente[:150], dispositivo=dispositivo[:30],
+                                 riferimento=str(riferimento)[:60]).pk
 
 
 def chiudi(pk, stato='fatto', messaggio=''):
@@ -14,11 +28,66 @@ def chiudi(pk, stato='fatto', messaggio=''):
         Lavoro.objects.filter(pk=pk).update(stato=stato, fine=timezone.now(), messaggio=messaggio[:2000])
 
 
+def aggiorna_addestramenti():
+    """Un addestramento è finito quando tutti i task del suo gruppo sono finiti (stato 3, 2 o 4)."""
+    from reporting.models import TaskReport
+    from .models import Lavoro
+    for l in Lavoro.objects.filter(tipo='addestramento', stato='in_corso').exclude(riferimento=''):
+        try:
+            gruppo = int(l.riferimento)
+        except ValueError:
+            continue
+        task = TaskReport.objects.filter(group_id=gruppo)
+        if not task.exists() or task.filter(workflow_state__in=[0, 1]).exists():
+            continue
+        falliti = task.filter(workflow_state=2).count()
+        annullati = task.filter(workflow_state=4).count()
+        stato = 'errore' if falliti else 'interrotto' if annullati else 'fatto'
+        fine = task.exclude(done_at=None).order_by('-done_at').values_list('done_at', flat=True).first()
+        esito = f'{task.count()} task: {falliti} falliti, {annullati} annullati'
+        Lavoro.objects.filter(pk=l.pk).update(stato=stato, fine=fine or timezone.now(),
+                                              messaggio=(l.messaggio + ' · ' if l.messaggio else '') + esito)
+
+
+def _utente_token(request):
+    """Autenticazione con il token API (come eScriptorium): nessuna sessione, nessun CSRF."""
+    from rest_framework.authentication import TokenAuthentication
+    try:
+        risultato = TokenAuthentication().authenticate(request)
+    except Exception:
+        return None
+    return risultato[0] if risultato else None
+
+
+@csrf_exempt
+@require_POST
+def api(request):
+    utente = _utente_token(request)
+    if utente is None:
+        return JsonResponse({'errore': 'token non valido'}, status=403)
+    try:
+        dati = json.loads(request.body or b'{}')
+    except ValueError:
+        return JsonResponse({'errore': 'JSON non valido'}, status=400)
+    azione = dati.get('azione')
+    if azione == 'avvia':
+        from .models import Lavoro
+        tipi = dict(Lavoro.TIPI)
+        if dati.get('tipo') not in tipi:
+            return JsonResponse({'errore': 'tipo sconosciuto'}, status=400)
+        pk = avvia(dati['tipo'], comune=str(dati.get('comune', '')), registro=str(dati.get('registro', '')),
+                   utente=utente.username, dispositivo=str(dati.get('dispositivo', '')),
+                   riferimento=str(dati.get('riferimento', '')))
+        return JsonResponse({'pk': pk})
+    if azione == 'chiudi':
+        chiudi(int(dati.get('pk', 0)), dati.get('stato', 'fatto'), str(dati.get('messaggio', '')))
+        return JsonResponse({'ok': True})
+    return JsonResponse({'errore': 'azione sconosciuta'}, status=400)
+
+
 def confronto_dispositivi(giorni=14):
     """Durata media dei lavori di segmentazione e trascrizione per dispositivo (CPU, GPU), ultimi giorni.
     Il dispositivo lo scrive gpu.py nei messaggi di ogni lavoro ('goocr: dispositivo cuda:0 ...')."""
-    import re
-    from datetime import timedelta
     from reporting.models import TaskReport
     da = timezone.now() - timedelta(days=giorni)
     dati = {}
@@ -30,8 +99,18 @@ def confronto_dispositivi(giorni=14):
         m = rx.search(msg or '')
         if not m or not fine:
             continue
-        dispositivo = 'cpu' if m.group(1).startswith('cpu') else 'GPU' if m.group(1).startswith('cuda') else m.group(1)
+        dispositivo = nome_dispositivo(m.group(1))
         a = dati.setdefault((metodo.rsplit('.', 1)[-1], dispositivo), [0, 0.0])
         a[0] += 1
         a[1] += (fine - inizio).total_seconds()
     return sorted(((metodo, disp, n, round(tot / n, 1)) for (metodo, disp), (n, tot) in dati.items()))
+
+
+def nome_dispositivo(x):
+    """Come lo vede l'utente: CPU per il processore, GPU per la scheda video."""
+    x = (x or '').strip()
+    if x.startswith('cuda'):
+        return 'GPU'
+    if x.startswith('cpu'):
+        return 'CPU'
+    return x
