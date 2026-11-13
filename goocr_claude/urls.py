@@ -1,11 +1,12 @@
 from django.urls import path
 
-from . import addestra, campagna, caricamento, gpu, revisioni, riavvio, storico, stato, tabella, views
+from . import addestra, campagna, caricamento, gpu, revisioni, riavvio, storico, stato, tabella, views, vocabolario
 
 urlpatterns = [
     path('', views.elenco, name='goocr-claude-elenco'),
     path('gpu.json', gpu.gpu, name='goocr-gpu'),
     path('impostazioni/', revisioni.impostazioni, name='goocr-impostazioni'),
+    path('vocabolario/', vocabolario.vocabolario, name='goocr-vocabolario'),
     path('riavvio/', riavvio.riavvio, name='goocr-riavvio'),
     path('storico/', storico.api, name='goocr-storico-api'),
     path('upload/', caricamento.upload, name='goocr-upload'),
