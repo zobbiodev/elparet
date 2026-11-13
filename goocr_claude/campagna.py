@@ -304,6 +304,9 @@ def campagne(request):
             c = {'id': uuid.uuid4().hex[:8], 'creata': time.strftime('%d/%m %H:%M'),
                  'trascrizione': trasc, 'lotti': lotti}
             tutte = _campagne(request.user); tutte.insert(0, c); _salva(request.user, tutte[:20])
+            from .storico import avvia, chiudi
+            chiudi(avvia('campagna', utente=request.user.username), 'fatto',
+                   f'{sum(len(l) for l in lotti)} pagine in {len(lotti)} lotti, trascrizione {trasc}')
             return redirect(f'{c["id"]}/')
         except Exception as e:
             msg = f'<p class="err">Errore: {html.escape(str(e))}</p>'

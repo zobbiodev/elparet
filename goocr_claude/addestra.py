@@ -175,6 +175,10 @@ def addestra(request):
             s.is_valid(raise_exception=True)
             s.process()
             s.model.train_from_collection(collection_pk=coll.pk, task_group_pk=s.task_group.pk, user=request.user)
+            from .storico import avvia, chiudi
+            from .gpu import scegli as _scegli
+            chiudi(avvia('addestramento', utente=request.user.username, dispositivo=_scegli()[0]), 'fatto',
+                   f'modello {nome}: addestramento avviato (ambito {ambito})')
             prove.insert(0, {'nome': nome, 'creata': time.strftime('%d/%m %H:%M'), 'parti': [pg.pk for pg in prova],
                              'ambito': ambito,
                              'usate': [pg.pk for pg in usate] + (prec.get('usate', []) if prec else []),

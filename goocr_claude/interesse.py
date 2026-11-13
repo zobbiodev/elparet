@@ -412,6 +412,8 @@ from django.core.cache import cache
 from django.contrib.auth import get_user_model
 from goocr_claude.interesse import calcola, CHIAVE_CALCOLO as K
 u = get_user_model().objects.get(pk=int(__import__('os').environ['ELP_UTENTE']))
+from goocr_claude.storico import avvia, chiudi
+lav = avvia('interesse', utente=u.username)
 t0 = time.time()
 def log(i, n):
     cache.set(K, {'stato': 'in corso', 'fatti': i, 'totale': n, 'inizio': t0}, 86400)
@@ -419,6 +421,7 @@ try:
     msg = calcola(u, log) + f' ({time.time() - t0:.0f} s)'
 except Exception as e:
     msg = f'Errore: {type(e).__name__}: {e}'
+chiudi(lav, 'errore' if msg.startswith('Errore') else 'fatto', msg)
 cache.set(K, {'stato': 'fatto', 'messaggio': msg, 'fine': time.time()}, 86400)
 """
 
