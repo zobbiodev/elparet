@@ -148,14 +148,12 @@ def leggi_gedcom(testo):
         ev = p['ev']
         nasc = _anno((ev.get('BIRT') or ev.get('CHR') or {}).get('DATE'))
         morte = _anno((ev.get('DEAT') or ev.get('BURI') or {}).get('DATE'))
-        if (nasc or 9999) >= ANNO_LIMITE and (morte or 9999) >= ANNO_LIMITE and x not in gen:
-            continue
-        if nasc and nasc >= ANNO_LIMITE:
-            continue                       # i vivi e i recenti non servono (e restano fuori dal server)
         padre = madre = ''
+        padre_id = madre_id = None
         for fc in p['famc'][:1]:
             f = fam.get(fc) or {}
             padre, madre = nome(f.get('husb')), nome(f.get('wife'))
+            padre_id, madre_id = f.get('husb'), f.get('wife')
         coniugi, matr = [], []
         for fs in p['fams']:
             f = fam.get(fs) or {}
@@ -167,8 +165,8 @@ def leggi_gedcom(testo):
         luoghi = ' | '.join(v.get('PLAC', '') for v in ev.values() if v.get('PLAC'))
         persone.append({'id': x, 'nomi': p['nomi'], 'cognome': p['cognome'], 'sesso': p['sesso'], 'nasc': nasc, 'morte': morte,
                         'matr': matr, 'luoghi': luoghi, 'padre': padre, 'madre': madre, 'coniugi': coniugi,
-                        'gen': gen.get(x)})
-    return {'radice': nome(radice), 'persone': persone, 'caricato': time.strftime('%d/%m/%Y %H:%M'),
+                        'gen': gen.get(x), 'padre_id': padre_id, 'madre_id': madre_id})
+    return {'radice': nome(radice), 'radice_id': radice, 'persone': persone, 'caricato': time.strftime('%d/%m/%Y %H:%M'),
             'totale_file': len(ind), 'antenati': sum(1 for x in gen if x != radice)}
 
 
@@ -480,7 +478,7 @@ var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'liv',dir:-1,
    .then(function(x){if(x.url)location.href=x.url;else msg.innerHTML='<span class="snack">'+E(x.messaggio)+'</span>'})}},
  clic:function(r){location.href=r.editor}});
 function carica(){fetch('/interesse/dati.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- var a=d.albero;document.getElementById('alb').textContent=a?('radice '+a.radice+' · '+a.persone+' persone fino al 1940 su '+a.totale_file+' del file · '+a.antenati+' antenati diretti · caricato il '+a.caricato):'non ancora caricato: esporta il GEDCOM da MyHeritage e caricalo qui';
+ var a=d.albero;document.getElementById('alb').textContent=a?('radice '+a.radice+' · '+a.persone+' persone su '+a.totale_file+' del file · '+a.antenati+' antenati diretti · caricato il '+a.caricato):'non ancora caricato: esporta il GEDCOM da MyHeritage e caricalo qui';
  document.getElementById('tot').textContent=d.righe.length+' pagine';tab.dati(d.righe);stato(d.stato)})}
 var T=null;function stato(x){if(!x)return;
  if(x.stato==='in corso'){msg.innerHTML='<div class="snack">Confronto l\'archivio con l\'albero: '+x.fatti+' di '+(x.totale||'…')+' eventi.</div>';clearTimeout(T);
@@ -546,15 +544,10 @@ def interesse_albero(request):
             a = leggi_gedcom(f.read())
     except Exception as e:
         return JsonResponse({'messaggio': f'GEDCOM non letto: {e}'})
-    finally:
-        try:
-            os.remove(tmp)                 # del file originale resta solo il riassunto fino al 1940
-        except OSError:
-            pass
     with open(_file(request.user), 'w', encoding='utf-8') as f:
         json.dump(a, f, ensure_ascii=False)
     st = avvia_calcolo(request.user)
-    return JsonResponse({'messaggio': f'Albero caricato: {len(a["persone"])} persone fino al {ANNO_LIMITE} '
+    return JsonResponse({'messaggio': f'Albero caricato: {len(a["persone"])} persone '
                                       f'({a["antenati"]} antenati diretti di {a["radice"]}). Confronto con l\'archivio avviato.',
                          'stato': st})
 

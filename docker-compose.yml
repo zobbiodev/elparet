@@ -99,17 +99,12 @@ services:
     ports:
       - 5555:5555
 
-  # No need while we don't have regular tasks
-  # celerybeat:
-  #   build:
-  #     context: ./app
-  #   env_file: variables.env
-  #   volumes:
-  #     - ./static/:/usr/src/app/static
-  #     - ./media/:/usr/src/app/media
-  #     - static:./static/
-  #     - media:./media/
-  #   command: celery -E -A escriptorium beat -l INFO
+  # R6 autopilota: programmatore periodico (ogni 10 minuti; non fa nulla se l'autopilota è spento)
+  celerybeat:
+    <<: *app
+    environment:
+      - OMP_NUM_THREADS=1
+    command: "celery -A escriptorium beat -l INFO --schedule=/tmp/celerybeat-schedule"
 
   mail:
     build: ./exim

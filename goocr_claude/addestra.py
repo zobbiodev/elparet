@@ -190,6 +190,60 @@ def _anteprima_html(request, pagine, ambito, p):
 
 
 @login_required
+def lancia_addestramento(user, pagine, ambito, nome, ogni, base=None, prove=None):
+    """Addestramento su pagine di Oracolo (R5/R6): banco di prova fisso, collezione, avvio.
+    Restituisce (lista delle prove aggiornata, messaggio). Usata dalla pagina e dall'autopilota."""
+    from core.models import (LineTranscription, OcrModel, Transcription, VirtualCollection,
+                             VirtualCollectionItem)
+    prove = list(prove or [])
+    # banco di prova: l'ultimo dello stesso ambito (generale, un comune o un registro)
+    prec = next((x for x in prove if x.get('ambito', '') == ambito), None)
+    viste_tutte = set()
+    for x in prove:
+        viste_tutte |= set(x['parti']) | set(x.get('usate', []))
+    if prec:
+        # banco di prova fisso: le pagine di prova precedenti restano di prova, e si aggiungono
+        # pagine nuove (lette da Oracolo dopo l'ultimo addestramento, mai viste da nessun modello)
+        vecchie = set(prec['parti'])
+        viste = vecchie | viste_tutte
+        nuove = [pg for pg in pagine if pg.pk not in viste]
+        prova = [pg for pg in pagine if pg.pk in vecchie] + \
+                [pg for i, pg in enumerate(nuove) if ogni and i % ogni == ogni // 2]
+    else:
+        prova = [pg for i, pg in enumerate(pagine) if ogni and i % ogni == ogni // 2]
+    usate = [pg for pg in pagine if pg not in prova]
+    if len(usate) < 5:
+        raise ValueError('troppo poche pagine lette da Oracolo')
+    coll = VirtualCollection.objects.create(name=f'goocr {nome}', owner=user)
+    per_doc_pg = defaultdict(list)
+    for pg in usate:
+        per_doc_pg[pg.document_id].append(pg)
+    trascr = {d: _strato(pgs[0].document, pgs) for d, pgs in per_doc_pg.items()}
+    for pg in usate:
+        VirtualCollectionItem.objects.create(collection=coll, document_part=pg, transcription_layer=trascr[pg.document_id])
+    dati = {'model_name': nome}
+    if base:
+        dati['model'] = int(base)
+    s = CollectionRecognizeSerializer(data=dati, context={'request': request, 'collection': coll})
+    s.is_valid(raise_exception=True)
+    s.process()
+    s.model.train_from_collection(collection_pk=coll.pk, task_group_pk=s.task_group.pk, user=user)
+    from .storico import avvia
+    from .gpu import scegli as _scegli
+    # resta «in corso» finché i task del gruppo non finiscono (storico.aggiorna_addestramenti)
+    avvia('addestramento', utente=user.username, dispositivo=_scegli()[0],
+          riferimento=s.task_group.pk, comune=str(ambito))
+    prove.insert(0, {'nome': nome, 'creata': time.strftime('%d/%m %H:%M'), 'parti': [pg.pk for pg in prova],
+                     'ambito': ambito,
+                     'usate': [pg.pk for pg in usate] + (prec.get('usate', []) if prec else []),
+                     'etichette': [f'{pg.document.name} p.{pg.order + 1}' for pg in prova]})
+    cache.set(_chiave(user), prove[:10], timeout=None)
+    msg = (f'<p class="ok">Addestramento di <b>{html.escape(nome)}</b>'
+           + (f' (solo {html.escape(ambito)})' if ambito else '') + f' avviato su {len(usate)} pagine '
+           f'({len(prova)} tenute da parte per la prova). Lo segui in «Lavori in corso».</p>')
+    return prove, msg
+
+
 def addestra(request):
     from core.models import (LineTranscription, OcrModel, Transcription, VirtualCollection,
                              VirtualCollectionItem)
@@ -203,62 +257,19 @@ def addestra(request):
         if p.get('azione') == 'addestra':
             from api.serializers import CollectionRecognizeSerializer
             pagine, ambito = _seleziona(request.user, p)
+            pagine, _esclusi = pagine_coerenti(pagine)
             incluse = set(int(x) for x in p.getlist('incluse'))
             if incluse:
                 pagine = [pg for pg in pagine if pg.pk in incluse]
             ogni = max(0, int(p.get('ogni', 10)))
-            # banco di prova: l'ultimo dello stesso ambito (generale, un comune o un registro)
-            prec = next((x for x in prove if x.get('ambito', '') == ambito), None)
-            viste_tutte = set()
-            for x in prove:
-                viste_tutte |= set(x['parti']) | set(x.get('usate', []))
-            if prec:
-                # banco di prova fisso: le pagine di prova precedenti restano di prova, e si aggiungono
-                # pagine nuove (lette da Oracolo dopo l'ultimo addestramento, mai viste da nessun modello)
-                vecchie = set(prec['parti'])
-                viste = vecchie | viste_tutte
-                nuove = [pg for pg in pagine if pg.pk not in viste]
-                prova = [pg for pg in pagine if pg.pk in vecchie] + \
-                        [pg for i, pg in enumerate(nuove) if ogni and i % ogni == ogni // 2]
-            else:
-                prova = [pg for i, pg in enumerate(pagine) if ogni and i % ogni == ogni // 2]
-            usate = [pg for pg in pagine if pg not in prova]
-            if len(usate) < 5:
-                raise ValueError('troppo poche pagine lette da Oracolo')
-            nome = p['nome'].strip()
-            coll = VirtualCollection.objects.create(name=f'goocr {nome}', owner=request.user)
-            per_doc_pg = defaultdict(list)
-            for pg in usate:
-                per_doc_pg[pg.document_id].append(pg)
-            trascr = {d: _strato(pgs[0].document, pgs) for d, pgs in per_doc_pg.items()}
-            for pg in usate:
-                VirtualCollectionItem.objects.create(collection=coll, document_part=pg, transcription_layer=trascr[pg.document_id])
-            dati = {'model_name': nome}
-            if p.get('base'):
-                dati['model'] = int(p['base'])
-            s = CollectionRecognizeSerializer(data=dati, context={'request': request, 'collection': coll})
-            s.is_valid(raise_exception=True)
-            s.process()
-            s.model.train_from_collection(collection_pk=coll.pk, task_group_pk=s.task_group.pk, user=request.user)
-            from .storico import avvia
-            from .gpu import scegli as _scegli
-            # resta «in corso» finché i task del gruppo non finiscono (storico.aggiorna_addestramenti)
-            avvia('addestramento', utente=request.user.username, dispositivo=_scegli()[0],
-                  riferimento=s.task_group.pk, comune=str(ambito))
-            prove.insert(0, {'nome': nome, 'creata': time.strftime('%d/%m %H:%M'), 'parti': [pg.pk for pg in prova],
-                             'ambito': ambito,
-                             'usate': [pg.pk for pg in usate] + (prec.get('usate', []) if prec else []),
-                             'etichette': [f'{pg.document.name} p.{pg.order + 1}' for pg in prova]})
-            cache.set(_chiave(request.user), prove[:10], timeout=None)
-            msg = (f'<p class="ok">Addestramento di <b>{html.escape(nome)}</b>'
-                   + (f' (solo {html.escape(ambito)})' if ambito else '') + f' avviato su {len(usate)} pagine '
-                   f'({len(prova)} tenute da parte per la prova). Lo segui in «Lavori in corso».</p>')
+            prove, msg = lancia_addestramento(request.user, pagine, ambito, p['nome'].strip(), ogni, p.get('base'), prove)
         elif p.get('azione') == 'autopilota':
             from . import autopilota
             autopilota.imposta(p.get('acceso') == '1')
             msg = '<p class="ok">Autopilota aggiornato.</p>'
         elif p.get('azione') == 'anteprima':
             pagine, ambito = _seleziona(request.user, p)
+            pagine, _esclusi = pagine_coerenti(pagine)
             msg = _anteprima_html(request, pagine, ambito, p)
         elif p.get('azione') == 'trascrivi_prova':
             prova = prove[int(p['prova'])]
@@ -345,3 +356,44 @@ def addestra(request):
                  '<h2 style="font-size:16px">Prove</h2>' + sez_prove +
                  '<p><a href="../campagna/">campagne</a> | <a href="../">scambio</a> | <a href="/">eScriptorium</a></p>')
     return HttpResponse(t.render(RequestContext(request)))
+
+
+def _norm_testo(s):
+    import re as _re
+    import unicodedata as _ud
+    s = _ud.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
+    return _re.sub(r'[^a-z ]+', ' ', s)
+
+
+def pagine_coerenti(pagine):
+    """Toglie le pagine in cui un cognome o un nome dell'Archivio non compare nel testo trascritto:
+    addestrando su un testo che non contiene il nome, il modello imparerebbe un nome sbagliato.
+    Restituisce (pagine tenute, pagine escluse)."""
+    import re as _re
+    from core.models import LineTranscription
+    from .models import Evento
+    if not pagine:
+        return [], []
+    pks = [pg.pk for pg in pagine]
+    testi = defaultdict(list)
+    for part, contenuto in (LineTranscription.objects.filter(line__document_part__in=pks)
+                            .exclude(content='').values_list('line__document_part', 'content')):
+        testi[part].append(contenuto)
+    nomi = defaultdict(list)
+    for e in Evento.objects.filter(fonte__parte__in=pks).select_related('fonte').prefetch_related('relazioni__persona'):
+        for r in e.relazioni.all():
+            nomi[e.fonte.parte_id].append((r.persona.cognome or '', r.persona.nomi or ''))
+    tenute, escluse = [], []
+    for pg in pagine:
+        testo = _norm_testo(' '.join(testi.get(pg.pk, [])))
+        parole = set(testo.split())
+        ok = True
+        for cog, nom in nomi.get(pg.pk, []):
+            for parola in _re.findall(r'[a-zA-Z]{3,}', _norm_testo(cog)):
+                if parola not in parole:
+                    ok = False
+            for parola in _re.findall(r'[a-zA-Z]{3,}', _norm_testo(nom))[:1]:
+                if parola not in parole:
+                    ok = False
+        (tenute if ok else escluse).append(pg)
+    return tenute, escluse
