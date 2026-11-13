@@ -66,7 +66,7 @@ def _data(e):
 ARCHIVIO_JS = r"""
 var tab, conta=document.getElementById('conta'), q=document.getElementById('q');
 (function(){var u=new URLSearchParams(location.search).get('q');if(u)q.value=u})();
-var COLS=[{k:'tipo',n:'Tipo'},{k:'data',n:'Data',tipo:'data'},{k:'cognome',n:'Cognome',cls:'p'},{k:'nome',n:'Nome',cls:'p'},{k:'padre',n:'Padre'},
+var COLS=[{k:'tipo',n:'Tipo'},{k:'data',n:'Data',tipo:'data'},{k:'cognome',n:'Cognome',cls:'p',html:vocCognome},{k:'nome',n:'Nome',cls:'p',html:vocNome},{k:'padre',n:'Padre'},
  {k:'conCognome',n:'Coniuge cognome'},{k:'conNome',n:'Coniuge nome'},{k:'comune',n:'Comune'},{k:'foglio',n:'Fog.',cls:'num'},{k:'atto',n:'Atto',cls:'num'},
  {k:'documento',n:'Documento',cls:'muted'},{k:'pagina',n:'Pagina',cls:'muted'},{k:'note',n:'Note'},{k:'interesse',n:'Interesse'},{k:'perche',n:'Perché'}];
 var selInt=document.getElementById('int');selInt.value=ELP.ls('elp_interesse','0');selInt.onchange=function(){ELP.ss('elp_interesse',selInt.value);carica()};
@@ -93,17 +93,10 @@ function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
    '<td style="white-space:nowrap"><button class="btn btn-s '+(d.interesse.manuale==='si'?'btn-f':'btn-o')+'" data-int="si">★ Segnata</button> <button class="btn btn-s '+(d.interesse.manuale==='no'?'btn-f':'btn-o')+'" data-int="no">✕ Esclusa</button></td>'+
    '<td><div class="row"><input data-nota value="'+E(d.interesse.nota)+'" placeholder="es. probabile nascita del trisnonno" style="flex:1;min-width:160px"><button class="btn btn-o btn-s" data-salva-nota>Salva</button></div></td></tr></tbody></table></div>':'')+
   (d.avviso?'<div class="snack">'+E(d.avviso)+'</div>':'')+
-  ((d.righe||[]).length||(d.simili||[]).length?'<div class="card" style="padding:6px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">'+
-   '<div style="flex:1 1 380px;min-width:0;background:#fff"><div class="small muted" style="margin-bottom:4px">Righe dell\'immagine (clic = pagina intera nell\'editor)</div>'+
-   (d.righe||[]).map(function(id){return '<a href="'+(e.editor||'#')+'" style="display:block;line-height:0;margin:2px 0"><img src="/archivio/riga/'+id+'.png" alt="riga" style="max-width:100%;height:auto;max-height:110px;border:1px solid var(--ln)"></a>'}).join('')+'</div>'+
-   ((d.simili||[]).length?'<div style="flex:0 1 380px;min-width:220px"><table><thead><tr><th>Cognome letto</th><th>Simili già presenti a '+E(d.comune||'')+' (clic = correggi)</th></tr></thead><tbody>'+
-    d.simili.map(function(s){return '<tr><td class="b">'+E(s.cognome)+'<div class="small muted">'+E(s.ruolo)+'</div></td><td class="wr"><div class="row wrap" style="gap:4px">'+
-     (s.lista.length?s.lista.map(function(c){return '<button class="btn btn-o btn-s" data-cogn="'+s.id+'" data-c="'+E(c.c)+'" title="'+c.n+' volte nel comune">'+E(c.c)+' <span class="muted">'+c.n+'</span></button>'}).join(''):'<span class="muted small">nessuno simile</span>')+
-     '</div></td></tr>'}).join('')+'</tbody></table><div class="small muted">La correzione va nella riga '+E(d.manuale)+' e servirà ai prossimi addestramenti.</div></div>':'')+'</div>':'')+
   '<div class="card flat"><table><thead><tr><th>Modello</th><th>Testo letto</th><th>Errore vs Oracolo</th><th>In uso</th></tr></thead><tbody>';
- d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome_vis||t.nome)+'</td><td class="serif wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
+ d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome_vis||t.nome)+'</td><td class="wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
   (t.uso?'<span class="pill uso">in uso</span>':'<button class="btn btn-o btn-s" data-usa="'+i+'">usa questa</button>')+'</td></tr>'});
- if(mod){h+='<tr class="sel"><td class="b">'+E(d.manuale)+'<div class="small muted">nuova riga</div></td><td colspan="2" class="wr"><textarea class="serif" data-testo style="height:44px">'+E(d.testoUso)+'</textarea>'+
+ if(mod){h+='<tr class="sel"><td class="b">'+E(d.manuale)+'<div class="small muted">nuova riga</div></td><td colspan="2" class="wr"><textarea class="" data-testo style="height:44px">'+E(d.testoUso)+'</textarea>'+
    '<div class="small muted">una riga dell\'immagine per ogni parte separata da |</div></td><td><button class="btn btn-f btn-s" data-salva>Salva</button> <button class="btn btn-o btn-s" data-annulla>Annulla</button></td></tr>'+
    '<tr class="sel"><td class="small muted">dati estratti</td><td colspan="3" class="wr"><table><thead><tr><th>Ruolo</th><th>Cognome</th><th>Nomi</th><th>Età</th><th>Professione</th></tr></thead><tbody>'+
    d.persone.map(function(p){return '<tr data-p="'+p.id+'"><td class="muted">'+E(p.ruolo)+'</td>'+['cognome','nomi','eta','professione'].map(function(c){return '<td><input data-c="'+c+'" value="'+E(p[c])+'" style="width:100%;min-width:'+(c==='eta'?40:80)+'px"></td>'}).join('')+'</tr>'}).join('')+
@@ -124,7 +117,81 @@ function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
   manda({azione:'correggi',testo:td.querySelector('[data-testo]').value,persone:pers,nuovo:nuovo})};
  function manda(o){td.innerHTML='<span class="muted">salvo…</span>';ELP.post('/archivio/evento/'+d.evento.id+'.json',o).then(function(x){
   if(x.errore){td.innerHTML='<span class="snack">'+E(x.errore)+'</span>';return}td.dataset.mod='';disegna(x,td);carica()})}}
-tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'data',conta:conta,dettaglio:dettaglio});
+function vocPannello(){var p=document.getElementById('voc-pannello');
+ if(!p){p=document.createElement('div');p.id='voc-pannello';
+  p.setAttribute('style','position:fixed;top:0;right:0;bottom:0;width:min(680px,100vw);min-height:0;overflow:auto;background:var(--bg,#fff);color:var(--tx,#202124);font-size:var(--fs,14px);box-shadow:-4px 0 18px rgba(0,0,0,.25);z-index:1000;padding:12px 14px;box-sizing:border-box;display:none');
+  p.innerHTML='<div class="row" style="justify-content:space-between;align-items:center"><b data-titolo>Evento</b><button class="btn btn-o btn-s" data-chiudi>✕ chiudi</button></div><div data-voc style="margin-bottom:10px"></div><div data-det></div>';
+  var radice=document.getElementById('elp')||document.querySelector('.app')||document.body;
+  if(!p.closest||!radice.closest('.app')){p.className='app'}
+  radice.appendChild(p);
+  p.querySelector('[data-chiudi]').onclick=function(){p.style.display='none'};
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')p.style.display='none'})}
+ return p}
+/* riga cliccata: barra laterale con tutto il dettaglio (come prima), nessuna espansione nella tabella */
+function pannelloDettaglio(r){var p=vocPannello(),det=p.querySelector('[data-det]');
+ p.querySelector('[data-voc]').innerHTML=vocSimili(r);det.innerHTML='<span class="muted">carico…</span>';p.style.display='block';
+ fetch('/archivio/evento/'+r.id+'.json',{credentials:'same-origin'}).then(function(x){return x.json()}).then(function(d){
+  var vb=p.querySelector('[data-voc]');if(vb&&!vb.querySelector('[data-vres]')){vb.innerHTML=vocSimili(r,d)+immagini(d);vb.querySelectorAll('[data-cambia]').forEach(function(b){b.onclick=function(){cambiaCognome(r,+b.dataset.pers,b.dataset.nuovo,b.dataset.campo,b.dataset.da)}})}disegna(d,det)})}
+/* clic su un cognome suggerito: cambia il cognome della persona nell'evento (e nelle trascrizioni a mano) */
+function cambiaCognome(r,pers,nuovo,campo,da){ELP.post('/archivio/evento/'+r.id+'.json',{azione:'cognome',persona:pers,nuovo:nuovo,campo:campo,da:da}).then(function(x){
+  if(x.errore){alert(x.errore);return}
+  fetch('/archivio/dati.json?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value,{credentials:'same-origin'}).then(function(y){return y.json()}).then(function(d2){
+   tab.dati(d2.righe);var nr=d2.righe.find(function(z){return z.id===r.id});if(nr)pannelloDettaglio(nr)})})}
+/* righe dell'immagine: sotto le parole simili, in cima alla barra */
+function immagini(d){var E=ELP.esc,e=d.evento||{};if(!(d.righe||[]).length)return '';
+ return '<div class="card" style="padding:6px;margin-top:8px"><div class="small muted" style="margin-bottom:4px">Righe dell\'immagine (clic = pagina intera nell\'editor)</div>'+
+  d.righe.map(function(id){return '<a href="'+E(e.editor||'#')+'" style="display:block;line-height:0;margin:2px 0"><img src="/archivio/riga/'+id+'.png" alt="riga" style="max-width:100%;height:auto;max-height:110px;border:1px solid var(--ln)"></a>'}).join('')+'</div>'}
+function vocApri(w,c,v){var E=ELP.esc;
+ var amb=[['pagina','Pagina',v.parte],['registro','Registro',v.documento],['comune','Comune',v.comune]].filter(function(a){return a[2]});
+ var p=vocPannello(),vb=p.querySelector('[data-voc]');
+ if(!amb.length){vb.innerHTML='<b>Vocabolario</b><p class="muted small">Non disponibile per questa fonte.</p>';p.style.display='block';return}
+ var st={ambito:(amb.filter(function(a){return a[0]==='registro'})[0]||amb[0])[0],parola:w,cat:c};
+ vb.innerHTML='<div style="border:1px solid var(--ln,#ddd);border-radius:6px;padding:8px"><b>Vocabolario</b>'+
+  '<div class="small muted" style="margin:4px 0" data-amb-box></div><div data-vres></div></div>';
+ function res(){return vb.querySelector('[data-vres]')}
+ function q(){return 'ambito='+st.ambito+'&parte='+(v.parte||'')+'&documento='+(v.documento||'')+'&comune='+(v.comune||'')}
+ function disegnaAmb(){vb.querySelector('[data-amb-box]').innerHTML='Ambito: '+amb.map(function(a){return a[0]===st.ambito?'<b>'+a[1]+'</b>':'<a href="#" data-amb="'+a[0]+'">'+a[1]+'</a>'}).join(' · ');
+  vb.querySelectorAll('[data-amb]').forEach(function(a){a.onclick=function(e){e.preventDefault();st.ambito=a.dataset.amb;disegnaAmb();carica()}})}
+ function carica(){res().innerHTML='<span class="muted">carico…</span>';
+  fetch('/goocr/claude/vocabolario.json?'+q()+'&parola='+encodeURIComponent(st.parola)+'&cat='+st.cat,{credentials:'same-origin'}).then(function(r){return r.json()}).then(mostra)}
+ function correggi(da){ELP.post('/goocr/claude/vocabolario.json',{azione:'correggi',da:da,a:st.parola,ambito:st.ambito,parte:v.parte||'',documento:v.documento||'',comune:v.comune||'',cat:st.cat}).then(mostra)}
+ function mostra(x){if(x.errore){res().innerHTML='<span class="snack">'+E(x.errore)+'</span>';return}
+  res().innerHTML='<div style="margin-top:6px"><i style="font-size:1.15em">'+E(x.parola)+'</i> <span class="muted">'+x.volte+' volte · '+E(x.etichetta||'non classificata')+' · '+(st.cat==='cognome'?'solo cognomi':'solo nomi')+'</span></div>'+
+   (x.messaggio?'<div class="snack" style="margin:6px 0">'+E(x.messaggio)+'</div>':'')+
+   (x.simili.length?'<table><thead><tr><th>Parola simile</th><th class="num">Quante volte</th><th></th></tr></thead><tbody>'+
+    x.simili.map(function(s){return '<tr><td><i>'+E(s[0])+'</i> <span class="muted">'+E(s[2])+'</span></td><td class="num">'+s[1]+'</td><td><button class="btn btn-f btn-s" data-fix="'+E(s[0])+'">corregge in <i>'+E(x.parola)+'</i></button></td></tr>'}).join('')+'</tbody></table>':
+    '<span class="muted small">nessuna parola simile in questa categoria</span>')+
+   '<div class="small muted" style="margin-top:8px">La correzione cambia tutte le righe trascritte di questo ambito; la versione precedente resta nella storia di ogni riga.</div>';
+  res().querySelectorAll('[data-fix]').forEach(function(b){b.onclick=function(){correggi(b.dataset.fix)}})}
+ p.style.display='block';disegnaAmb();carica()}
+function vocCelle(testo,cat,r){var E=ELP.esc;if(!testo)return '';return E(String(testo).split(/\s+/).filter(Boolean).join(' '))}
+/* barra laterale: parole simili del cognome e del nome della riga, cliccabili per correggere */
+function vocColore(n){var t=Math.min(1,Math.log(Math.max(1,n))/Math.log(30)),h=Math.round(120*t);
+ return 'background:linear-gradient(90deg,hsl('+h+',70%,92%),hsl('+h+',70%,70%));border:1px solid hsl('+h+',55%,50%)'}
+/* barra laterale: suggerimenti per cognome (sinistra) e nome (destra), ordinati per frequenza */
+function vocSimili(r,d){var E=ELP.esc,z=function(x){return x==null?'':String(x)};
+ var pid=0;(((d&&d.persone)||[])).forEach(function(p){if(!pid&&p.cognome===r.cognome)pid=p.id});if(!pid&&d&&d.persone&&d.persone.length)pid=d.persone[0].id;
+ function daTrascrizioni(liste){var out=[];(liste||[]).forEach(function(x){x[1].forEach(function(y){out.push([y[0],y[1],x[0]])})});return out}
+ var cog=daTrascrizioni(r.simiCognome),nom=daTrascrizioni(r.simiNome),daArchivio=false;
+ if(!cog.length&&d&&d.simili){daArchivio=true;cog=[];d.simili.forEach(function(s){(s.lista||[]).forEach(function(c){cog.push([c.c,c.n,r.cognome])})})}
+ var pc=(r.cognome||'').split(/\s+/).filter(Boolean),pn=(r.nome||'').split(/\s+/).filter(Boolean);
+ function zona(titolo,parole,elenco,cat,origine){
+  function chip(x){var sty='padding:2px 7px;border-radius:9px;'+vocColore(x[1]);
+   if(pid)return '<span data-cambia="1" data-pers="'+pid+'" data-campo="'+(cat==='cognome'?'cognome':'nomi')+'" data-da="'+E(x[2]||'')+'" data-nuovo="'+E(x[0])+'" title="clic = cambia '+(cat==='cognome'?'il cognome':'il nome')+' in questo" style="cursor:pointer;'+sty+'">'+E(x[0])+' <span class="muted">'+x[1]+'</span> <span class="voc-link" style="color:var(--mu);font-size:11px" title="vocabolario e correzione nelle trascrizioni" data-vw="'+E(x[0])+'" data-vc="'+cat+'" data-vp="'+E(z(r.vparte))+'" data-vd="'+E(z(r.vdoc))+'" data-vm="'+E(z(r.vcomune))+'">Aa</span></span>';
+   return '<span class="voc-link" style="cursor:pointer;'+sty+'" data-vw="'+E(x[0])+'" data-vc="'+cat+'" data-vp="'+E(z(r.vparte))+'" data-vd="'+E(z(r.vdoc))+'" data-vm="'+E(z(r.vcomune))+'">'+E(x[0])+' <span class="muted">'+x[1]+'</span></span>'}
+  var visti={},lista=elenco.slice().sort(function(a,b){return b[1]-a[1]||a[0].localeCompare(b[0])}).filter(function(x){if(visti[x[0]])return false;visti[x[0]]=1;return true});
+  return '<div style="flex:1 1 240px;min-width:0"><div class="small muted">'+titolo+(origine?' · suggerimenti dall\'Archivio':'')+'</div>'+
+   '<div style="font-weight:500;margin:2px 0 6px">'+E(parole.join(' ')||'—')+'</div>'+
+   (lista.length?'<div style="display:flex;flex-wrap:wrap;gap:5px">'+lista.map(chip).join('')+'</div>':
+   '<span class="muted small">nessuna parola simile</span>')+'</div>'}
+ return '<div class="small muted" style="margin-bottom:6px">Parole simili: clic = vocabolario e correzione. Verde = molte occorrenze, rosso = una sola.</div>'+
+  '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">'+zona('Cognome',pc,cog,'cognome',daArchivio)+zona('Nome',pn,nom,'nome',false)+'</div>'}
+function vocCognome(r){return vocCelle(r.cognome,'cognome',r)}
+function vocNome(r){return vocCelle(r.nome,'nome',r)}
+/* clic su una parola della tabella: apre il vocabolario a destra e non espande la riga */
+document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('.voc-link');if(!t)return;
+ e.stopPropagation();e.preventDefault();vocApri(t.dataset.vw,t.dataset.vc,{parte:t.dataset.vp,documento:t.dataset.vd,comune:t.dataset.vm})},true);
+tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'data',conta:conta,clic:function(r){tab.aperta=r.id;tab.disegna();pannelloDettaglio(r)}});
 document.getElementById('cerca').onsubmit=function(e){e.preventDefault();carica()};
 var aggB=document.getElementById('agg'),aggT=null,aggVisto=false;
 function aggStato(x){var m=document.getElementById('msg');
@@ -169,6 +236,8 @@ def _persone(e):
 @login_required
 def archivio_dati(request):
     lista, righe, varianti = righe_archivio(request.user, request.GET.get('q', ''), int(request.GET.get('interesse') or 0))
+    from .vocabolario import simili_righe
+    simili_righe(request.user, righe)
     stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').annotate(n=Count('pk')).order_by('tipo'))
     return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
 
@@ -190,7 +259,7 @@ def righe_archivio(user, q='', liv=0, limite=5000):
         ev = ev.filter(Q_(chiave__in=InteresseEvento.objects.filter(livello__gte=liv).values('chiave')) |
                        Q_(fonte__parte__in=Interesse.objects.filter(manuale='si').values('parte'))
                        ).exclude(fonte__parte__in=Interesse.objects.filter(manuale='no').values('parte'))
-    lista = list(ev.select_related('fonte').prefetch_related('relazioni__persona').order_by('anno', 'data', 'numero_atto')[:limite])
+    lista = list(ev.select_related('fonte__documento').prefetch_related('relazioni__persona').order_by('anno', 'data', 'numero_atto')[:limite])
     ie = per_eventi([e.chiave for e in lista])
     ip = per_pagine({e.fonte.parte_id for e in lista if e.fonte.parte_id})
     righe = []
@@ -204,6 +273,8 @@ def righe_archivio(user, q='', liv=0, limite=5000):
                       'padre': f'{pd.cognome} {pd.nomi}'.strip() if pd else '',
                       'conCognome': co.cognome if co else '', 'conNome': co.nomi if co else '',
                       'comune': f.comune, 'foglio': e.foglio or '', 'atto': e.numero_atto or '',
+                      'vparte': f.parte_id or '', 'vdoc': f.documento_id or '',
+                      'vcomune': (f.documento.project_id if f.documento_id else '') or '',
                       'documento': f.registro, 'pagina': f'p.{f.pagina} · {f.tipo_pagina}'.rstrip(' ·'), 'note': e.avvisi,
                       **_interesse_riga(ie.get(e.chiave), ip.get(f.parte_id), STELLE)})
     return lista, righe, varianti
@@ -403,6 +474,8 @@ def _evento_json(request, e):
         'persone': [{'id': r.persona.pk, 'ruolo': r.ruolo + (f' {r.ordine}' if r.ordine > 1 else ''), 'cognome': r.persona.cognome,
                      'nomi': r.persona.nomi, 'eta': r.persona.eta, 'professione': r.persona.professione} for r in rel],
         'ruoli': RUOLI, 'interesse': _interesse_evento(e), 'comune': f.comune,
+        'vocabolario': {'parte': f.parte_id, 'documento': f.documento_id,
+                        'comune': f.documento.project_id if f.documento_id else None},
         'simili': [{'id': r.persona.pk, 'ruolo': r.ruolo, 'cognome': r.persona.cognome,
                     'lista': cognomi_simili(f.documento, r.persona.cognome)}
                    for r in rel if r.ruolo in ('Neonato', 'Defunto', 'Coniuge', 'Sposo', 'Sposa') and r.persona.cognome]}
@@ -487,7 +560,10 @@ def evento_dati(request, pk):
             nuovo = str(d.get('nuovo', '')).strip()[:300]
             if not per or not nuovo:
                 return JsonResponse({'errore': 'Persona o cognome mancante.'})
-            vecchio = per.cognome
+            campo = 'nomi' if d.get('campo') == 'nomi' else 'cognome'
+            attuale = getattr(per, campo) or ''
+            # cognome: tutto il campo; nome: solo la parola suggerita (da), le altre restano
+            vecchio = str(d.get('da') or attuale).strip()[:300] or attuale
             from core.models import LineTranscription
             testi = {}
             for lt in (LineTranscription.objects.filter(line_id__in=ids).exclude(content='')
@@ -503,7 +579,7 @@ def evento_dati(request, pk):
             else:
                 avviso = (f'«{vecchio}» non è nel testo della riga: ho corretto il cognome in archivio, ma per l\'addestramento '
                           'correggi anche il testo con «Correggi».')
-            per.cognome = nuovo
+            setattr(per, campo, attuale.replace(vecchio, nuovo, 1) if vecchio != attuale else nuovo)
             per.save()
             e.corretto_a_mano = True
             e.save()
