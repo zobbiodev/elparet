@@ -253,6 +253,10 @@ def addestra(request):
             msg = (f'<p class="ok">Addestramento di <b>{html.escape(nome)}</b>'
                    + (f' (solo {html.escape(ambito)})' if ambito else '') + f' avviato su {len(usate)} pagine '
                    f'({len(prova)} tenute da parte per la prova). Lo segui in «Lavori in corso».</p>')
+        elif p.get('azione') == 'autopilota':
+            from . import autopilota
+            autopilota.imposta(p.get('acceso') == '1')
+            msg = '<p class="ok">Autopilota aggiornato.</p>'
         elif p.get('azione') == 'anteprima':
             pagine, ambito = _seleziona(request.user, p)
             msg = _anteprima_html(request, pagine, ambito, p)
@@ -270,6 +274,8 @@ def addestra(request):
     except Exception as e:
         msg = f'<p class="err">Errore: {type(e).__name__}: {html.escape(str(e))}</p>'
 
+    from . import autopilota
+    msg = autopilota.html_interruttore(autopilota.stato(), get_token(request)) + msg
     pagine = _pagine_claude(request.user, 5)
     per_doc = defaultdict(int)
     for pg in pagine:
