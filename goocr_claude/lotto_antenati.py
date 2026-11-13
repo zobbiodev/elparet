@@ -344,5 +344,36 @@ def main():
     log(f'Tutto finito: {finiti}/{totale} registri.')
 
 
+def _registro_avvio(cartella):
+    """Apre la voce «lotto» nel registro dei lavori (v13, R3). Se il sito non risponde, il lotto va comunque avanti."""
+    try:
+        api = Api(os.environ.get('ELP_TOKEN') or token_admin())
+        return api, api.post('/goocr/claude/storico/', {'azione': 'avvia', 'tipo': 'lotto',
+                                                        'registro': os.path.basename(cartella.rstrip('/'))})['pk']
+    except Exception:
+        return None, None
+
+
+def _registro_fine(api, pk, stato, messaggio):
+    if api and pk:
+        try:
+            api.post('/goocr/claude/storico/', {'azione': 'chiudi', 'pk': pk, 'stato': stato, 'messaggio': messaggio[:2000]})
+        except Exception:
+            pass
+
+
 if __name__ == '__main__':
-    main()
+    _cart = next((a for i, a in enumerate(sys.argv) if i and sys.argv[i - 1] == '--cartella'), '.')
+    _api, _pk = _registro_avvio(_cart)
+    _stato, _msg = 'fatto', 'completato'
+    try:
+        main()
+    except SystemExit as e:
+        _stato = 'fatto' if e.code in (None, 0) else 'errore'
+        _msg = '' if e.code in (None, 0) else str(e.code)
+        raise
+    except Exception as e:
+        _stato, _msg = 'errore', f'{type(e).__name__}: {e}'
+        raise
+    finally:
+        _registro_fine(_api, _pk, _stato, _msg or 'completato')

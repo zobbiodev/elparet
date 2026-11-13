@@ -575,7 +575,7 @@ def documenti(request):
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
 var COLS=[{k:'n',n:'N.',cls:'num'},{k:'nome',n:'Registro',cls:'p'},{k:'tipo',n:'Tipo'},{k:'forma',n:'Forma'},{k:'comune',n:'Comune'},{k:'anni',n:'Anni'},
- {k:'pagine',n:'Pagine',cls:'num'},{k:'utili',n:'Pagine utili',cls:'num'},{k:'claude',n:'Lette da Oracolo',cls:'num'},{k:'conf',n:'Confidenza media',cls:'num'},
+ {k:'pagine',n:'Pagine',cls:'num'},{k:'utili',n:'Pagine utili',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'claude',n:'Lette da Oracolo',cls:'num'},{k:'conf',n:'Confidenza media',cls:'num'},
  {k:'eventi',n:'Eventi indicizzati',cls:'num'},{k:'modello',n:'Trascrizione'}];
 var box=document.getElementById('tab'),tab=new ElTab(box,{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),clic:function(r){location.href='/documenti/'+r.id+'/'}});
 new ElAnteprima(box,document.getElementById('ant'),function(i){var r=tab.righe[i];return{src:r.anteprima?'/anteprima/'+r.anteprima+'.jpg':'',testo:r.nome+' · frontespizio'}});
@@ -591,9 +591,12 @@ document.getElementById('trasc').onclick=function(){var ids=tab.visibili.map(fun
 def _dati_documenti(docs):
     """v13 (R2): stessi numeri di _statistiche/_tipi_pagina per ogni registro, ma in poche query per tutti
     i registri insieme (prima ne servivano circa 5 per registro: 2.600 query e 19 s con 519 registri)."""
-    from core.models import DocumentPart, LineTranscription
+    from core.models import DocumentPart, Line, LineTranscription
     from .models import PaginaAuto
     ids = list(docs.values_list('pk', flat=True))
+    segmentate = {}
+    for doc_id, parte in Line.objects.filter(document_part__document_id__in=ids).values_list('document_part__document_id', 'document_part').distinct():
+        segmentate.setdefault(doc_id, set()).add(parte)
     parti, tipi = {}, {}
     for pk, doc_id in DocumentPart.objects.filter(document_id__in=ids).order_by('order').values_list('pk', 'document_id'):
         parti.setdefault(doc_id, []).append(pk)
@@ -604,9 +607,10 @@ def _dati_documenti(docs):
     righe_tr = (LineTranscription.objects.filter(line__document_part__document_id__in=ids).exclude(content='')
                 .values('line__document_part', 'line__document_part__document_id', 'transcription__name')
                 .annotate(n=Count('pk'), c=Avg('avg_confidence')))
-    tutti, claude = {}, {}
+    tutti, claude, trascritte = {}, {}, {}
     for x in righe_tr:
         doc_id, nome, k, c = x['line__document_part__document_id'], x['transcription__name'], x['n'], x['c']
+        trascritte.setdefault(doc_id, set()).add(x['line__document_part'])
         a = tutti.setdefault(doc_id, {}).setdefault(nome, [0, 0.0, 0])
         a[0] += k
         if c is not None:
@@ -615,7 +619,9 @@ def _dati_documenti(docs):
         if nome == 'Claude':                      # pagine lette da Claude: una volta per pagina
             claude.setdefault(doc_id, set()).add(x['line__document_part'])
     return {'parti': parti, 'tipi': tipi, 'tutti': tutti,
-            'claude': {d: len(v) for d, v in claude.items()}}
+            'claude': {d: len(v) for d, v in claude.items()},
+            'segmentate': {d: len(v) for d, v in segmentate.items()},
+            'trascritte': {d: len(v) for d, v in trascritte.items()}}
 
 
 @login_required
@@ -645,6 +651,8 @@ def documenti_dati(request):
                       'comune': info['comune'], 'anni': info['anni'], 'pagine': len(parti),
                       'utili': sum(1 for p in parti if tipi.get(p) not in NON_UTILI),
                       'claude': dati['claude'].get(doc.pk, 0),
+                      'segm': f"{dati['segmentate'].get(doc.pk, 0)} / {len(parti)}",
+                      'tras': f"{dati['trascritte'].get(doc.pk, 0)} / {len(parti)}",
                       'conf': f'{100 * conf:.1f}%'.replace('.', ',') if conf is not None else '',
                       'eventi': eventi.get(doc.pk, '') or '', 'modello': ultimo, 'anteprima': front})
     from core.models import OcrModel
@@ -792,6 +800,13 @@ def anteprima(request, part_pk):
 
 
 # ---------------------------------------------------------------- Lavori in corso
+def _sottomenu():
+    voci = [('corso', 'In corso', 'pending_actions'), ('velocita', 'Velocità CPU e GPU', 'speed'), ('storico', 'Storico', 'history')]
+    return ('<div class="row wrap" style="margin:6px 0 10px">' + ''.join(
+        f'<button class="btn {"btn-f" if k == "corso" else "btn-o"} btn-s" data-scelta="{k}"><span class="ms">{i}</span>{n}</button>'
+        for k, n, i in voci) + '</div>')
+
+
 def _confronto_html():
     """v13 (R3): velocità CPU e GPU per tipo di lavoro, ultimi 14 giorni."""
     from .storico import confronto_dispositivi
@@ -810,6 +825,8 @@ def _storico_html(user):
     """v13 (R3): storico dei lavori dal registro unico, raggruppato per comune e registro, con data e ora."""
     from django.utils import timezone
     from .models import Lavoro
+    from .storico import aggiorna_addestramenti, nome_dispositivo
+    aggiorna_addestramenti()
     etichette = dict(Lavoro.TIPI)
     stati = dict(Lavoro.STATI)
     righe = list(Lavoro.objects.all().order_by('comune', 'registro', '-inizio')[:500])
@@ -827,7 +844,7 @@ def _storico_html(user):
             f'<td>{html.escape(etichette.get(l.tipo, l.tipo))}</td>'
             f'<td>{html.escape(stati.get(l.stato, l.stato))}</td>'
             f'<td class="num">{"" if durata is None else f"{durata} s"}</td>'
-            f'<td class="small">{html.escape(l.dispositivo)}</td>'
+            f'<td class="small">{html.escape(nome_dispositivo(l.dispositivo))}</td>'
             f'<td class="small wr">{html.escape(l.messaggio[:200])}</td></tr>')
     return ('<h2 style="font-size:16px">Storico</h2><div class="card flat" style="overflow-x:auto"><table>'
             '<thead><tr><th>Data e ora</th><th>Lavoro</th><th>Esito</th><th>Durata</th><th>Dispositivo</th><th>Messaggio</th></tr></thead>'
@@ -837,18 +854,23 @@ def _storico_html(user):
 @login_required
 def lavori(request):
     corpo = (
-        '<div class="col"><h1>Lavori in corso</h1>'
+        '<div class="col"><h1>Lavori</h1>' + _sottomenu() + '<div data-sez="corso">'
         '<div class="card flat"><table><thead><tr><th>In corso</th><th>In coda</th><th>Fatti</th><th>Errori</th><th>Avanzamento</th><th>Fine stimata</th>'
         '<th>Segmentazione e trascrizione su</th><th>Prossimi lavori</th></tr></thead><tbody><tr>'
         '<td class="num b" id="l-c"></td><td class="num b" id="l-q"></td><td class="num b" id="l-f"></td><td class="num b" id="l-e"></td>'
         '<td style="min-width:150px"><div class="row"><div class="prog"><div id="l-bar" style="width:0"></div></div><span id="l-p"></span></div></td>'
-        '<td id="l-eta"></td><td><select id="gpu"><option value="auto">automatico</option><option value="gpu">sempre scheda video</option>'
-        '<option value="cpu">sempre processore</option></select></td><td class="wr muted" id="gpu-i"></td></tr></tbody></table></div>'
+        '<td id="l-eta"></td><td><select id="gpu"><option value="auto">automatico</option><option value="gpu">sempre GPU (scheda video)</option>'
+        '<option value="cpu">sempre CPU (processore)</option></select></td><td class="wr muted" id="gpu-i"></td></tr></tbody></table></div>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span>'
         '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
         '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
-        '<div class="card flat" id="tab"></div>' + _confronto_html() + _storico_html(request.user) + '</div>')
+        '<div class="card flat" id="tab"></div></div>'
+        + '<div data-sez="velocita" style="display:none">' + _confronto_html() + '</div>'
+        + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
+document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=function(){
+ document.querySelectorAll('[data-scelta]').forEach(function(x){x.className='btn btn-s '+(x===b?'btn-f':'btn-o')});
+ document.querySelectorAll('[data-sez]').forEach(function(s){s.style.display=s.dataset.sez===b.dataset.scelta?'':'none'})}});
 document.getElementById('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){document.getElementById('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
 fetch('/goocr/claude/riavvio/',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(x){if(x.in_attesa)document.getElementById('riav-s').textContent='riavvio richiesto: attendi lo script sul server'});
@@ -862,7 +884,7 @@ function giro(){fetch('/goocr/claude/stato.json',{credentials:'same-origin'}).th
  tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,documento:l.documento,avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',durata:mmss(l.secondi),log:l.log}}))})}
 function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':ELP.csrf()};o.body=JSON.stringify({modo:m})}
  fetch('/goocr/claude/gpu.json',o).then(function(r){return r.json()}).then(function(d){document.getElementById('gpu').value=d.modo;
-  document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'processore':'scheda video')+' ('+d.motivo+')'})}
+  document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
 document.getElementById('gpu').onchange=function(){gpu(this.value)};
 gpu();giro();setInterval(giro,3000);setInterval(function(){gpu()},15000);
 """
