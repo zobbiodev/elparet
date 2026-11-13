@@ -46,7 +46,7 @@
     '<div class="f"><input id="azd-com" placeholder="Comune" style="flex:1"><button id="azd-go">Cerca</button></div>' +
     '<div class="f"><input id="azd-flt" placeholder="filtra" style="flex:1"><label><input type="checkbox" id="azd-nasc"> nascondi fatti</label>' +
     '<button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button><input type="file" id="azd-file" accept=".json" hidden></div>' +
-    '<div class="f"><span id="azd-info" class="m" style="flex:1"></span><span id="azd-cont" class="m"></span></div>' +
+    '<div class="f"><span id="azd-info" class="m" style="flex:1"></span><span id="azd-cont" class="m"></span><button id="azd-tutti">Scarica tutti</button></div>' +
     '<div class="l"><table id="azd-tab"></table></div></div>';
   document.body.appendChild(box);
 
@@ -257,6 +257,12 @@
     }
   }
 
+  $('azd-tutti').onclick = () => {
+    const da = registri.filter(r => visibile(r) && !fatti[r.ark] && !r.stato);
+    if (!da.length) { $('azd-info').textContent = 'Nessun registro da scaricare.'; return; }
+    if (!confirm('Mettere in coda ' + da.length + ' registri? Uno alla volta, con pausa tra le pagine.')) return;
+    da.forEach(metti);
+  };
   $('azd-x').onclick = () => { box.style.display = 'none'; };
   $('azd-min').onclick = () => { const c = $('azd-corpo'); c.style.display = c.style.display === 'none' ? 'contents' : 'none'; };
   $('azd-go').onclick = cerca;
