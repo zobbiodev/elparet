@@ -796,9 +796,14 @@ def lavori(request):
         '<td style="min-width:150px"><div class="row"><div class="prog"><div id="l-bar" style="width:0"></div></div><span id="l-p"></span></div></td>'
         '<td id="l-eta"></td><td><select id="gpu"><option value="auto">automatico</option><option value="gpu">sempre scheda video</option>'
         '<option value="cpu">sempre processore</option></select></td><td class="wr muted" id="gpu-i"></td></tr></tbody></table></div>'
-        '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span></div>'
+        '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span>'
+        '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
+        '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
+document.getElementById('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
+ ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){document.getElementById('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
+fetch('/goocr/claude/riavvio/',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(x){if(x.in_attesa)document.getElementById('riav-s').textContent='riavvio richiesto: attendi lo script sul server'});
 var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'documento',n:'Documento'},{k:'avanzamento',n:'Avanzamento'},{k:'pc',n:'%',cls:'num'},{k:'durata',n:'Durata',cls:'num'},{k:'log',n:'Ultimo messaggio',cls:'muted wr'}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',conta:document.getElementById('conta'),clic:function(){}});
 function mmss(s){if(s==null)return '';s=Math.round(s);var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m?m+' min '+(s%60)+' s':s+' s'}
