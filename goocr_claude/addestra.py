@@ -135,6 +135,29 @@ def _seleziona(user, p):
     return pagine, ambito
 
 
+def _vocabolario_nomi(pks, limite=80):
+    """Parole con iniziale maiuscola (probabili nomi e cognomi) nelle trascrizioni Oracolo delle pagine scelte,
+    con quante volte compaiono. Restituisce (lista di (parola, n), numero di parole diverse)."""
+    import collections
+    import re
+    from core.models import LineTranscription
+    conta = collections.Counter()
+    for testo in LineTranscription.objects.filter(line__document_part__in=pks, transcription__name='Claude') \
+            .exclude(content='').values_list('content', flat=True).iterator():
+        conta.update(m for m in re.findall(r"[A-ZÀ-Ý][a-zà-ÿ']{2,}", testo))
+    return conta.most_common(limite), len(conta)
+
+
+def _vocabolario_html(pks):
+    parole, diverse = _vocabolario_nomi(pks)
+    if not parole:
+        return '<div class="box"><b>Vocabolario nomi</b> nessuna parola con iniziale maiuscola.</div>'
+    celle = ''.join(f'<span style="display:inline-block;margin:2px 6px 2px 0;white-space:nowrap">'
+                    f'{html.escape(w)} <span class="muted">{n}</span></span>' for w, n in parole)
+    return (f'<div class="box"><b>Vocabolario nomi</b> {diverse} parole con iniziale maiuscola; le {len(parole)} più frequenti:'
+            f'<div style="margin-top:6px;line-height:1.7">{celle}</div></div>')
+
+
 def _anteprima_html(request, pagine, ambito, p):
     """Elenco delle pagine che entrerebbero nell'addestramento, con una casella per ognuna (R5: controllo dell'input)."""
     from django.db.models import Count
@@ -154,7 +177,8 @@ def _anteprima_html(request, pagine, ambito, p):
         f'<td>{html.escape(pg.document.name)}</td><td class="num">{pg.order + 1}</td>'
         f'<td class="num">{righe.get(pg.pk, 0)}</td><td>{html.escape(categoria_campagna(pg.document))}</td></tr>'
         for pg in pagine)
-    return (f'<div class="box"><b>Anteprima</b> {len(pagine)} pagine · {registri} registri · {totale_righe} righe'
+    return (_vocabolario_html(pks) +
+            f'<div class="box"><b>Anteprima</b> {len(pagine)} pagine · {registri} registri · {totale_righe} righe'
             f'{" · " + html.escape(ambito) if ambito else ""}. Togli la spunta alle pagine da escludere.</div>'
             f'<form method="post" class="box">'
             f'<input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">'

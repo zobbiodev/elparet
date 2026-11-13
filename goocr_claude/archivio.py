@@ -5,6 +5,7 @@ import html
 import io
 import re
 import unicodedata
+import urllib.parse
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
@@ -128,6 +129,15 @@ def home(request):
     return _pagina(request, 'Archivio', corpo)
 
 
+def _vocabolo(parola, f, categoria):
+    """Link al vocabolario della parola, nell'ambito della pagina dell'evento."""
+    if not parola or not f:
+        return ''
+    q = urllib.parse.urlencode({'parola': parola.split(' ')[0], 'parte': f.parte_id or '',
+                                'documento': f.documento_id or '', 'ambito': 'pagina', 'cat': categoria})
+    return f' <a href="/goocr/claude/vocabolario/?{q}" title="vocabolario: parole simili">Aa</a>'
+
+
 @login_required
 def evento(request, pk):
     try:
@@ -164,7 +174,8 @@ def evento(request, pk):
     righe = ''
     for r in e.relazioni.select_related('persona').order_by('ruolo', 'ordine'):
         per = r.persona
-        campi = ''.join(f'<td><input name="{c}_{per.pk}" value="{html.escape(getattr(per, c))}" size="{w}"></td>'
+        campi = ''.join(f'<td><input name="{c}_{per.pk}" value="{html.escape(getattr(per, c))}" size="{w}">'
+                        + (_vocabolo(getattr(per, c), e.fonte, 'cognome' if c == 'cognome' else 'nome') if c in ('cognome', 'nomi') else '') + '</td>'
                         for c, w in (('cognome', 14), ('nomi', 18), ('sesso', 2), ('eta', 5), ('professione', 14), ('domicilio', 14)))
         righe += f'<tr><td>{r.ruolo}{" " + str(r.ordine) if r.ordine > 1 else ""}</td>{campi}<td class="muto">{html.escape(per.testo)}</td></tr>'
     opt = ''.join(f'<option>{x}</option>' for x in RUOLI)
