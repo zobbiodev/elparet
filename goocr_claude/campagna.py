@@ -22,7 +22,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import redirect
 from django.template import RequestContext, Template
 
-from .views import STILE, TRASCRIZIONE, _fogli
+from .views import STILE, TRASCRIZIONE, _fogli, fonte_oracolo
 
 PROMPT = """Sei un paleografo esperto di registri di stato civile italiani del periodo napoleonico (Regno d'Italia, 1806-1815), area bresciana: indici alfabetici e atti di nascita, morte, matrimonio, pubblicazioni e allegati, in italiano (talvolta latino). Devi trascrivere righe manoscritte e restituire un JSON preciso, che verrà importato automaticamente.
 
@@ -47,11 +47,12 @@ PROMPT = """Sei un paleografo esperto di registri di stato civile italiani del p
 ## Risposta
 Un solo blocco di codice JSON, senza commenti dentro il blocco:
 ```json
-{"righe": {"45678": "testo della riga", "45679": "", "45680": "altro testo"}}
+{"oracolo": "nome esatto del modello che sta rispondendo", "righe": {"45678": "testo della riga", "45679": "", "45680": "altro testo"}}
 ```
+- Nel campo "oracolo" scrivi il nome esatto del modello che sta rispondendo (per esempio claude-opus-5-5). Se non lo conosci scrivi "sconosciuto". Non scrivere altro in quel campo.
 - Chiavi = id "line" del manifest (come stringhe), non i numeri "n". Includi tutte le righe di tutte le pagine del manifest, anche quelle vuote.
 - Prima di rispondere verifica con il codice che il numero di chiavi sia uguale al numero totale di righe del manifest.
-- Se la risposta è troppo lunga, dividila per pagine in più blocchi, ognuno completo e valido nel formato {"righe": {...}}, e scrivi "continua" quando ne mancano altri.
+- Se la risposta è troppo lunga, dividila per pagine in più blocchi, ognuno completo e valido nel formato {"oracolo": "...", "righe": {...}}, ripetendo il campo "oracolo" in ogni blocco, e scrivi "continua" quando ne mancano altri.
 Dopo il blocco aggiungi al massimo 10 letture incerte: id - testo - motivo."""
 
 
@@ -214,10 +215,11 @@ def _stato_lotto(lotto):
 
 
 def importa_globale(user, testo):
-    """{"righe": {"<id riga>": "testo"}} su righe di qualsiasi documento accessibile."""
+    """{"oracolo": "<modello>", "righe": {"<id riga>": "testo"}} su righe di qualsiasi documento accessibile."""
     from core.models import Line, LineTranscription, Transcription
     dati = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
     righe = dati['righe']
+    fonte = fonte_oracolo(dati)
     docs = _documenti(user)
     trascr, parti, n = {}, set(), 0
     linee = {l.pk: l for l in Line.objects.filter(pk__in=[int(k) for k in righe], document_part__document__in=docs)
@@ -234,7 +236,7 @@ def importa_globale(user, testo):
         if not creata:
             lt.new_version()
         lt.version_author = user.username
-        lt.version_source = 'claude (chat)'
+        lt.version_source = fonte
         lt.content = str(contenuto)
         lt.graphs = None
         lt.avg_confidence = None
@@ -245,7 +247,7 @@ def importa_globale(user, testo):
         part.workflow_state = max(part.workflow_state, part.WORKFLOW_STATE_TRANSCRIBING)
         part.calculate_progress()
         part.save()
-    return n, mancanti
+    return n, mancanti, fonte
 
 
 @login_required
@@ -370,8 +372,8 @@ def campagna(request, cid):
     msg = ''
     if request.method == 'POST':
         try:
-            n, mancanti = importa_globale(request.user, request.POST.get('risposta', ''))
-            msg = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}".'
+            n, mancanti, fonte = importa_globale(request.user, request.POST.get('risposta', ''))
+            msg = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}" ({html.escape(fonte)}).'
             if mancanti:
                 msg += f' {len(mancanti)} id non trovati o non accessibili: {", ".join(mancanti[:10])}'
             msg += '</p>'

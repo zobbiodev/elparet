@@ -1,3 +1,4 @@
+import html
 import io
 import json
 import zipfile
@@ -150,11 +151,18 @@ def pacchetto(request, doc_pk):
     return resp
 
 
+def fonte_oracolo(dati):
+    """Chi ha risposto: il modello che l'Oracolo dichiara nel campo "oracolo" del JSON."""
+    nome = str(dati.get('oracolo') or '').strip()[:100]
+    return f'Oracolo: {nome}' if nome else 'Oracolo (modello non dichiarato)'
+
+
 def _importa(doc, testo, user):
-    """Formato: {"righe": {"<id riga>": "testo", ...}} (gli id vengono dal manifest)."""
+    """Formato: {"oracolo": "<modello>", "righe": {"<id riga>": "testo", ...}} (gli id vengono dal manifest)."""
     from core.models import Line, LineTranscription, Transcription
     dati = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
     righe = dati['righe']
+    fonte = fonte_oracolo(dati)
     trascrizione, _ = Transcription.objects.get_or_create(document=doc, name=TRASCRIZIONE, archived=False)
     parti = set()
     for line_pk, contenuto in righe.items():
@@ -164,7 +172,7 @@ def _importa(doc, testo, user):
         if not creata:
             lt.new_version()
         lt.version_author = user.username
-        lt.version_source = 'claude (chat)'
+        lt.version_source = fonte
         lt.content = str(contenuto)
         lt.graphs = None
         lt.avg_confidence = None
@@ -174,7 +182,7 @@ def _importa(doc, testo, user):
         part.workflow_state = max(part.workflow_state, part.WORKFLOW_STATE_TRANSCRIBING)
         part.calculate_progress()
         part.save()
-    return len(righe)
+    return len(righe), fonte
 
 
 @login_required
@@ -183,8 +191,8 @@ def documento(request, doc_pk):
     esito = ''
     if request.method == 'POST':
         try:
-            n = _importa(doc, request.POST.get('risposta', ''), request.user)
-            esito = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}".</p>'
+            n, fonte = _importa(doc, request.POST.get('risposta', ''), request.user)
+            esito = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}" ({html.escape(fonte)}).</p>'
         except Exception as e:
             esito = f'<p class="err">Errore: {type(e).__name__}: {e}</p>'
     parts = list(doc.parts.order_by('order'))
