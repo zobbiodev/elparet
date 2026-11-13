@@ -17,6 +17,8 @@ x-gpu: &gpu
           capabilities: [gpu]
 
 services:
+  celerybeat:
+    volumes: *goocr-volumes
   web:
     environment:
       - KRAKEN_INFERENCE_DEVICE=cuda:0
