@@ -16,6 +16,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.db.models import Count, Q
 from django.http import HttpResponse
+from django.middleware.csrf import get_token
 from django.shortcuts import redirect
 from django.template import RequestContext, Template
 
@@ -115,6 +116,55 @@ def _confronto(part_pks):
     return sorted(ris, key=lambda r: r[0]), len(rif), categorie
 
 
+def _seleziona(user, p):
+    """Pagine di Oracolo scelte dal modulo (righe minime, pagine utili, categoria, registro o comune).
+    Restituisce (pagine, ambito). Usata dall'anteprima e dall'addestramento: stessa scelta in entrambi."""
+    from core.models import Project
+    pagine = _pagine_claude(user, int(p.get('righe_min', 5)), bool(p.get('escludi')))
+    if p.get('categoria'):
+        # modello verticale: solo le pagine di una categoria (anche le pagine di prova restano di quella categoria)
+        from .categorie import categoria_campagna
+        pagine = [pg for pg in pagine if categoria_campagna(pg.document) == p['categoria']]
+    ambito = ''
+    if p.get('registro'):
+        pagine = [pg for pg in pagine if pg.document_id == int(p['registro'])]
+        ambito = pagine[0].document.name if pagine else ''
+    elif p.get('comune'):
+        pagine = [pg for pg in pagine if pg.document.project_id == int(p['comune'])]
+        ambito = Project.objects.get(pk=int(p['comune'])).name
+    return pagine, ambito
+
+
+def _anteprima_html(request, pagine, ambito, p):
+    """Elenco delle pagine che entrerebbero nell'addestramento, con una casella per ognuna (R5: controllo dell'input)."""
+    from django.db.models import Count
+    from core.models import LineTranscription
+    from .categorie import categoria_campagna
+    pks = [pg.pk for pg in pagine]
+    righe = {x['line__document_part']: x['n'] for x in
+             LineTranscription.objects.filter(line__document_part__in=pks, transcription__name='Claude')
+             .exclude(content='').values('line__document_part').annotate(n=Count('pk'))}
+    registri = len({pg.document_id for pg in pagine})
+    totale_righe = sum(righe.values())
+    nascosti = ''.join(f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'
+                       for k in p.keys() if k not in ('csrfmiddlewaretoken', 'azione', 'incluse')
+                       for v in p.getlist(k))
+    tr = ''.join(
+        f'<tr><td><input type="checkbox" name="incluse" value="{pg.pk}" checked></td>'
+        f'<td>{html.escape(pg.document.name)}</td><td class="num">{pg.order + 1}</td>'
+        f'<td class="num">{righe.get(pg.pk, 0)}</td><td>{html.escape(categoria_campagna(pg.document))}</td></tr>'
+        for pg in pagine)
+    return (f'<div class="box"><b>Anteprima</b> {len(pagine)} pagine · {registri} registri · {totale_righe} righe'
+            f'{" · " + html.escape(ambito) if ambito else ""}. Togli la spunta alle pagine da escludere.</div>'
+            f'<form method="post" class="box">'
+            f'<input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">'
+            f'<input type="hidden" name="azione" value="addestra">{nascosti}'
+            '<div style="max-height:60vh;overflow:auto"><table class="small" style="width:100%;border-collapse:collapse">'
+            '<thead><tr><th></th><th style="text-align:left">Registro</th><th>Pag.</th><th>Righe</th><th style="text-align:left">Categoria</th></tr></thead>'
+            f'<tbody>{tr}</tbody></table></div>'
+            '<div style="margin-top:8px"><button>Avvia con le pagine selezionate</button></div></form>')
+
+
 @login_required
 def addestra(request):
     from core.models import (LineTranscription, OcrModel, Transcription, VirtualCollection,
@@ -128,19 +178,10 @@ def addestra(request):
     try:
         if p.get('azione') == 'addestra':
             from api.serializers import CollectionRecognizeSerializer
-            pagine = _pagine_claude(request.user, int(p.get('righe_min', 5)), bool(p.get('escludi')))
-            if p.get('categoria'):
-                # modello verticale: solo le pagine di una categoria (anche le pagine di prova restano di quella categoria)
-                from .categorie import categoria_campagna
-                pagine = [pg for pg in pagine if categoria_campagna(pg.document) == p['categoria']]
-            ambito = ''
-            if p.get('registro'):
-                pagine = [pg for pg in pagine if pg.document_id == int(p['registro'])]
-                ambito = pagine[0].document.name if pagine else ''
-            elif p.get('comune'):
-                from core.models import Project
-                pagine = [pg for pg in pagine if pg.document.project_id == int(p['comune'])]
-                ambito = Project.objects.get(pk=int(p['comune'])).name
+            pagine, ambito = _seleziona(request.user, p)
+            incluse = set(int(x) for x in p.getlist('incluse'))
+            if incluse:
+                pagine = [pg for pg in pagine if pg.pk in incluse]
             ogni = max(0, int(p.get('ogni', 10)))
             # banco di prova: l'ultimo dello stesso ambito (generale, un comune o un registro)
             prec = next((x for x in prove if x.get('ambito', '') == ambito), None)
@@ -188,6 +229,9 @@ def addestra(request):
             msg = (f'<p class="ok">Addestramento di <b>{html.escape(nome)}</b>'
                    + (f' (solo {html.escape(ambito)})' if ambito else '') + f' avviato su {len(usate)} pagine '
                    f'({len(prova)} tenute da parte per la prova). Lo segui in «Lavori in corso».</p>')
+        elif p.get('azione') == 'anteprima':
+            pagine, ambito = _seleziona(request.user, p)
+            msg = _anteprima_html(request, pagine, ambito, p)
         elif p.get('azione') == 'trascrivi_prova':
             prova = prove[int(p['prova'])]
             m = OcrModel.objects.get(pk=int(p['modello']))
@@ -264,7 +308,7 @@ def addestra(request):
                  ' <span class="muted">modello verticale: mettilo nel nome (es. SaleMarasino-Indici-v1); sui suoi registri vince sul modello generale</span></td></tr>'
                  '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="5" size="3"></td></tr>'
                  '<tr><td>Pagine non utili</td><td><label><input type="checkbox" name="escludi" value="1" checked> escludi copertine, frontespizi e pagine vuote</label></td></tr>'
-                 '</table><button>Avvia addestramento</button></form>'
+                 '</table><button>Avvia addestramento</button> <button name="azione" value="anteprima">Vedi le pagine prima</button></form>'
                  '<script>(function(){var c=document.getElementById("comune"),r=document.getElementById("registro");'
                  'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=!o.value||!v||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
                  'if(r.selectedOptions[0]&&r.selectedOptions[0].disabled)r.value=""}c.onchange=f;f()})()</script>'
