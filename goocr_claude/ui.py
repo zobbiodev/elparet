@@ -275,6 +275,7 @@ def _menu_utente():
         '<a class="mi" href="/models/"><span class="ms">neurology</span>Modelli</a>'
         '<a class="mi" href="/goocr/claude/"><span class="ms">swap_horiz</span>Scambio con Claude per documento</a>'
         '<a class="mi" href="/goocr/claude/tabella/"><span class="ms">table</span>Dati tabellari (CSV)</a>'
+        '<a class="mi" href="/goocr/claude/impostazioni/"><span class="ms">tune</span>Impostazioni</a>'
         '<a class="mi" href="/profile/"><span class="ms">person</span>Profilo</a>'
         '<a class="mi" href="/logout/"><span class="ms">logout</span>Esci</a></div>')
 
