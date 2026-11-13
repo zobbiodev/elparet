@@ -120,8 +120,8 @@ def elenco(request):
     righe = ''.join(
         f'<tr><td><a href="{d.pk}/">{d.name}</a></td><td>{d.parts.count()}</td></tr>'
         for d in _documenti(request.user).order_by('-pk'))
-    t = Template('<!doctype html><meta charset=utf-8><title>Claude - documenti</title>' + STILE +
-                 '<h1>Scambio con Claude: scegli il documento</h1>'
+    t = Template('<!doctype html><meta charset=utf-8><title>Oracolo - documenti</title>' + STILE +
+                 '<h1>Scambio con Oracolo: scegli il documento</h1>'
                  '<table><tr><th>Documento</th><th>Pagine</th></tr>' + righe + '</table>'
                  '<p><a href="campagna/"><b>Campagne automatiche (pagine scelte da goocr, a lotti)</b></a> | <a href="/">torna a eScriptorium</a></p>')
     return HttpResponse(t.render(RequestContext(request)))
@@ -191,8 +191,8 @@ def documento(request, doc_pk):
     righe = ''.join(
         f'<tr><td><input type="checkbox" name="p" value="{p.pk}"></td>'
         f'<td>{p.order + 1}</td><td>{p.title}</td><td>{p.lines.count()}</td></tr>' for p in parts)
-    t = Template('<!doctype html><meta charset=utf-8><title>Claude - {{ nome }}</title>' + STILE +
-                 '<h1>Scambio con Claude: {{ nome }}</h1>' + esito +
+    t = Template('<!doctype html><meta charset=utf-8><title>Oracolo - {{ nome }}</title>' + STILE +
+                 '<h1>Scambio con Oracolo: {{ nome }}</h1>' + esito +
                  '<div class="box"><b>1. Scarica il pacchetto</b> e allegalo in chat a Claude. Contiene, per ogni pagina, la pagina intera ridotta con i numeri delle righe e i fogli con le righe ritagliate.'
                  '<form method="get" action="pacchetto/">'
                  '<p><button type="button" onclick="document.querySelectorAll(\'[name=p]\').forEach(c=>c.checked=true)">tutte</button> '

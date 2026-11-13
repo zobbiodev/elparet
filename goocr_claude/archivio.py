@@ -118,8 +118,8 @@ def home(request):
         '<form method="post" class="riga" style="margin:0">{% csrf_token %}<input type="hidden" name="azione" value="aggiorna">'
         '<button title="ricostruisce l\'archivio dalle trascrizioni (le correzioni fatte a mano restano)">Aggiorna l\'indice</button>'
         '<span class="muto">Strumenti:</span> <a href="/projects/">Progetti</a> · <a href="/models/">Modelli</a> · '
-        '<a href="/goocr/claude/campagna/">Campagne Claude</a> · <a href="/goocr/claude/addestra/">Addestramento</a> · '
-        '<a href="/goocr/claude/tabella/">CSV</a> · <a href="/goocr/claude/">Scambio Claude</a></form>'
+        '<a href="/goocr/claude/campagna/">Campagne Oracolo</a> · <a href="/goocr/claude/addestra/">Addestramento</a> · '
+        '<a href="/goocr/claude/tabella/">CSV</a> · <a href="/goocr/claude/">Scambio Oracolo</a></form>'
         + (f'<p class="muto">Varianti trovate: {html.escape(", ".join(varianti[:30]))}</p>' if varianti else '') +
         f'<p class="muto">{tot} eventi{" (mostrati i primi 500)" if tot > 500 else ""}</p>'
         '<table><tr><th>Tipo</th><th>Data</th><th>Persona</th><th>Padre</th><th>Coniuge</th><th>Fog.</th><th>Atto</th>'

@@ -9,13 +9,15 @@ from django.middleware.csrf import get_token
 
 from . import logo_dati as LD
 
-SCHEDE = [('archivio', 'Archivio', '/', 'search'),
-          ('documenti', 'Comuni', '/progetti/', 'location_city'),
-          ('campagne', 'Campagne Claude', '/goocr/claude/campagna/', 'auto_awesome'),
+# v13: l'ordine segue le fasi: caricamento e segmentazione (Comuni), trascrizione (Campagne),
+# addestramento sulle letture, indice (Archivio), poi uso dei dati; i lavori in corso restano in fondo
+SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
+          ('campagne', 'Campagne Oracolo', '/goocr/claude/campagna/', 'auto_awesome'),
           ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
-          ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions'),
+          ('archivio', 'Archivio', '/', 'search'),
           ('interesse', 'Interesse', '/interesse/', 'star'),
-          ('statistiche', 'Statistiche', '/statistiche/', 'insights')]
+          ('statistiche', 'Statistiche', '/statistiche/', 'insights'),
+          ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions')]
 
 CSS = r"""
 *{box-sizing:border-box}body{margin:0}
@@ -66,6 +68,7 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 .thb{border:0;background:none;padding:0 2px;font:500 var(--fs2) Roboto,system-ui,sans-serif;color:var(--bartx);cursor:pointer;text-align:left;line-height:1.15}
 .fbtn{cursor:pointer;border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--bartx);border-radius:4px;padding:0 4px;font-size:10px;line-height:14px;margin-left:2px}
 .fbtn.on{background:var(--bartx);color:var(--bar);border-color:var(--bartx)}
+.fab-filtro{position:fixed;right:16px;bottom:44px;z-index:40;width:48px;height:48px;border-radius:50%;border:0;background:var(--p);color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .serif{font-family:Georgia,serif}
 .legacy .box{background:var(--surf);border-radius:var(--r);padding:var(--py) var(--px);margin:var(--g) 0;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .legacy h1{margin:0 0 var(--g)}
@@ -166,9 +169,17 @@ badge();setInterval(badge,10000);
 })();
 
 /* Tabella con ordinamento e filtri come Excel. cols: [{k,n,tipo:'data'|'',cls}] */
+/* pulsante di filtro in basso a destra: apre l'elenco colonne della tabella attiva (v13) */
+var ELFAB=(function(){var tabelle=[],attiva=null,fab=null;
+ function crea(){if(fab)return;fab=document.createElement('button');fab.className='fab-filtro';fab.title='Filtra le colonne della tabella';fab.setAttribute('aria-label','Filtra la tabella');
+  fab.innerHTML='<span class="ms">filter_alt</span>';fab.onclick=function(e){e.stopPropagation();if(attiva)attiva.t.menu(fab)};(document.getElementById('elp')||document.body).appendChild(fab)}
+ return {registra:function(t,box,o){crea();var voce={t:t,box:box,o:o};tabelle.push(voce);if(!attiva)attiva=voce;
+  box.addEventListener('pointerdown',function(){attiva=voce});}};
+})();
+
 function ElTab(box,o){
  var s={col:o.ordina||o.cols[0].k,dir:o.dir||1},fl={},anni={},dd=null,self=this;
- box.classList.add('eltab');var nfz=(o.scelta?1:0)+(o.fisse==null?2:o.fisse);
+ box.classList.add('eltab');ELFAB.registra(this,box,o);var nfz=(o.scelta?1:0)+(o.fisse==null?2:o.fisse);
  function altezza(){if(box.dataset.alt==='no')return;if(!box.dataset.alt){if(getComputedStyle(box).maxHeight!=='none'){box.dataset.alt='no';return}box.dataset.alt='auto'}
   var f=document.querySelector('#elp .foot'),fh=f?f.offsetHeight:0,top=box.getBoundingClientRect().top+scrollY;
   box.style.maxHeight=Math.max(260,innerHeight-top-fh-10)+'px'}
@@ -188,6 +199,12 @@ function ElTab(box,o){
   if(t.matches('[data-selall]')){self.visibili.forEach(function(r){if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]});self.disegna()}
   else if(t.matches('[data-sel]')){var r=self.righe[+t.closest('tr').dataset.i];if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]}
   else return;if(o.cambio)o.cambio(self.scelte())});
+ this.menu=function(btn){chiudi();var rc=btn.getBoundingClientRect();dd=document.createElement('div');dd.className='dd';
+  dd.style.left='auto';dd.style.top='auto';dd.style.right='16px';dd.style.bottom=(innerHeight-rc.top+6)+'px';
+  dd.innerHTML='<div class="small muted" style="padding:4px 8px">Filtra per colonna</div>'+o.cols.map(function(c){var n=(fl[c.k]||[]).length;
+   return '<button class="mi" data-fcol="'+c.k+'"><span class="ms">'+(n?'filter_alt':'filter_alt_off')+'</span>'+ELP.esc(c.n)+(n?' <span class="muted">('+n+' attivi)</span>':'')+'</button>'}).join('');
+  dd.onclick=function(e){var b=e.target.closest('[data-fcol]');if(!b)return;filtro(b.dataset.fcol,{getBoundingClientRect:function(){return rc}})};
+  (document.getElementById('elp')||document.body).appendChild(dd);setTimeout(function(){document.addEventListener('click',fuori,true)},0)};
  this.dati=function(r){r.forEach(function(x,i){x._i=i});this.righe=r;this.disegna()};
  this.disegna=function(){
   var vis=this.righe.filter(function(r){return passa(r,null)}).sort(function(a,b){return cmp(chiave(s.col,val(a,s.col)),chiave(s.col,val(b,s.col)))*s.dir});
@@ -273,7 +290,7 @@ def _menu_utente():
         '<div class="small muted">Strumenti di eScriptorium</div>'
         '<a class="mi" href="/projects/"><span class="ms">folder</span>Progetti</a>'
         '<a class="mi" href="/models/"><span class="ms">neurology</span>Modelli</a>'
-        '<a class="mi" href="/goocr/claude/"><span class="ms">swap_horiz</span>Scambio con Claude per documento</a>'
+        '<a class="mi" href="/goocr/claude/"><span class="ms">swap_horiz</span>Scambio con Oracolo per documento</a>'
         '<a class="mi" href="/goocr/claude/tabella/"><span class="ms">table</span>Dati tabellari (CSV)</a>'
         '<a class="mi" href="/goocr/claude/impostazioni/"><span class="ms">tune</span>Impostazioni</a>'
         '<a class="mi" href="/profile/"><span class="ms">person</span>Profilo</a>'
