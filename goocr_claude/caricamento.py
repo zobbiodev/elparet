@@ -264,6 +264,18 @@ def _pacchetto(d, foto, comune, anno, tipo):
             'Ora è pronto per il lotto.</p>')
 
 
+def _segnalibro():
+    """Il codice dello script come indirizzo «javascript:» codificato: il browser lo esegue quando clicchi il segnalibro."""
+    import urllib.parse
+    percorso = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'scarica_registri_antenati.js')
+    try:
+        with open(percorso, encoding='utf-8') as f:
+            codice = f.read()
+    except OSError:
+        return '#'
+    return 'javascript:' + urllib.parse.quote(codice, safe='')
+
+
 @login_required
 def antenati(request):
     """Antenati in un frame, nel tuo browser e con la tua sessione: si naviga qui, si scarica con lo script.
@@ -272,6 +284,8 @@ def antenati(request):
         '<div class="col"><div class="row wrap small" style="gap:8px;align-items:center">'
         '<h1 style="margin:0">Antenati</h1>'
         '<a class="btn btn-o btn-s" href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Apri in una scheda</a>'
+        f'<a class="btn btn-f btn-s" href="{_segnalibro()}" title="Trascinalo nella barra dei segnalibri, poi cliccalo sulla pagina di Antenati">'
+        '<span class="ms">download</span>Scarica registri (trascina in segnalibri)</a>'
         '<span class="muted">Se la pagina resta vuota, il sito non permette di mostrarlo qui: usa «Apri in una scheda».</span></div>'
         '<iframe src="https://antenati.cultura.gov.it/" title="Antenati" '
         'style="width:100%;height:calc(100vh - 170px);border:1px solid var(--ln);border-radius:8px;margin-top:8px"></iframe></div>')
