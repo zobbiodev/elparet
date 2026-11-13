@@ -100,7 +100,7 @@ function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
      (s.lista.length?s.lista.map(function(c){return '<button class="btn btn-o btn-s" data-cogn="'+s.id+'" data-c="'+E(c.c)+'" title="'+c.n+' volte nel comune">'+E(c.c)+' <span class="muted">'+c.n+'</span></button>'}).join(''):'<span class="muted small">nessuno simile</span>')+
      '</div></td></tr>'}).join('')+'</tbody></table><div class="small muted">La correzione va nella riga '+E(d.manuale)+' e servirà ai prossimi addestramenti.</div></div>':'')+'</div>':'')+
   '<div class="card flat"><table><thead><tr><th>Modello</th><th>Testo letto</th><th>Errore vs Oracolo</th><th>In uso</th></tr></thead><tbody>';
- d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome)+'</td><td class="serif wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
+ d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome_vis||t.nome)+'</td><td class="serif wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
   (t.uso?'<span class="pill uso">in uso</span>':'<button class="btn btn-o btn-s" data-usa="'+i+'">usa questa</button>')+'</td></tr>'});
  if(mod){h+='<tr class="sel"><td class="b">'+E(d.manuale)+'<div class="small muted">nuova riga</div></td><td colspan="2" class="wr"><textarea class="serif" data-testo style="height:44px">'+E(d.testoUso)+'</textarea>'+
    '<div class="small muted">una riga dell\'immagine per ogni parte separata da |</div></td><td><button class="btn btn-f btn-s" data-salva>Salva</button> <button class="btn btn-o btn-s" data-annulla>Annulla</button></td></tr>'+
@@ -384,7 +384,8 @@ def _evento_json(request, e):
         t = unisci(testi[n])
         err = ('riferimento' if n == 'Claude' else 'Oracolo non l\'ha letta' if claude is None
                else f'{100 * _lev(t, claude) / max(1, len(claude)):.1f}%'.replace('.', ','))
-        tr.append({'nome': n, 'testo': t, 'err': err, 'uso': n == uso})
+        # v13: il nome interno resta 'Claude' (dato), a schermo si vede 'Oracolo'
+        tr.append({'nome': n, 'nome_vis': 'Oracolo' if n == 'Claude' else n, 'testo': t, 'err': err, 'uso': n == uso})
     f = e.fonte
     rel = e.relazioni.select_related('persona').order_by('ruolo', 'ordine')
     return {
