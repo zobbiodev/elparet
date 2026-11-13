@@ -10,6 +10,13 @@ class GoocrClaudeConfig(AppConfig):
 
     def ready(self):
         from django.conf import settings
+        # R6: autopilota ogni 10 minuti (no-op se spento, vedi autopilota.py)
+        try:
+            from escriptorium.celery import app as celery_app
+            celery_app.conf.beat_schedule = dict(celery_app.conf.beat_schedule or {})
+            celery_app.conf.beat_schedule['elparet-autopilota'] = {'task': 'goocr_claude.autopilota', 'schedule': 600.0}
+        except Exception:
+            pass
         from django.urls import include, path
         from importlib import import_module
 

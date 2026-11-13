@@ -16,6 +16,7 @@ SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('campagne', 'Campagne Oracolo', '/goocr/claude/campagna/', 'auto_awesome'),
           ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
           ('archivio', 'Archivio', '/', 'search'),
+          ('albero', 'Albero', '/goocr/claude/albero/', 'account_tree'),
           ('interesse', 'Interesse', '/interesse/', 'star'),
           ('statistiche', 'Statistiche', '/statistiche/', 'insights'),
           ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions')]

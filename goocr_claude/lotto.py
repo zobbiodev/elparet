@@ -55,7 +55,7 @@ def progetti(request):
     js = r"""
 var E=ELP.esc,msg=document.getElementById('msg'),un=document.getElementById('unisci');
 function sw(r,k){return '<label class="small" style="cursor:pointer"><input type="checkbox" data-op="'+k+'"'+(r[k]?' checked':'')+(r.mio?'':' disabled')+'> '+(r[k]?'accesa':'spenta')+'</label>'}
-var COLS=[{k:'nome',n:'Comune',cls:'p'},{k:'documenti',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'eventi',n:'Eventi indicizzati',cls:'num'},
+var COLS=[{k:'nome',n:'Comune',cls:'p'},{k:'documenti',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segmentate',n:'Segmentate',cls:'num'},{k:'trascritte',n:'Trascritte',cls:'num'},{k:'corrette',n:'Corrette a mano',cls:'num'},{k:'eventi',n:'Eventi indicizzati',cls:'num'},
  {k:'nritagli',n:'Riquadri salvati',cls:'num'},{k:'ritagli_t',n:'Ritagli',html:function(r){return sw(r,'ritagli')}},{k:'strisce_t',n:'Strisce',html:function(r){return sw(r,'strisce')}}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),scelta:true,
  azioni:function(r){return r.mio?'<button class="icon-btn" data-azione="nome" title="Rinomina"><span class="ms">edit</span></button>':''},
@@ -109,11 +109,15 @@ def progetti_dati(request):
     npg = dict(DocumentPart.objects.filter(document__in=docs).values_list('document__project_id').annotate(n=Count('pk')))
     nev = dict(Evento.objects.filter(fonte__documento__in=docs).values_list('fonte__documento__project_id').annotate(n=Count('pk')))
     nrit = dict(Ritaglio.objects.filter(parte__document__in=docs).values_list('parte__document__project_id').annotate(n=Count('pk')))
+    from .editor import conteggi_comuni
+    flusso = conteggi_comuni(request.user)
     op = {o.progetto_id: o for o in OpzioniProgetto.objects.all()}
     for p in _progetti(request.user):          # nomi del comune uguali ovunque nell'archivio
         allinea_comune(p)
     righe = [{'id': p.pk, 'nome': p.name, 'documenti': nd.get(p.pk, 0), 'pagine': npg.get(p.pk, 0), 'eventi': nev.get(p.pk, '') or '',
-              'nritagli': nrit.get(p.pk, '') or '', 'ritagli': bool(op.get(p.pk) and op[p.pk].ritagli),
+              'nritagli': nrit.get(p.pk, '') or '', 'segmentate': flusso.get(p.pk, {}).get('segmentate', 0),
+              'trascritte': flusso.get(p.pk, {}).get('trascritte', 0), 'corrette': flusso.get(p.pk, {}).get('corrette', 0),
+              'ritagli': bool(op.get(p.pk) and op[p.pk].ritagli),
               'strisce': bool(op.get(p.pk) and op[p.pk].strisce), 'mio': _mio(p, request.user)}
              for p in _progetti(request.user)]
     return JsonResponse({'righe': righe})

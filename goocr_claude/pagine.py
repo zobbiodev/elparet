@@ -222,7 +222,7 @@ def archivio(request):
         '<label class="small" title="La striscia della riga letta come immagine nel commento del cognome (file più pesante, preparato in sottofondo)">'
         '<input type="checkbox" id="xls-img"> immagini</label></form>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted" id="var"></span>'
-        '<span class="muted">· titolo = ordina · ▾ = filtro · riga = dettagli e correzione</span> <a href="/goocr/claude/albero/">Albero</a> · <a href="/goocr/claude/flusso/">Flusso</a></div>'
+        '<span class="muted">· titolo = ordina · ▾ = filtro · riga = dettagli e correzione</span> <a href="/goocr/claude/albero/">Albero</a></div>'
         '<div class="card flat" id="tab"></div></div>')
     return guscio(request, 'Archivio', 'archivio', corpo, ARCHIVIO_JS)
 

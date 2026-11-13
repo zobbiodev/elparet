@@ -81,3 +81,72 @@ def html_interruttore(s, token):
             f'<input type="hidden" name="azione" value="autopilota">'
             f'<input type="hidden" name="acceso" value="{"" if on else "1"}">'
             f'<button>{"Spegni l\'autopilota" if on else "Accendi l\'autopilota"}</button></form></div>')
+
+
+def _utente():
+    from django.contrib.auth import get_user_model
+    return get_user_model().objects.filter(is_superuser=True).order_by('pk').first()
+
+
+def passo():
+    """Un giro dell'autopilota. Acceso: valuta l'ultimo modello, poi avvia un nuovo addestramento se servono.
+    Non fa nulla quando è spento. Restituisce una frase di stato (per il registro)."""
+    from django.core.cache import cache
+    from core.models import LineTranscription, OcrModel, Transcription, DocumentPart
+    from core.tasks import transcribe
+    from . import gpu
+    from .addestra import _chiave, _confronto, _pagine_claude, lancia_addestramento
+    s = stato()
+    if not s['attivo']:
+        return 'spento'
+    user = _utente()
+    if user is None:
+        return 'nessun utente amministratore'
+    prove = cache.get(_chiave(user)) or []
+    ultima = prove[0] if prove else None
+    # 1) l'ultimo modello: quando il training è finito, lo provo sulle pagine di prova
+    if ultima and not ultima.get('valutata') and ultima.get('modello'):
+        nome = ultima['modello']
+        m = OcrModel.objects.filter(name=nome).exclude(file='').first()
+        if m is None or gpu.addestramento_in_corso():
+            return f'{nome}: addestramento in corso'
+        if not ultima.get('trascritta'):
+            for pk in ultima['parti']:
+                pg = DocumentPart.objects.select_related('document').get(pk=pk)
+                t, _ = Transcription.objects.get_or_create(document=pg.document, name=f'kraken:{m.name}', archived=False)
+                transcribe.si(instance_pks=[pg.pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk).apply_async()
+            ultima['trascritta'] = True
+            cache.set(_chiave(user), prove[:10], timeout=None)
+            return f'{nome}: trascrizione delle pagine di prova avviata'
+        fatte = LineTranscription.objects.filter(line__document_part_id__in=ultima['parti'],
+                                                 transcription__name=f'kraken:{m.name}').exclude(content='').count()
+        totale = sum(DocumentPart.objects.get(pk=pk).lines.count() for pk in ultima['parti'])
+        if totale and fatte < 0.8 * totale:
+            return f'{nome}: prova in corso ({fatte}/{totale} righe)'
+        ris, _, _ = _confronto(ultima['parti'])
+        da_promuovere, motivo = decide(ris, s['predefinito'])
+        if da_promuovere:
+            s['predefinito'] = da_promuovere
+        s['storico'].insert(0, {'quando': time.strftime('%d/%m %H:%M'), 'evento': 'valutato', 'dettaglio': motivo})
+        s['storico'] = s['storico'][:50]
+        ultima['valutata'] = True
+        cache.set(_chiave(user), prove[:10], timeout=None)
+        _salva(s)
+        return f'{nome}: {motivo}'
+    # 2) nuovo addestramento solo se non c'è niente in corso e ci sono abbastanza pagine nuove
+    if gpu.addestramento_in_corso():
+        return 'addestramento in corso'
+    from .addestra import pagine_coerenti
+    pagine, _esclusi = pagine_coerenti(_pagine_claude(user, 5, True))
+    nuove = len(pagine) - s['pagine_addestrate']
+    if nuove < SOGLIA_PAGINE:
+        return f'nessuna pagina nuova ({nuove} su {SOGLIA_PAGINE})'
+    nome = 'Autopilota-' + time.strftime('%Y%m%d-%H%M')
+    prove, msg = lancia_addestramento(user, pagine, '', nome, 10, None, prove)
+    prove[0]['modello'] = nome
+    cache.set(_chiave(user), prove[:10], timeout=None)
+    s['pagine_addestrate'] = len(pagine)
+    s['storico'].insert(0, {'quando': time.strftime('%d/%m %H:%M'), 'evento': 'addestramento avviato', 'dettaglio': nome})
+    s['storico'] = s['storico'][:50]
+    _salva(s)
+    return f'addestramento {nome} avviato'
