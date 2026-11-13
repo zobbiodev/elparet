@@ -582,6 +582,36 @@ document.getElementById('trasc').onclick=function(){var ids=tab.visibili.map(fun
     return guscio(request, 'Documenti', 'documenti', corpo, js)
 
 
+def _dati_documenti(docs):
+    """v13 (R2): stessi numeri di _statistiche/_tipi_pagina per ogni registro, ma in poche query per tutti
+    i registri insieme (prima ne servivano circa 5 per registro: 2.600 query e 19 s con 519 registri)."""
+    from core.models import DocumentPart, LineTranscription
+    from .models import PaginaAuto
+    ids = list(docs.values_list('pk', flat=True))
+    parti, tipi = {}, {}
+    for pk, doc_id in DocumentPart.objects.filter(document_id__in=ids).order_by('order').values_list('pk', 'document_id'):
+        parti.setdefault(doc_id, []).append(pk)
+    for parte_id, tipo in PaginaAuto.objects.filter(parte__document_id__in=ids).values_list('parte_id', 'tipo'):
+        tipi[parte_id] = tipo
+    for pk, nome in DocumentPart.objects.filter(document_id__in=ids, typology__isnull=False).values_list('pk', 'typology__name'):
+        tipi[pk] = nome
+    righe_tr = (LineTranscription.objects.filter(line__document_part__document_id__in=ids).exclude(content='')
+                .values('line__document_part', 'line__document_part__document_id', 'transcription__name')
+                .annotate(n=Count('pk'), c=Avg('avg_confidence')))
+    tutti, claude = {}, {}
+    for x in righe_tr:
+        doc_id, nome, k, c = x['line__document_part__document_id'], x['transcription__name'], x['n'], x['c']
+        a = tutti.setdefault(doc_id, {}).setdefault(nome, [0, 0.0, 0])
+        a[0] += k
+        if c is not None:
+            a[1] += c * k
+            a[2] += k
+        if nome == 'Claude':                      # pagine lette da Claude: una volta per pagina
+            claude.setdefault(doc_id, set()).add(x['line__document_part'])
+    return {'parti': parti, 'tipi': tipi, 'tutti': tutti,
+            'claude': {d: len(v) for d, v in claude.items()}}
+
+
 @login_required
 def documenti_dati(request):
     from .models import Fonte
@@ -594,19 +624,12 @@ def documenti_dati(request):
         docs = docs.filter(project_id=int(request.GET['progetto']))
         d0 = docs.select_related('project').first()
         nome_prog = d0.project.name if d0 and d0.project_id else ''
+    dati = _dati_documenti(docs)
+    tipi = dati['tipi']
     for i, doc in enumerate(docs.order_by('name'), 1):
-        parti = list(doc.parts.order_by('order').values_list('pk', flat=True))
+        parti = dati['parti'].get(doc.pk, [])
         tot += len(parti)
-        _, tr = _statistiche(doc)
-        tipi = _tipi_pagina(doc)
-        tutti = {}
-        for d in tr.values():
-            for n, (k, c) in d.items():
-                a = tutti.setdefault(n, [0, 0.0, 0])
-                a[0] += k
-                if c is not None:
-                    a[1] += c * k
-                    a[2] += k
+        tutti = dati['tutti'].get(doc.pk, {})
         kr = [n for n in tutti if n.startswith('kraken:')]
         ultimo = max(kr, key=_ver) if kr else ''
         conf = (tutti[ultimo][1] / tutti[ultimo][2]) if ultimo and tutti[ultimo][2] else None
@@ -615,7 +638,7 @@ def documenti_dati(request):
         righe.append({'id': doc.pk, 'n': i, 'nome': doc.name, 'tipo': TIPO_DOC.get(info['tipo'], ''), 'forma': _forma(doc.name),
                       'comune': info['comune'], 'anni': info['anni'], 'pagine': len(parti),
                       'utili': sum(1 for p in parti if tipi.get(p) not in NON_UTILI),
-                      'claude': sum(1 for d in tr.values() if 'Claude' in d),
+                      'claude': dati['claude'].get(doc.pk, 0),
                       'conf': f'{100 * conf:.1f}%'.replace('.', ',') if conf is not None else '',
                       'eventi': eventi.get(doc.pk, '') or '', 'modello': ultimo, 'anteprima': front})
     from core.models import OcrModel
