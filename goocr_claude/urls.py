@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import addestra, campagna, caricamento, gpu, revisioni, riavvio, storico, stato, tabella, views, vocabolario
+from . import addestra, campagna, caricamento, editor, gpu, revisioni, riavvio, storico, stato, tabella, views, vocabolario
 
 urlpatterns = [
     path('', views.elenco, name='goocr-claude-elenco'),
@@ -8,6 +8,10 @@ urlpatterns = [
     path('impostazioni/', revisioni.impostazioni, name='goocr-impostazioni'),
     path('vocabolario/', vocabolario.vocabolario, name='goocr-vocabolario'),
     path('vocabolario.json', vocabolario.dati, name='goocr-vocabolario-dati'),
+    path('pagina/<int:part_pk>/', editor.pagina, name='goocr-pagina'),
+    path('pagina/<int:part_pk>/immagine.jpg', editor.pagina_immagine, name='goocr-pagina-immagine'),
+    path('albero/', editor.albero, name='goocr-albero'),
+    path('flusso/', editor.flusso, name='goocr-flusso'),
     path('riavvio/', riavvio.riavvio, name='goocr-riavvio'),
     path('storico/', storico.api, name='goocr-storico-api'),
     path('upload/', caricamento.upload, name='goocr-upload'),
