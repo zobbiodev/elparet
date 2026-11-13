@@ -7,6 +7,7 @@ urlpatterns = [
     path('gpu.json', gpu.gpu, name='goocr-gpu'),
     path('impostazioni/', revisioni.impostazioni, name='goocr-impostazioni'),
     path('vocabolario/', vocabolario.vocabolario, name='goocr-vocabolario'),
+    path('vocabolario.json', vocabolario.dati, name='goocr-vocabolario-dati'),
     path('riavvio/', riavvio.riavvio, name='goocr-riavvio'),
     path('storico/', storico.api, name='goocr-storico-api'),
     path('upload/', caricamento.upload, name='goocr-upload'),

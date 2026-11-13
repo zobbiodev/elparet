@@ -15,11 +15,13 @@ La correzione cambia solo la parola esatta, con le stesse maiuscole, come parola
 import collections
 import difflib
 import html
+import json
 import re
 import urllib.parse
 
 from django.contrib.auth.decorators import login_required
-from django.http import Http404
+from django.core.cache import cache
+from django.http import Http404, JsonResponse
 
 from .archivio import _pagina
 from .views import TRASCRIZIONE
@@ -209,3 +211,91 @@ def vocabolario(request):
              'C = cognome, N = nome: presi dalle persone dell\'Archivio, sono un aiuto, non una certezza.'
              f'<div style="margin-top:6px;line-height:1.8">{top or "<span class=muto>nessuna parola in questa categoria</span>"}</div></div>')
     return _pagina(request, 'Vocabolario', corpo.replace('{CSRF}', '{% csrf_token %}'))
+
+
+@login_required
+def dati(request):
+    """JSON per il pannello dell'Archivio. GET: parola e simili. POST {azione: 'correggi', da, a, ...}: corregge."""
+    if request.method == 'POST':
+        try:
+            p = json.loads(request.body or b'{}')
+        except ValueError:
+            return JsonResponse({'errore': 'richiesta non valida'}, status=400)
+    else:
+        p = request.GET
+    ambito = str(p.get('ambito', 'registro'))
+    if ambito not in ('pagina', 'registro', 'comune'):
+        ambito = 'registro'
+    chiave = {'pagina': 'parte', 'registro': 'documento', 'comune': 'comune'}[ambito]
+    pk = str(p.get(chiave, '') or '')
+    if not pk.isdigit():
+        raise Http404
+    pk = int(pk)
+    parola = str(p.get('parola', '') or '').strip()
+    categoria = str(p.get('cat', 'tutti'))
+    if categoria not in CATEGORIE:
+        categoria = 'tutti'
+    righe = _righe(ambito, pk, request.user)
+    messaggio = ''
+    if request.method == 'POST' and p.get('azione') == 'correggi':
+        da, a = str(p.get('da', '') or ''), str(p.get('a', '') or '').strip()
+        if not da or not re.fullmatch(r"[^\s,;:.()\[\]]{1,100}", a):
+            return JsonResponse({'errore': 'parola corretta non valida'}, status=400)
+        n = correggi(righe, da, a, request.user)
+        messaggio = f'«{da}» → «{a}»: corrette {n} righe.'
+        parola = a
+    conta = conta_parole(righe)
+    cl = classi(request.user, ambito, pk)
+    trovate = simili(parola, conta, cl, categoria) if parola else []
+    return JsonResponse({'parola': parola, 'volte': conta.get(parola, 0), 'etichetta': etichetta(parola, cl),
+                         'simili': [[w, n, etichetta(w, cl)] for w, n in trovate], 'messaggio': messaggio})
+
+
+TEMPO_CACHE = 600
+
+
+def _simili_nome(testo, cat, conta, cl, sim):
+    """Per ogni parola del nome: le parole simili della stessa categoria, [[parola, [[simile, n, etichetta], ...]], ...]."""
+    out = []
+    for w in PAROLA.findall(testo or ''):
+        chiave = f'{cat}|{w}'
+        if chiave not in sim:
+            # parola classificata: solo parole della sua categoria; altrimenti tutte le parole del registro
+            cat_w = cat if cat in cl.get(w.lower(), ()) else 'tutti'
+            sim[chiave] = [[x, n, etichetta(x, cl)] for x, n in simili(w, conta, cl, cat_w)[:3]]
+        out.append([w, sim[chiave]])
+    return out
+
+
+def simili_righe(user, righe):
+    """Aggiunge a ogni riga le parole simili al cognome (simiCognome) e al nome (simiNome),
+    dal vocabolario del registro della riga. Il vocabolario di ogni registro resta in cache per pochi minuti."""
+    per_registro = collections.defaultdict(list)
+    for r in righe:
+        if r.get('vdoc'):
+            per_registro[r['vdoc']].append(r)
+    for doc, rs in per_registro.items():
+        chiave = f'goocr:vocabolario:{doc}'
+        try:
+            dati = cache.get(chiave)
+        except Exception:
+            dati = None
+        if dati is None:
+            conta_r = conta_parole(_righe('registro', doc, user))
+            if conta_r:
+                dati = {'conta': dict(conta_r), 'cl': {k: set(v) for k, v in classi(user, 'registro', doc).items()}, 'sim': {}}
+            else:
+                # registro senza trascrizioni Oracolo: vocabolario del comune
+                comune = rs[0].get('vcomune')
+                conta_c = conta_parole(_righe('comune', comune, user)) if comune else collections.Counter()
+                dati = {'conta': dict(conta_c),
+                        'cl': {k: set(v) for k, v in classi(user, 'comune', comune).items()} if comune else {}, 'sim': {}}
+        conta, cl, sim = collections.Counter(dati['conta']), dati['cl'], dati['sim']
+        for r in rs:
+            r['simiCognome'] = _simili_nome(r.get('cognome', ''), 'cognome', conta, cl, sim)
+            r['simiNome'] = _simili_nome(r.get('nome', ''), 'nome', conta, cl, sim)
+        try:
+            cache.set(chiave, dati, TEMPO_CACHE)
+        except Exception:
+            pass
+    return righe
