@@ -120,3 +120,28 @@ class InteresseEvento(models.Model):
     punti = models.IntegerField(default=0)
     motivo = models.CharField(max_length=500, blank=True)
     persona = models.CharField(max_length=40, blank=True)   # id GEDCOM
+
+
+class Lavoro(models.Model):
+    """Registro unico dei lavori di elParet (v13, R3): indice, interesse, campagne, addestramento, lotto.
+    Lo storico resta nel database, con data e ora, comune e registro."""
+    TIPI = [('indice', 'Indice'), ('interesse', 'Interesse'), ('campagna', 'Campagna Oracolo'),
+            ('addestramento', 'Addestramento'), ('lotto', 'Lotto'), ('riavvio', 'Riavvio totale')]
+    STATI = [('in_corso', 'In corso'), ('fatto', 'Fatto'), ('errore', 'Errore'), ('interrotto', 'Interrotto')]
+    tipo = models.CharField(max_length=20, choices=TIPI)
+    stato = models.CharField(max_length=12, choices=STATI, default='in_corso', db_index=True)
+    comune = models.CharField(max_length=200, blank=True)
+    registro = models.CharField(max_length=300, blank=True)
+    utente = models.CharField(max_length=150, blank=True)
+    dispositivo = models.CharField(max_length=30, blank=True)
+    inizio = models.DateTimeField(auto_now_add=True, db_index=True)
+    fine = models.DateTimeField(null=True, blank=True)
+    messaggio = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-inizio']
+
+    def durata_secondi(self):
+        if not self.fine:
+            return None
+        return int((self.fine - self.inizio).total_seconds())

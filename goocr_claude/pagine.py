@@ -291,6 +291,8 @@ from goocr_claude.archivio import _documenti
 K = 'elparet:indice:stato'
 u = get_user_model().objects.get(pk=int(__import__('os').environ['ELP_UTENTE']))
 docs = list(_documenti(u))
+from goocr_claude.storico import avvia, chiudi
+lav = avvia('indice', utente=u.username)
 t0 = time.time()
 n = [0]
 def log(*a):
@@ -305,6 +307,7 @@ try:
         msg += ' ' + calcola_interesse(u)
 except Exception as e:
     msg = f'Errore durante l aggiornamento: {type(e).__name__}: {e}'
+chiudi(lav, 'errore' if msg.startswith('Errore') else 'fatto', msg)
 cache.set(K, {'stato': 'fatto', 'messaggio': msg, 'fine': time.time()}, 86400)
 """
 
@@ -789,6 +792,34 @@ def anteprima(request, part_pk):
 
 
 # ---------------------------------------------------------------- Lavori in corso
+def _storico_html(user):
+    """v13 (R3): storico dei lavori dal registro unico, raggruppato per comune e registro, con data e ora."""
+    from django.utils import timezone
+    from .models import Lavoro
+    etichette = dict(Lavoro.TIPI)
+    stati = dict(Lavoro.STATI)
+    righe = list(Lavoro.objects.all().order_by('comune', 'registro', '-inizio')[:500])
+    if not righe:
+        return '<h2 style="font-size:16px">Storico</h2><p class="muted small">Nessun lavoro registrato ancora.</p>'
+    corpo, ultimo = [], None
+    for l in righe:
+        if (l.comune, l.registro) != ultimo:
+            ultimo = (l.comune, l.registro)
+            titolo = html.escape(l.comune or 'Altri lavori') + (' · ' + html.escape(l.registro) if l.registro else '')
+            corpo.append(f'<tr class="gruppo"><td colspan="6"><b>{titolo}</b></td></tr>')
+        durata = l.durata_secondi()
+        corpo.append(
+            f'<tr><td class="muted">{timezone.localtime(l.inizio).strftime("%d/%m %H:%M")}</td>'
+            f'<td>{html.escape(etichette.get(l.tipo, l.tipo))}</td>'
+            f'<td>{html.escape(stati.get(l.stato, l.stato))}</td>'
+            f'<td class="num">{"" if durata is None else f"{durata} s"}</td>'
+            f'<td class="small">{html.escape(l.dispositivo)}</td>'
+            f'<td class="small wr">{html.escape(l.messaggio[:200])}</td></tr>')
+    return ('<h2 style="font-size:16px">Storico</h2><div class="card flat" style="overflow-x:auto"><table>'
+            '<thead><tr><th>Data e ora</th><th>Lavoro</th><th>Esito</th><th>Durata</th><th>Dispositivo</th><th>Messaggio</th></tr></thead>'
+            '<tbody>' + ''.join(corpo) + '</tbody></table></div>')
+
+
 @login_required
 def lavori(request):
     corpo = (
@@ -802,7 +833,7 @@ def lavori(request):
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span>'
         '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
         '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
-        '<div class="card flat" id="tab"></div></div>')
+        '<div class="card flat" id="tab"></div>' + _storico_html(request.user) + '</div>')
     js = r"""
 document.getElementById('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){document.getElementById('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
