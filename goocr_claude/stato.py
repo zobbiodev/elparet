@@ -109,6 +109,18 @@ def stato(request):
 
     addestr = _addestramenti(request.user)
 
+    # stima per lavoro: secondi medi per pagina (ultimi 14 giorni) e posizione in coda; conta i lavori in parallelo
+    from .lavori_comuni import TIPO, _concorrenza, _tempi
+    tempi, conc = _tempi(), _concorrenza()
+    def media_di(r):
+        return tempi.get(TIPO.get(r.method), 60)
+    stima = {}
+    for i, r in enumerate(in_coda):
+        stima[r.pk] = (i + 1) * media_di(r) / conc
+    for r in in_corso:
+        gia = (ora - r.started_at).total_seconds() if r.started_at else 0
+        stima[r.pk] = max(media_di(r) - gia, 5)
+
     def voce(r):
         extra = {}
         if r.workflow_state == 1 and _nome(r).startswith('Addestramento') and addestr:
@@ -121,7 +133,7 @@ def stato(request):
             secondi = (fine - r.started_at).total_seconds()
         else:
             secondi = (ora - r.queued_at).total_seconds()
-        return {'id': r.pk, 'nome': _nome(r), 'stato': STATI.get(r.workflow_state, '?'),
+        return {'id': r.pk, 'nome': _nome(r), 'stato': STATI.get(r.workflow_state, '?'), 'stima_secondi': (int(stima[r.pk]) if r.pk in stima else None),
                 'codice': r.workflow_state, 'documento': r.document.name if r.document_id else '',
                 'comune': (r.document.project.name if r.document_id and r.document.project_id else ''),
                 'secondi': int(secondi), 'log': _ultima_riga(r.messages), 'avanzamento': '', 'percento': None, **extra}
@@ -135,7 +147,7 @@ def stato(request):
         'lavori': [voce(r) for r in reversed(lotto)][:n],
         'totale_lavori': totale,
         'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
-                  'errori': len(errori),
+                  'errori': len(errori), 'stima_secondi': int((sum(media_di(r) for r in in_coda) + sum(stima[r.pk] for r in in_corso)) / conc),
                   'secondi': int(sum(((r.done_at or ora) - (r.started_at or r.queued_at)).total_seconds() for r in lotto))},
         'addestramenti': addestr,
     })

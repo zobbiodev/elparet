@@ -960,7 +960,8 @@ def lavori(request):
         '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
         '<div class="card flat" id="tab"></div>'
         '<div class="card flat" id="tot-lavori" style="margin-top:8px"></div>'
-        '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
+        '<div class="row wrap small" style="justify-content:center;padding:8px"><span id="caric-lavori" class="muted"></span>'
+        '<button class="btn btn-o btn-s" id="altri-lavori"><span class="ms">expand_more</span>Carica altri 60</button></div></div>'
         + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
         + '<div data-sez="velocita" style="display:none">' + _confronto_html() + '</div>'
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
@@ -971,20 +972,20 @@ document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=functio
 document.getElementById('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){document.getElementById('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
 fetch('/goocr/claude/riavvio/',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(x){if(x.in_attesa)document.getElementById('riav-s').textContent='riavvio richiesto: attendi lo script sul server'});
-var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'comune',n:'Comune'},{k:'documento',n:'Documento'},{k:'avanzamento',n:'Avanzamento'},{k:'pc',n:'%',cls:'num'},{k:'durata',n:'Durata',cls:'num'},{k:'log',n:'Ultimo messaggio',cls:'muted wr'}];
+var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'comune',n:'Comune'},{k:'documento',n:'Documento'},{k:'stima',n:'Fine tra',cls:'num'},{k:'avanzamento',n:'Avanzamento'},{k:'pc',n:'%',cls:'num'},{k:'durata',n:'Durata',cls:'num'},{k:'log',n:'Ultimo messaggio',cls:'muted wr'}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',conta:document.getElementById('conta'),clic:function(){}});
 function mmss(s){if(s==null)return '';s=Math.round(s);var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m?m+' min '+(s%60)+' s':s+' s'}
 var PASSO_LAVORI=60,N_LAVORI=PASSO_LAVORI,TOT_LAVORI=0;
 function tempo(s){s=Math.round(s||0);var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':m+' min'}
-function somme(x){if(!x)return'';return '<div class="row wrap small"><b>Totale</b><span>'+x.lavori+' lavori</span><span class="muted">· in corso '+x.in_corso+' · in coda '+x.in_coda+' · fatti '+x.fatti+' · errori '+x.errori+' · tempo totale '+tempo(x.secondi)+'</span></div>'}
-window.addEventListener('scroll',function(){if(N_LAVORI<TOT_LAVORI&&window.innerHeight+window.scrollY>document.body.offsetHeight-300){N_LAVORI+=PASSO_LAVORI;giro()}});
+function somme(x){if(!x)return'';var fine=x.stima_secondi?new Date(Date.now()+x.stima_secondi*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';return '<div class="row wrap small"><b>Totale</b><span>'+x.lavori+' lavori</span><span class="muted">· in corso '+x.in_corso+' · in coda '+x.in_coda+' · fatti '+x.fatti+' · errori '+x.errori+' · durata totale (anche in attesa) '+tempo(x.secondi)+'</span><span><b>Restano '+tempo(x.stima_secondi)+'</b>'+(fine?' · fine stimata '+fine:'')+'</span></div>'}
+document.getElementById('altri-lavori').onclick=function(){N_LAVORI+=PASSO_LAVORI;giro()};
 function giro(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  TOT_LAVORI=d.totale_lavori||0;document.getElementById('tot-lavori').innerHTML=somme(d.somme);
  document.getElementById('caric-lavori').textContent=(d.lavori||[]).length<TOT_LAVORI?'mostrati '+(d.lavori||[]).length+' di '+TOT_LAVORI+' · scorri in fondo per caricarne altri':'';
  var t=function(i,v){document.getElementById(i).textContent=v};t('l-c',d.in_corso);t('l-q',d.in_coda);t('l-f',d.fatti+' di '+d.totale);t('l-e',d.errori);t('l-p',d.percento+'%');
  document.getElementById('l-bar').style.width=d.percento+'%';
  t('l-eta',d.eta_secondi!=null?'~'+mmss(d.eta_secondi)+' ('+new Date(Date.now()+d.eta_secondi*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+')':'');
- tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',durata:mmss(l.secondi),log:l.log}}))})}
+ tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',durata:mmss(l.secondi),log:l.log}}))})}
 function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':ELP.csrf()};o.body=JSON.stringify({modo:m})}
  fetch('/goocr/claude/gpu.json',o).then(function(r){return r.json()}).then(function(d){document.getElementById('gpu').value=d.modo;
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
