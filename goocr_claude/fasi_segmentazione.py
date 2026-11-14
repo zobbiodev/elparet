@@ -2,12 +2,15 @@
 (regioni e linee, sempre CPU). Il tempo di ogni sottofase finisce nel registro del lavoro di segmentazione
 (riga «goocr: tempi rete=… vettorizzazione=… pagine=…»)."""
 import logging
+import os
 import time
 
 log = logging.getLogger('goocr')
 _INFO = {}
+_CONTA = {'n': 0}
 _acc = {}          # tempi del lavoro in corso in questo processo (un lavoro alla volta per processo)
 _ORIG = {}
+_ORIGINALE_PRED = {}
 _PROFILO = {'attivo': False, 'max': 3, 'fatti': 0, 'pr': None}
 
 
@@ -34,6 +37,43 @@ def installa():
         from kraken.lib.vgsl import spred
     except Exception:
         return False
+    try:
+        import core.tasks as _ct
+        if not getattr(_ct, '_elparet_ptl', False):
+            _ptl = _ct._to_ptl_device
+            _ct._elparet_ptl = True
+
+            def _to_ptl_device_spiato(device):
+                uscita = _ptl(device)
+                _INFO['ptl'] = f"ingresso={device!r} uscita={uscita}"
+                return uscita
+            _ct._to_ptl_device = _to_ptl_device_spiato
+    except Exception:
+        pass
+    try:
+        from kraken.tasks import SegmentationTaskModel
+        if ('predict', 'SegmentationTaskModel') not in _ORIGINALE_PRED:
+            _f = SegmentationTaskModel.predict
+            _ORIGINALE_PRED[('predict', 'SegmentationTaskModel')] = _f
+
+            def predict(self, im, config, *a, **k):
+                from django.conf import settings as _st
+                _INFO['predict'] = f"settings={getattr(_st, 'KRAKEN_INFERENCE_DEVICE', None)} config={getattr(config, 'accelerator', None)}/{getattr(config, 'device', None)}"
+                # correzione: se il sistema ha scelto la GPU ma la configurazione arriva su CPU, usa la GPU
+                try:
+                    from goocr_claude.gpu import scegli
+                    scelto, _motivo = scegli()
+                    if getattr(config, 'accelerator', None) == 'cpu' and scelto and scelto.startswith('cuda'):
+                        from kraken.configs import SegmentationInferenceConfig
+                        config = SegmentationInferenceConfig(accelerator='gpu', device=[int(scelto.split(':')[1])],
+                                                             text_direction=getattr(config, 'text_direction', 'horizontal-lr'))
+                        _INFO['predict'] += ' -> corretta su gpu'
+                except Exception:
+                    log.exception('goocr: correzione del dispositivo non riuscita')
+                return _f(self, im, config, *a, **k)
+            SegmentationTaskModel.predict = predict
+    except Exception:
+        pass
     _avvolgi(spred, 'vec_regions', 'vettorizzazione')
     _avvolgi(spred, 'vec_lines', 'vettorizzazione')
     cls = spred.VGSLSegmentationInference
@@ -47,6 +87,9 @@ def installa():
                 if a and hasattr(a[0], 'size'):
                     _INFO['immagine'] = f"{a[0].size} {a[0].mode}"
                 _INFO['tensore'] = str(tuple(getattr(self, 'input', ())))
+                from django.conf import settings as _st
+                _cfg = getattr(self, '_inf_config', None)
+                _INFO['dispositivo'] = f"settings={getattr(_st, 'KRAKEN_INFERENCE_DEVICE', None)} kraken={getattr(_cfg, 'accelerator', None)}/{getattr(_cfg, 'device', None)} nn={next(self.nn.parameters()).device}"
                 return f(self, *a, **k)
             finally:
                 _acc['rete'] = _acc.get('rete', 0.0) + (time.perf_counter() - t)
@@ -75,13 +118,15 @@ def collega_segnali():
             _salva_profilo(task_id)
         if task is None or not task.name.endswith('.segment') or not _acc:
             return
+        _CONTA['n'] += 1
         try:
             from reporting.models import TaskReport
             n = len((kwargs or {}).get('instance_pks') or []) or 1
             import resource
             picco_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024   # memoria di picco del processo
             msg = (f"goocr: tempi rete={_acc.get('rete', 0):.1f} s vettorizzazione={_acc.get('vettorizzazione', 0):.1f} s "
-                   f"pagine={n} memoria={picco_mb:.0f} MB immagine={_INFO.get('immagine', '?')} tensore={_INFO.get('tensore', '?')}")
+                   f"pagine={n} memoria={picco_mb:.0f} MB immagine={_INFO.get('immagine', '?')} tensore={_INFO.get('tensore', '?')} {_INFO.get('dispositivo', '?')} {_INFO.get('predict', '?')} {_INFO.get('ptl', '?')} "
+                   f"lavoro_del_processo={_CONTA['n']} pid={os.getpid()}")
             for r in TaskReport.objects.filter(task_id=task_id):
                 r.append(msg)
         except Exception:
