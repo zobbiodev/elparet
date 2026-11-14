@@ -53,3 +53,55 @@ def accoda(limite=LIMITE):
     if da_fare:
         log.info('goocr: %s pagine segmentate messe in trascrizione prioritaria con %s', len(da_fare), m.name)
     return len(da_fare)
+
+
+PESO = {'massima': 2, 'alta': 1, 'normale': 0}
+MOSSE_ID = 'elparet:priorita:ids'      # id dei lavori rimessi in coda con priorità (per non rifarli ogni 5 minuti)
+
+
+def riordina():
+    """Le pagine in attesa dei comuni con priorità alta o massima passano avanti: i lavori di trascrizione
+    ancora non partiti vengono annullati e rimessi in coda pagina per pagina sulla coda live, il comune
+    di priorità massima prima. Restituisce quante pagine sono state rimesse in coda."""
+    from django.core.cache import cache
+    from core.models import DocumentPart, Transcription
+    from core.tasks import transcribe
+    from escriptorium.celery import app as celery_app
+    from reporting.models import TaskReport
+    from .models import OpzioniProgetto
+    prio = {o.progetto_id: PESO.get(o.priorita, 0) for o in OpzioniProgetto.objects.exclude(priorita='normale')}
+    if not prio:
+        return 0
+    gia = set(cache.get(MOSSE_ID) or [])
+    aperti = TaskReport.objects.filter(method='core.tasks.transcribe', done_at__isnull=True, workflow_state=0,
+                                       document_part__document__project_id__in=list(prio))
+    # un lavoro si sposta solo se non è mai partito e non l'abbiamo già rimesso in coda noi
+    gruppi = {}
+    for r in aperti.select_related('document_part__document').order_by('queued_at'):   # tutti: un lavoro non va tagliato a metà
+        if not r.task_id or r.task_id in gia or r.document_part_id is None:
+            continue
+        gruppi.setdefault(r.task_id, []).append(r)
+    if not gruppi:
+        return 0
+    pezzi = []
+    for tid, righe in gruppi.items():
+        if any(r.workflow_state != 0 for r in righe):
+            continue
+        ref = righe[0]
+        for r in righe:
+            pezzi.append((prio[r.document_part.document.project_id], r.queued_at, r.document_part_id, ref.ocr_model, ref.user_id, tid))
+    if not pezzi:
+        return 0
+    pezzi.sort(key=lambda x: (-x[0], x[1]))
+    nuovi = []
+    for tid in set(p[5] for p in pezzi):
+        celery_app.control.revoke(tid)
+        TaskReport.objects.filter(task_id=tid, workflow_state=0).update(workflow_state=4)   # annullati: rimessi in coda sotto
+    for prio_v, _q, pk, modello, utente, _tid in pezzi:
+        pg = DocumentPart.objects.select_related('document').get(pk=pk)
+        t, _ = Transcription.objects.get_or_create(document=pg.document, name=f'kraken:{modello.name}', archived=False)
+        res = transcribe.si(instance_pks=[pk], model_pk=modello.pk, user_pk=utente, transcription_pk=t.pk).apply_async(queue='live')
+        nuovi.append(res.id)
+    cache.set(MOSSE_ID, (list(gia) + nuovi)[-20000:], 86400 * 2)
+    log.info('goocr: %s pagine in attesa rimesse avanti per priorità di comune', len(pezzi))
+    return len(pezzi)

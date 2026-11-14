@@ -24,6 +24,8 @@ def imposta(progetto_pk, **kw):
     for k, v in kw.items():
         if k in ('ritagli', 'strisce'):
             setattr(o, k, bool(v))
+        elif k == 'priorita' and v in ('normale', 'alta', 'massima'):
+            o.priorita = v
     o.save()
     return o
 
