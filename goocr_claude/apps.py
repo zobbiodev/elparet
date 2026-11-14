@@ -16,6 +16,7 @@ class GoocrClaudeConfig(AppConfig):
             celery_app.conf.beat_schedule = dict(celery_app.conf.beat_schedule or {})
             celery_app.conf.beat_schedule['elparet-autopilota'] = {'task': 'goocr_claude.autopilota', 'schedule': 600.0}
             celery_app.conf.beat_schedule['elparet-sospesi'] = {'task': 'goocr_claude.sospesi', 'schedule': 300.0}
+            celery_app.conf.beat_schedule['elparet-priorita'] = {'task': 'goocr_claude.priorita', 'schedule': 300.0}
         except Exception:
             pass
         from django.urls import include, path

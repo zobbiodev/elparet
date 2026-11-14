@@ -111,11 +111,17 @@ def _docs(user):
 def _modello(s):
     """L'ultimo modello da applicare: il predefinito, altrimenti l'ultimo addestrato."""
     from core.models import OcrModel
+    import os
+    def esiste(m):
+        return bool(m) and bool(m.file) and os.path.exists(m.file.path)   # il file deve esserci davvero sul disco
     if s.get('predefinito'):
         m = OcrModel.objects.filter(name=s['predefinito']).exclude(file='').first()
-        if m:
+        if esiste(m):
             return m
-    return OcrModel.objects.filter(job=OcrModel.MODEL_JOB_RECOGNIZE).exclude(file='').order_by('-pk').first()
+    for m in OcrModel.objects.filter(job=OcrModel.MODEL_JOB_RECOGNIZE).exclude(file='').order_by('-pk')[:30]:
+        if esiste(m):
+            return m
+    return None
 
 
 def _righe_riferimento(user):
