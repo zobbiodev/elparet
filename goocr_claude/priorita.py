@@ -12,13 +12,19 @@ LIMITE = 400          # pagine per giro: la coda live non si riempie di colpo
 STATI_SEGMENTATE = (6, 7, 8, 9)
 
 
+def _produce_testo(modello):
+    """Il modello ha scritto testo davvero: un modello che termina «bene» ma con righe vuote non è buono."""
+    from core.models import LineTranscription
+    return LineTranscription.objects.filter(transcription__name=f'kraken:{modello.name}').exclude(content='').exists()
+
+
 def modello_buono():
     """Il modello con cui le ultime trascrizioni sono riuscite, se il suo file è davvero sul disco."""
     import os
     from reporting.models import TaskReport as TR
     for r in TR.objects.filter(method='core.tasks.transcribe', workflow_state=TR.WORKFLOW_STATE_DONE,
                                ocr_model__isnull=False).select_related('ocr_model').order_by('-done_at')[:20]:
-        if r.ocr_model.file and os.path.exists(r.ocr_model.file.path):
+        if r.ocr_model.file and os.path.exists(r.ocr_model.file.path) and _produce_testo(r.ocr_model):
             return r.ocr_model
     return None
 
