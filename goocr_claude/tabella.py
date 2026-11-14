@@ -56,7 +56,7 @@ def info_registro(nome):
         tipo = 'matrimonio'
     elif 'morti' in n:
         tipo = 'morte'
-    elif 'nati' in n:
+    elif 'nati' in n or 'battesim' in n:
         tipo = 'nascita'
     else:
         tipo = ''
@@ -194,7 +194,10 @@ def righe_indice(part, info, testi):
 def righe_pagina(part):
     info = info_registro(part.document.name)
     if info['fonte'] != 'indice':
-        return info, []                     # atti: estrazione nella fase successiva
+        from .battesimi import e_battesimi, righe_battesimi
+        if e_battesimi(part.document.name):
+            return info, righe_battesimi(part, testi_pagina(part))
+        return info, []                     # altri atti: estrazione nella fase successiva
     return info, righe_indice(part, info, testi_pagina(part))
 
 

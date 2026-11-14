@@ -117,7 +117,8 @@ def indicizza_parte(part):
     doc = part.document
     info = info_registro(doc.name)
     etichetta(doc)
-    if info['fonte'] != 'indice':
+    from .battesimi import e_battesimi
+    if info['fonte'] != 'indice' and not e_battesimi(doc.name):
         assegna(part)                              # atti: per ora solo il tipo di pagina
         segna(part, indicizzata_il=timezone.now())
         return 0, 0, 0
@@ -141,7 +142,8 @@ def aggiorna(documenti, log=print):
     for doc in documenti:
         info = info_registro(doc.name)
         etichetta(doc)
-        if info['fonte'] != 'indice':
+        from .battesimi import e_battesimi
+        if info['fonte'] != 'indice' and not e_battesimi(doc.name):
             for part in doc.parts.select_related('typology', 'document'):
                 assegna(part)                      # atti: per ora solo il tipo di pagina
             continue
