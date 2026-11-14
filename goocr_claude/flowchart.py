@@ -19,14 +19,15 @@ def _tempo(medie, metodo, disp):
 
 def _box(col, corsia_y, altezza, titolo, ingresso, uscita, tempo, tipo='fase'):
     x, y = _x(col), corsia_y + 10
+    h = altezza - 20
     fill = {'fase': 'var(--surf)', 'umano': 'var(--zb)', 'nota': 'var(--zb)'}.get(tipo, 'var(--surf)')
-    righe = [f'<tspan x="{x + BW / 2}" dy="0" font-size="11.5" font-weight="700">{html.escape(titolo)}</tspan>']
-    for etichetta, testo in (('in', ingresso), ('out', uscita)):
-        righe.append(f'<tspan x="{x + BW / 2}" dy="14" font-size="9.5" fill="var(--mu)">{etichetta}: {html.escape(testo)}</tspan>')
-    righe.append(f'<tspan x="{x + BW / 2}" dy="15" font-size="11" font-weight="700" fill="currentColor">{html.escape(tempo)}</tspan>')
-    out = (f'<rect x="{x}" y="{y}" width="{BW}" height="{altezza - 20}" rx="7" fill="{fill}" stroke="var(--ln)" stroke-width="1.4"/>'
-           f'<text x="{x + BW / 2}" y="{y + 17}" text-anchor="middle" fill="currentColor">' + ''.join(righe) + '</text>')
-    return out, (x, y, BW, altezza - 20)
+    cx = x + BW / 2
+    out = (f'<rect x="{x}" y="{y}" width="{BW}" height="{h}" rx="7" fill="{fill}" stroke="var(--ln)" stroke-width="1.4"/>'
+           f'<text x="{cx}" y="{y + 15}" text-anchor="middle" font-size="11.5" font-weight="700" fill="currentColor">{html.escape(titolo)}</text>'
+           f'<text x="{cx}" y="{y + 29}" text-anchor="middle" font-size="9.5" fill="var(--mu)">in: {html.escape(ingresso)}</text>'
+           f'<text x="{cx}" y="{y + h - 20}" text-anchor="middle" font-size="9.5" fill="var(--mu)">out: {html.escape(uscita)}</text>'
+           f'<text x="{x + 6}" y="{y + h - 5}" text-anchor="start" font-size="15" font-weight="700" fill="var(--p)">{html.escape(tempo)}</text>')
+    return out, (x, y, BW, h)
 
 
 def _freccia(a, b):
@@ -58,8 +59,8 @@ def flowchart_svg(medie=None):
     add('conv', 1, y_c, h_c, 'Conversione', 'pagina grezza', 'immagine', 'n.d.')
     add('rete', 2, y_g, h_g, '1a Rete neurale', 'immagine', 'mappa di calore',
         _tempo(medie, 'rete', 'GPU') if ('rete', 'GPU') in medie else _tempo(medie, 'rete', 'CPU'))
-    add('vett', 3, y_c, h_c, '1b Vettorizzazione', 'mappa di calore', 'linee e regioni',
-        _tempo(medie, 'vettorizzazione', 'CPU') + ' (Sato su GPU)')
+    add('vett', 3, y_c, h_c, '1b Vettorizzazione', 'mappa (Sato su GPU)', 'linee e regioni',
+        _tempo(medie, 'vettorizzazione', 'CPU'))
     add('pul', 4, y_c, h_c, '2 Pulizia pagina', 'linee', 'linee pulite', _tempo(medie, 'pulizia', 'CPU'))
     add('tra', 5, y_g, h_g, '3 Trascrizione', 'linee pulite e modello', 'testo per riga',
         _tempo(medie, 'transcribe', 'GPU') if ('transcribe', 'GPU') in medie else _tempo(medie, 'transcribe', 'CPU'))
