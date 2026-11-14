@@ -5,8 +5,10 @@ import logging
 import time
 
 log = logging.getLogger('goocr')
+_INFO = {}
 _acc = {}          # tempi del lavoro in corso in questo processo (un lavoro alla volta per processo)
 _ORIG = {}
+_PROFILO = {'attivo': False, 'max': 3, 'fatti': 0, 'pr': None}
 
 
 def _avvolgi(modulo, nome, chiave):
@@ -42,6 +44,9 @@ def installa():
         def rete(self, *a, **k):
             t = time.perf_counter()
             try:
+                if a and hasattr(a[0], 'size'):
+                    _INFO['immagine'] = f"{a[0].size} {a[0].mode}"
+                _INFO['tensore'] = str(tuple(getattr(self, 'input', ())))
                 return f(self, *a, **k)
             finally:
                 _acc['rete'] = _acc.get('rete', 0.0) + (time.perf_counter() - t)
@@ -52,14 +57,22 @@ def installa():
 def collega_segnali():
     from celery.signals import task_postrun, task_prerun
     installa()
+    attiva_profilo_da_ambiente()
     from .sato_gpu import installa as sato_su_gpu
     sato_su_gpu()
 
     def prima(task_id=None, task=None, **kw):
         if task is not None and task.name.endswith('.segment'):
             _acc.clear()
+            _INFO.clear()
+            if _PROFILO['attivo'] and _PROFILO['fatti'] < _PROFILO['max']:
+                import cProfile
+                _PROFILO['pr'] = cProfile.Profile()
+                _PROFILO['pr'].enable()
 
     def dopo(task_id=None, task=None, kwargs=None, **kw):
+        if task is not None and task.name.endswith('.segment') and _PROFILO.get('pr') is not None:
+            _salva_profilo(task_id)
         if task is None or not task.name.endswith('.segment') or not _acc:
             return
         try:
@@ -68,7 +81,7 @@ def collega_segnali():
             import resource
             picco_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024   # memoria di picco del processo
             msg = (f"goocr: tempi rete={_acc.get('rete', 0):.1f} s vettorizzazione={_acc.get('vettorizzazione', 0):.1f} s "
-                   f"pagine={n} memoria={picco_mb:.0f} MB")
+                   f"pagine={n} memoria={picco_mb:.0f} MB immagine={_INFO.get('immagine', '?')} tensore={_INFO.get('tensore', '?')}")
             for r in TaskReport.objects.filter(task_id=task_id):
                 r.append(msg)
         except Exception:
@@ -78,3 +91,30 @@ def collega_segnali():
 
     task_prerun.connect(prima, weak=False, dispatch_uid='goocr_fasi_prima')
     task_postrun.connect(dopo, weak=False, dispatch_uid='goocr_fasi_dopo')
+
+
+def _salva_profilo(task_id):
+    """Profilo (cProfile) di un lavoro di segmentazione in produzione, per i primi lavori (GOOCR_PROFILA=N)."""
+    import io
+    import os
+    import pstats
+    pr = _PROFILO['pr']
+    _PROFILO['pr'] = None
+    pr.disable()
+    _PROFILO['fatti'] += 1
+    cartella = '/usr/src/app/media/profili'
+    os.makedirs(cartella, exist_ok=True)
+    buf = io.StringIO()
+    pstats.Stats(pr, stream=buf).sort_stats('cumulative').print_stats(45)
+    with open(os.path.join(cartella, f'segmentazione_{_PROFILO["fatti"]}_{task_id}.txt'), 'w') as f:
+        f.write(buf.getvalue())
+
+
+def attiva_profilo_da_ambiente():
+    import os
+    try:
+        n = int(os.getenv('GOOCR_PROFILA', '0'))
+    except ValueError:
+        n = 0
+    if n > 0:
+        _PROFILO.update(attivo=True, max=n)
