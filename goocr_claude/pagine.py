@@ -986,7 +986,7 @@ function giro(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same-
  var t=function(i,v){document.getElementById(i).textContent=v};t('l-c',d.in_corso);t('l-q',d.in_coda);t('l-f',d.fatti+' di '+d.totale);t('l-e',d.errori);t('l-p',d.percento+'%');
  document.getElementById('l-bar').style.width=d.percento+'%';
  t('l-eta',d.eta_secondi!=null?'~'+mmss(d.eta_secondi)+' ('+new Date(Date.now()+d.eta_secondi*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+')':'');
- tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}}))})}
+ tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:l.lavorato==null?'—':mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}}))})}
 function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':ELP.csrf()};o.body=JSON.stringify({modo:m})}
  fetch('/goocr/claude/gpu.json',o).then(function(r){return r.json()}).then(function(d){document.getElementById('gpu').value=d.modo;
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}

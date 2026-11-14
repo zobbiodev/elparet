@@ -9,3 +9,12 @@ def passo_autopilota():
         return passo()
     except Exception as e:  # un errore non deve fermare il programmatore
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.sospesi')
+def riprendi_sospesi():
+    from .sospesi import riprendi
+    try:
+        return riprendi()
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'
