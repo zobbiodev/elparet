@@ -70,16 +70,20 @@ def _addestramenti(user):
 @login_required
 def stato(request):
     from reporting.models import TaskReport
+    try:
+        n = max(1, min(5000, int(request.GET.get('n', 60))))
+    except ValueError:
+        n = 60
     ora = timezone.now()
     tutti = TaskReport.objects.filter(user=request.user)
     attivi = tutti.filter(workflow_state__in=(0, 1))
     if attivi.exists():
         inizio = min(r.queued_at for r in attivi)
-        lotto = list(tutti.filter(queued_at__gte=inizio).select_related('document').order_by('queued_at'))
+        lotto = list(tutti.filter(queued_at__gte=inizio).select_related('document__project').order_by('queued_at'))
     else:
         inizio = None
         lotto = list(tutti.filter(done_at__gte=ora - timedelta(minutes=10))
-                     .select_related('document').order_by('queued_at'))
+                     .select_related('document__project').order_by('queued_at'))
     fatti = [r for r in lotto if r.workflow_state in FINALI]
     in_corso = [r for r in lotto if r.workflow_state == 1]
     in_coda = [r for r in lotto if r.workflow_state == 0]
@@ -119,6 +123,7 @@ def stato(request):
             secondi = (ora - r.queued_at).total_seconds()
         return {'id': r.pk, 'nome': _nome(r), 'stato': STATI.get(r.workflow_state, '?'),
                 'codice': r.workflow_state, 'documento': r.document.name if r.document_id else '',
+                'comune': (r.document.project.name if r.document_id and r.document.project_id else ''),
                 'secondi': int(secondi), 'log': _ultima_riga(r.messages), 'avanzamento': '', 'percento': None, **extra}
 
     return JsonResponse({
@@ -127,7 +132,11 @@ def stato(request):
         'percento': round(100 * len(fatti) / totale) if totale else 0,
         'eta_secondi': int(eta) if eta is not None else None,
         'trascorso_secondi': int((ora - inizio).total_seconds()) if inizio else None,
-        'lavori': [voce(r) for r in reversed(lotto)][:60],
+        'lavori': [voce(r) for r in reversed(lotto)][:n],
+        'totale_lavori': totale,
+        'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
+                  'errori': len(errori),
+                  'secondi': int(sum(((r.done_at or ora) - (r.started_at or r.queued_at)).total_seconds() for r in lotto))},
         'addestramenti': addestr,
     })
 
