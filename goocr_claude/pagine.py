@@ -663,10 +663,11 @@ def documenti(request):
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· titolo = ordina · ▾ = filtro · riga = pagine del registro</span></div>'
         '<div class="card flat" id="tab"></div></div>')
     js = r"""
-var COLS=[{k:'n',n:'N.',cls:'num'},{k:'nome',n:'Registro',cls:'p'},{k:'tipo',n:'Tipo'},{k:'forma',n:'Forma'},{k:'comune',n:'Comune'},{k:'anni',n:'Anni'},
+var COLS=[{k:'n',n:'N.',cls:'num'},{k:'nome',n:'Registro',cls:'p'},{k:'priorita',n:'Priorità',html:function(r){return '<select data-docpri="'+r.id+'" style="font-size:12px">'+['normale','alta','massima'].map(function(x){return '<option value="'+x+'"'+(r.priorita===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'}},{k:'tipo',n:'Tipo'},{k:'forma',n:'Forma'},{k:'comune',n:'Comune'},{k:'anni',n:'Anni'},
  {k:'pagine',n:'Pagine',cls:'num'},{k:'utili',n:'Pagine utili',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'claude',n:'Lette da Oracolo',cls:'num'},{k:'conf',n:'Confidenza media',cls:'num'},
  {k:'eventi',n:'Eventi indicizzati',cls:'num'},{k:'modello',n:'Trascrizione'}];
 var box=document.getElementById('tab'),tab=new ElTab(box,{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),clic:function(r){location.href='/documenti/'+r.id+'/'}});
+box.addEventListener('change',function(e){var t=e.target;if(!t.dataset.docpri)return;ELP.post('/documenti/priorita.json',{documento:+t.dataset.docpri,priorita:t.value}).then(function(x){document.getElementById('tot').textContent=x.messaggio})});
 new ElAnteprima(box,document.getElementById('ant'),function(i){var r=tab.righe[i];return{src:r.anteprima?'/anteprima/'+r.anteprima+'.jpg':'',testo:r.nome+' · frontespizio'}});
 fetch('/documenti/dati.json'+location.search,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){document.getElementById('tot').textContent=d.righe.length+' registri · '+d.pagine+' pagine';if(d.progetto)document.getElementById('tit').textContent=d.progetto;tab.dati(d.righe);
  document.getElementById('mod').innerHTML=d.modelli.map(function(m){return '<option value="'+m.id+'">'+ELP.esc(m.nome)+'</option>'}).join('')});
@@ -720,6 +721,8 @@ def documenti_dati(request):
                   .values_list('fonte__documento').order_by().annotate(n=Count('pk')))
     righe, tot = [], 0
     docs = _documenti(request.user)
+    from .models import PrioritaRegistro
+    pri_reg = dict(PrioritaRegistro.objects.filter(documento__in=docs).values_list('documento_id', 'priorita'))
     nome_prog = ''
     if request.GET.get('progetto', '').isdigit():
         docs = docs.filter(project_id=int(request.GET['progetto']))
@@ -743,11 +746,26 @@ def documenti_dati(request):
                       'segm': f"{dati['segmentate'].get(doc.pk, 0)} / {len(parti)}",
                       'tras': f"{dati['trascritte'].get(doc.pk, 0)} / {len(parti)}",
                       'conf': f'{100 * conf:.1f}%'.replace('.', ',') if conf is not None else '',
-                      'eventi': eventi.get(doc.pk, '') or '', 'modello': ultimo, 'anteprima': front})
+                      'eventi': eventi.get(doc.pk, '') or '', 'modello': ultimo, 'anteprima': front,
+                      'priorita': pri_reg.get(doc.pk, 'normale')})
     from core.models import OcrModel
     modelli = [{'id': m.pk, 'nome': m.name} for m in OcrModel.objects.filter(job=OcrModel.MODEL_JOB_RECOGNIZE)
                .for_user_read(request.user).exclude(file='').order_by('-pk')]
     return JsonResponse({'righe': righe, 'pagine': tot, 'modelli': modelli, 'progetto': nome_prog})
+
+
+@login_required
+def documenti_priorita(request):
+    """Priorità di un registro (eccezione alla priorità del comune): normale, alta, massima."""
+    from .models import PrioritaRegistro
+    if request.method != 'POST':
+        raise Http404
+    d = json.loads(request.body or '{}')
+    doc = _documenti(request.user).filter(pk=int(d.get('documento', 0))).first()
+    if not doc or d.get('priorita') not in ('normale', 'alta', 'massima'):
+        return JsonResponse({'messaggio': 'Registro non trovato o priorità non valida.'}, status=400)
+    PrioritaRegistro.objects.update_or_create(documento=doc, defaults={'priorita': d['priorita']})
+    return JsonResponse({'messaggio': f'«{doc.name}»: priorità {d["priorita"]}.'})
 
 
 def trascrivi_documenti(user, modello_pk, doc_pks):
