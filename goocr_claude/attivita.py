@@ -4,6 +4,7 @@
 - Esecuzione: cosa si può lanciare dall'attività. Per ora il lancio non è collegato: i pulsanti indicano dove andrà.
 """
 import html
+import json
 from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
@@ -59,21 +60,16 @@ def _consultazione(chiave):
                  f'<span><b>{conta[1]}</b> in corso</span><span><b>{conta[0]}</b> in coda</span>'
                  f'<span><b>{fatti}</b> fatti nelle ultime 24 ore</span><span><b>{falliti}</b> falliti nelle ultime 24 ore</span></div>')
     righe = []
-    for r in base.select_related('document').order_by('-queued_at')[:60]:
-        durata = ''
-        if r.started_at and r.done_at:
-            durata = f'{(r.done_at - r.started_at).total_seconds():.0f} s'
+    for r in base.select_related('document').order_by('-queued_at')[:500]:
+        durata = round((r.done_at - r.started_at).total_seconds()) if r.started_at and r.done_at else None
         msg = (r.messages or '').strip().splitlines()
-        msg = html.escape(msg[-1][:160]) if msg else ''
-        pagina = html.escape(r.document.name) if r.document_id else ''
-        righe.append(f'<tr><td>{pagina}</td><td>{STATI.get(r.workflow_state, "?")}</td>'
-                     f'<td>{r.queued_at:%d/%m %H:%M}</td><td>{durata}</td><td>{msg}</td></tr>')
-    tabella = ('<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'
-               '<thead><tr><th style="text-align:left">Documento</th><th style="text-align:left">Stato</th>'
-               '<th style="text-align:left">Accodato</th><th style="text-align:left">Durata</th>'
-               '<th style="text-align:left">Ultimo messaggio</th></tr></thead><tbody>'
-               + ''.join(righe) + '</tbody></table></div>')
-    return riepilogo + tabella
+        righe.append({'id': r.pk, 'documento': r.document.name if r.document_id else '',
+                      'stato': STATI.get(r.workflow_state, '?'), 'accodato': f'{r.queued_at:%Y-%m-%d %H:%M}', 'durata': durata if durata is not None else '',
+                      'messaggio': msg[-1][:160] if msg else ''})
+    dati = json.dumps(righe).replace('</', '<\\/')
+    tabella = '<div id="tab"></div>'
+    return riepilogo + tabella + f'<script>var RIGHE_ATT={dati};</script>'
+
 
 
 def _esecuzione(chiave):
@@ -90,6 +86,9 @@ SCRIPT = """
 document.querySelectorAll('[data-scheda]').forEach(function(b){b.classList.toggle('on',b.dataset.scheda===h)});
 document.querySelectorAll('[data-sez]').forEach(function(s){s.style.display=s.dataset.sez===h?'':'none'})}
 window.addEventListener('hashchange',vai);vai();})();
+if(document.getElementById('tab')){var COLS_ATT=[{k:'documento',n:'Documento'},{k:'stato',n:'Stato'},
+ {k:'accodato',n:'Accodato'},{k:'durata',n:'Durata (s)'},{k:'messaggio',n:'Ultimo messaggio'}];
+ var tabAtt=new ElTab(document.getElementById('tab'),{cols:COLS_ATT,ordina:'accodato',dir:-1});tabAtt.dati(RIGHE_ATT);}
 """
 
 
