@@ -4,6 +4,9 @@
                                       e per registro quanto manca
 """
 import collections
+import os
+import statistics
+from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count
@@ -12,6 +15,28 @@ from django.http import JsonResponse
 from .editor import _documenti, conteggi_comuni
 
 LAVORI = {'core.tasks.segment': 'segm', 'core.tasks.transcribe': 'tras'}
+TEMPO_PREDEFINITO = {'segm': 46, 'tras': 185}   # secondi per pagina, se non ci sono dati recenti
+
+
+def _tempi():
+    """Secondi medi per pagina (ultimi 14 giorni) per segmentazione e trascrizione."""
+    from django.utils import timezone
+    from reporting.models import TaskReport
+    da = timezone.now() - timedelta(days=14)
+    out = {}
+    for metodo, tipo in LAVORI.items():
+        d = [x for x in ((f - i).total_seconds() for i, f in TaskReport.objects.filter(
+            method=metodo, workflow_state=3, done_at__gte=da, started_at__isnull=False, done_at__isnull=False)
+            .order_by('-done_at').values_list('started_at', 'done_at')[:300]) if 0 < x < 1200]
+        out[tipo] = statistics.mean(d) if d else TEMPO_PREDEFINITO[tipo]
+    return out
+
+
+def _concorrenza():
+    try:
+        return max(1, int(os.getenv('CELERY_MAIN_CONC', '2')))
+    except ValueError:
+        return 2
 
 
 @login_required
@@ -51,5 +76,13 @@ def comuni_dati(request):
             'dettaglio': [{'registro': r, 'segm': v['segm'], 'tras': v['tras'], 'in_corso': v['in_corso']}
                           for r, v in sorted(per_registro.get(pk, {}).items())],
         })
+    tempi = _tempi()
+    conc = _concorrenza()
+    for c in comuni:
+        da_seg = max(0, c['pagine'] - c['segmentate'])
+        da_tra = max(0, c['pagine'] - c['trascritte'])
+        c['da_segmentare'], c['da_trascrivere'] = da_seg, da_tra
+        c['secondi_restanti'] = round((da_seg * tempi['segm'] + da_tra * tempi['tras']) / conc)
     totale = {k: sum(c[k] for c in comuni) for k in ('registri', 'pagine', 'segmentate', 'trascritte', 'coda_segm', 'coda_tras', 'in_corso')}
-    return JsonResponse({'comuni': comuni, 'totale': totale})
+    totale['secondi_restanti'] = sum(c['secondi_restanti'] for c in comuni)
+    return JsonResponse({'comuni': comuni, 'totale': totale, 'tempi': tempi, 'concorrenza': conc})
