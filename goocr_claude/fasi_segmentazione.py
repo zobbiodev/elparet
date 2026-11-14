@@ -62,7 +62,7 @@ def installa():
                 # correzione: se il sistema ha scelto la GPU ma la configurazione arriva su CPU, usa la GPU
                 try:
                     from goocr_claude.gpu import scegli
-                    scelto, _motivo = scegli()
+                    scelto, _motivo = scegli('rete')
                     if getattr(config, 'accelerator', None) == 'cpu' and scelto and scelto.startswith('cuda'):
                         from kraken.configs import SegmentationInferenceConfig
                         config = SegmentationInferenceConfig(accelerator='gpu', device=[int(scelto.split(':')[1])],

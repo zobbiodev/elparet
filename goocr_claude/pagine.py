@@ -969,11 +969,10 @@ def lavori(request):
     corpo = (
         '<div class="col"><h1>Lavori</h1><div data-sez="corso">'
         '<div class="card flat"><table><thead><tr><th>In corso</th><th>In coda</th><th>Fatti</th><th>Errori</th><th>Avanzamento</th><th>Fine stimata</th>'
-        '<th>Segmentazione e trascrizione su</th><th>Prossimi lavori</th></tr></thead><tbody><tr>'
+        '</tr></thead><tbody><tr>'
         '<td class="num b" id="l-c"></td><td class="num b" id="l-q"></td><td class="num b" id="l-f"></td><td class="num b" id="l-e"></td>'
         '<td style="min-width:150px"><div class="row"><div class="prog"><div id="l-bar" style="width:0"></div></div><span id="l-p"></span></div></td>'
-        '<td id="l-eta"></td><td><select id="gpu"><option value="auto">automatico</option><option value="gpu">sempre GPU (scheda video)</option>'
-        '<option value="cpu">sempre CPU (processore)</option></select></td><td class="wr muted" id="gpu-i"></td></tr></tbody></table></div>'
+        '<td id="l-eta"></td></tr></tbody></table></div>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span>'
         '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
         '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
@@ -1013,11 +1012,7 @@ function lista(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same
  document.getElementById('caric-lavori').textContent=(d.lavori||[]).length?'In alto il primo lavoro in coda, in fondo l\'ultimo: la colonna «Fine tra» dice quando finisce ciascuno.':'';
  var righe=(d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:l.lavorato==null?'—':mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}});
  tab.dati(righe)})}
-function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':ELP.csrf()};o.body=JSON.stringify({modo:m})}
- fetch('/goocr/claude/gpu.json',o).then(function(r){return r.json()}).then(function(d){document.getElementById('gpu').value=d.modo;
-  document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
-document.getElementById('gpu').onchange=function(){gpu(this.value)};
-gpu();giro();lista();setInterval(giro,3000);setInterval(lista,15000);setInterval(function(){gpu()},15000);
+giro();lista();setInterval(giro,3000);setInterval(lista,15000);
 function macchina(){fetch('/goocr/claude/macchina.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(m){
  var el=document.getElementById('macchina'); if(!m||!m.quando){el.innerHTML='<span class="muted small">nessuna misura ancora: il worker GPU la aggiorna ogni 30 secondi</span>';return}
  var riga=function(k,v){return '<span><span class="muted small">'+k+'</span> <b>'+v+'</b></span>'};

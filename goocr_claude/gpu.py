@@ -1,9 +1,10 @@
 """goocr: interruttore della scheda video per segmentazione e trascrizione.
 
-Modalità (salvata in Redis, condivisa da tutti i container):
+Modalità per fase (salvata in Redis, condivisa da tutti i container; si imposta in Impostazioni):
   auto  scheda video, ma processore mentre un addestramento è in corso (predefinita)
   gpu   sempre scheda video
   cpu   sempre processore (scheda video libera per l'addestramento)
+Fasi: rete (1a rete neurale), vett (1b vettorizzazione, filtro Sato), tra (3 trascrizione).
 La scelta vale dal lavoro successivo: le pagine già in elaborazione finiscono come sono partite.
 """
 import json
@@ -14,6 +15,7 @@ from django.http import JsonResponse
 
 CHIAVE = 'goocr:gpu_modo'
 MODI = ('auto', 'gpu', 'cpu')
+FASI = {'rete': '1a Rete neurale', 'vett': '1b Vettorizzazione (filtro Sato)', 'tra': '3 Trascrizione'}
 INFERENZA = ('segment', 'transcribe', 'recalculate_masks', 'forced_align')
 ADDESTRAMENTO = ('train', 'train_from_collection', 'segtrain', 'segtrain_from_collection')
 
@@ -22,10 +24,10 @@ def _dispositivo_base():
     return os.getenv('KRAKEN_INFERENCE_DEVICE', 'cpu')
 
 
-def modo():
+def modo(fase='rete'):
     from django.core.cache import cache
     try:
-        m = cache.get(CHIAVE)
+        m = cache.get(f'{CHIAVE}:{fase}')
     except Exception:
         m = None
     return m if m in MODI else 'auto'
@@ -37,12 +39,12 @@ def addestramento_in_corso():
     return addestramento_vivo()
 
 
-def scegli():
-    """Restituisce (dispositivo, motivo)."""
+def scegli(fase='rete'):
+    """Restituisce (dispositivo, motivo) per la fase."""
     base = _dispositivo_base()
     if not base.startswith('cuda'):
         return 'cpu', 'nessuna scheda video configurata'
-    m = modo()
+    m = modo(fase)
     if m == 'cpu':
         return 'cpu', 'scelto: sempre processore'
     if m == 'gpu':
@@ -50,6 +52,10 @@ def scegli():
     if addestramento_in_corso():
         return 'cpu', 'automatico: addestramento in corso'
     return base, 'automatico: scheda video libera'
+
+
+def usa_gpu(fase):
+    return scegli(fase)[0].startswith('cuda')
 
 
 def collega_segnali():
@@ -60,7 +66,8 @@ def collega_segnali():
         if task is None or task.name.rsplit('.', 1)[-1] not in INFERENZA:
             return
         try:
-            dispositivo, motivo = scegli()
+            fase = 'rete' if task.name.rsplit('.', 1)[-1] == 'segment' else 'tra'
+            dispositivo, motivo = scegli(fase)
         except Exception:
             dispositivo, motivo = 'cpu', 'errore nella scelta'
         settings.KRAKEN_INFERENCE_DEVICE = dispositivo
@@ -102,10 +109,14 @@ def gpu(request):
     from django.core.cache import cache
     if request.method == 'POST':
         try:
-            nuovo = json.loads(request.body or b'{}').get('modo')
+            dati = json.loads(request.body or b'{}')
         except ValueError:
-            nuovo = None
-        if nuovo in MODI:
-            cache.set(CHIAVE, nuovo, timeout=None)
-    dispositivo, motivo = scegli()
-    return JsonResponse({'modo': modo(), 'dispositivo': dispositivo, 'motivo': motivo})
+            dati = {}
+        fase, nuovo = dati.get('fase', 'rete'), dati.get('modo')
+        if fase in FASI and nuovo in MODI:
+            cache.set(f'{CHIAVE}:{fase}', nuovo, timeout=None)
+    righe = []
+    for f, nome in FASI.items():
+        dispositivo, motivo = scegli(f)
+        righe.append({'fase': f, 'nome': nome, 'modo': modo(f), 'dispositivo': dispositivo, 'motivo': motivo})
+    return JsonResponse({'fasi': righe})

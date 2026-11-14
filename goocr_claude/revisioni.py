@@ -22,6 +22,29 @@ REVISIONI = [
 ]
 
 
+def _scheda_video():
+    from .gpu import FASI
+    return (
+        '<section class="card" style="max-width:900px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Scheda video per fase</h2>'
+        '<p class="small muted">Ogni fase sceglie la scheda video o il processore. «Automatico» usa la scheda video, '
+        'e il processore solo mentre un addestramento è in corso (scelta più efficiente, predefinita). La scelta vale dal lavoro successivo.</p>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Fase</th><th>Scelta</th><th>Ora usa</th></tr></thead><tbody>'
+        + ''.join(
+            f'<tr><td>{html.escape(nome)}</td><td><select data-fase="{f}">'
+            '<option value="auto">automatico</option><option value="gpu">sempre scheda video</option>'
+            '<option value="cpu">sempre processore</option></select></td><td class="small" id="uso-{f}"></td></tr>'
+            for f, nome in FASI.items())
+        + '</tbody></table></div>'
+        '<script>(function(){var ops={credentials:"same-origin"};'
+        'function carica(m){var o=Object.assign({},ops);if(m){o.method="POST";o.headers={"Content-Type":"application/json","X-CSRFToken":ELP.csrf()};o.body=JSON.stringify(m)}'
+        'fetch("/goocr/claude/gpu.json",o).then(function(r){return r.json()}).then(function(d){d.fasi.forEach(function(x){'
+        'var s=document.querySelector("select[data-fase="+JSON.stringify(x.fase)+"]");if(s)s.value=x.modo;'
+        'var u=document.getElementById("uso-"+x.fase);if(u)u.textContent=(x.dispositivo==="cpu"?"processore":"scheda video")+" ("+x.motivo+")"})})}'
+        'document.querySelectorAll("select[data-fase]").forEach(function(s){s.onchange=function(){carica({fase:s.dataset.fase,modo:s.value})}});'
+        'carica();})();</script></section>')
+
+
 def impostazioni(request):
     righe = ''.join(
         f'<tr><td class="muted">{html.escape(d)}</td><td><code>{html.escape(r)}</code></td>'
@@ -33,4 +56,4 @@ def impostazioni(request):
         f'<p class="small muted">{len(REVISIONI)} revisioni di elParet, dalla più recente.</p>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Revisione</th><th>Descrizione</th></tr></thead>'
         f'<tbody>{righe}</tbody></table></div></section>')
-    return guscio(request, 'Impostazioni', 'impostazioni', corpo)
+    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_video() + corpo)
