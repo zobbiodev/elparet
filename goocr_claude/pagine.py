@@ -898,10 +898,20 @@ def _confronto_html():
     if not righe:
         return ''
     etich = {'segment': 'Segmentazione', 'transcribe': 'Trascrizione'}
-    corpo = ''.join(f'<tr><td>{etich.get(m, m)}</td><td>{html.escape(d)}</td><td class="num">{n}</td>'
-                    f'<td class="num b">{t} s</td></tr>' for m, d, n, t in righe)
+    per_lavoro = {}
+    for m, d, n, t in righe:
+        per_lavoro.setdefault(m, {})[d] = (n, t)
+
+    def cella(valore):
+        if not valore:
+            return '<td class="num muted">—</td>'
+        n, t = valore
+        return f'<td class="num"><b>{t} s</b> <span class="muted small">· {n} lavori</span></td>'
+
+    corpo = ''.join(f'<tr><td>{etich.get(m, m)}</td>{cella(v.get("CPU"))}{cella(v.get("GPU"))}</tr>'
+                    for m, v in sorted(per_lavoro.items()))
     return ('<h2 style="font-size:16px">Velocità CPU e GPU (ultimi 14 giorni)</h2><div class="card flat" style="overflow-x:auto"><table>'
-            '<thead><tr><th>Lavoro</th><th>Dispositivo</th><th>Lavori</th><th>Durata media</th></tr></thead>'
+            '<thead><tr><th>Lavoro</th><th class="num">CPU · durata media</th><th class="num">GPU · durata media</th></tr></thead>'
             f'<tbody>{corpo}</tbody></table></div>')
 
 
