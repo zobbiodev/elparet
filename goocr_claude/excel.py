@@ -84,7 +84,8 @@ def _larghezze(intest, righe, minimo=6, massimo=60):
 
 
 MAX_IMMAGINI = 3000      # oltre, il file diventa troppo pesante da aprire
-ALT_COMMENTO = 56        # px dell'immagine nel commento
+ALT_COMMENTO = 120       # px dell'immagine nel commento (cognome e data)
+LARG_MAX_COMMENTO = 1400  # px di larghezza massima dell'immagine nel commento
 
 
 def _immagini_righe(eventi, avanzamento=None):
@@ -94,16 +95,20 @@ def _immagini_righe(eventi, avanzamento=None):
     from PIL import Image, ImageOps
     from core.models import Line
     from .views import _ritaglio
-    prima = {}
+    # chiave: n per il commento del cognome (prima riga), (n, 'd') per quello della data (seconda riga, se c'è)
+    prima, data = {}, {}
     for n, e in enumerate(eventi[:MAX_IMMAGINI]):
         m = re.findall(r'\d+', e.righe or '')
         if m:
             prima[n] = int(m[0])
-    linee = {l.pk: l for l in Line.objects.filter(pk__in=prima.values()).select_related('document_part')}
+        if len(m) > 1:
+            data[n] = int(m[1])
+    voci_tutte = list(prima.items()) + [((n, 'd'), pk) for n, pk in data.items()]
+    linee = {l.pk: l for l in Line.objects.filter(pk__in={pk for _, pk in voci_tutte}).select_related('document_part')}
     per_pagina = defaultdict(list)
-    for n, pk in prima.items():
+    for chiave, pk in voci_tutte:
         if pk in linee:
-            per_pagina[linee[pk].document_part_id].append((n, linee[pk]))
+            per_pagina[linee[pk].document_part_id].append((chiave, linee[pk]))
     out = {}
     for i, (pid, voci) in enumerate(per_pagina.items()):
         if avanzamento:
@@ -115,7 +120,7 @@ def _immagini_righe(eventi, avanzamento=None):
                     c = _ritaglio(im, line)
                     if c is None:
                         continue
-                    w = min(900, max(60, int(c.width * ALT_COMMENTO / c.height)))
+                    w = min(LARG_MAX_COMMENTO, max(60, int(c.width * ALT_COMMENTO / c.height)))
                     c = c.resize((w, ALT_COMMENTO), Image.LANCZOS)
                     buf = io.BytesIO()
                     c.save(buf, 'PNG', optimize=True)
@@ -125,21 +130,34 @@ def _immagini_righe(eventi, avanzamento=None):
     return out
 
 
-def _vml(note):
+def _ancora(c0, r0, w, h, px):
+    """Ancoraggio del commento a pixel reali: l'immagine conserva le sue proporzioni w×h anche con colonne di larghezza diversa.
+    c0 = colonna di partenza (0-based), r0 = riga di partenza (0-based), px = larghezza in pixel di ogni colonna."""
+    def larg(i):
+        return px[i] if i < len(px) else 64
+    off_l = 4
+    rem, i = w + off_l, c0
+    while rem > larg(i):
+        rem -= larg(i)
+        i += 1
+    hpx = h + 2                                    # le righe sono alte 20 px
+    return f'{c0}, {off_l}, {r0}, 2, {i}, {int(rem)}, {r0 + hpx // 20}, {hpx % 20}'
+
+
+def _vml(note, px=None):
     """VML dei commenti in stile Excel, con l'immagine come riempimento. note: [(riga0, col0, w, h, rid)]."""
-    import math
     forme = []
     for i, (r, c, w, h, rid) in enumerate(note):
         fill = (f'<v:fill o:relid="{rid}" o:title="" recolor="t" rotate="t" type="frame"/>' if rid
                 else '<v:fill color2="#ffffe1"/>')
-        dx, dy = max(2, math.ceil(w / 64)), max(2, math.ceil(h / 20))
+        ancora = _ancora(c + 1, max(0, r - 1), w, h, px or [])
         forme.append(
             f'<v:shape id="_x0000_s{1025 + i}" type="#_x0000_t202" style="position:absolute;margin-left:{(c + 1) * 48 + 10}pt;'
             f'margin-top:{r * 15 + 2}pt;width:{w * 0.75:.1f}pt;height:{h * 0.75:.1f}pt;z-index:{i + 1};visibility:hidden" '
             f'fillcolor="#ffffe1" o:insetmode="auto">{fill}<v:shadow on="t" color="black" obscured="t"/>'
             '<v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox>'
             f'<x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/>'
-            f'<x:Anchor>{c + 1}, 15, {max(0, r - 1)}, 2, {c + 1 + dx}, 15, {max(0, r - 1) + dy}, 4</x:Anchor>'
+            f'<x:Anchor>{ancora}</x:Anchor>'
             f'<x:AutoFill>False</x:AutoFill><x:Row>{r}</x:Row><x:Column>{c}</x:Column></x:ClientData></v:shape>')
     return ('<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" '
             'xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/>'
@@ -148,7 +166,7 @@ def _vml(note):
             + ''.join(forme) + '</xml>')
 
 
-def _metti_immagini(xlsx, note, immagini):
+def _metti_immagini(xlsx, note, immagini, px=None):
     """Sostituisce il VML dei commenti del primo foglio con uno che ha le immagini come sfondo."""
     import re
     import zipfile
@@ -179,7 +197,7 @@ def _metti_immagini(xlsx, note, immagini):
         for it in zin.infolist():
             d = zin.read(it.filename)
             if it.filename == vml:
-                d = _vml(note2).encode()
+                d = _vml(note2, px).encode()
             elif it.filename == '[Content_Types].xml' and b'Extension="png"' not in d:
                 d = d.replace(b'<Default Extension="xml"', b'<Default Extension="png" ContentType="image/png"/><Default Extension="xml"', 1)
             z.writestr(it, d)
@@ -189,11 +207,16 @@ def _metti_immagini(xlsx, note, immagini):
     return out.getvalue()
 
 
-def crea_vista(user, q='', liv=0, immagini=False, base_url='', avanzamento=None):
-    """Excel con la stessa vista della pagina Archivio. Restituisce i byte del file .xlsx."""
+def crea_vista(user, q='', liv=0, immagini=False, base_url='', avanzamento=None, ids=None):
+    """Excel con la stessa vista della pagina Archivio. ids: le righe visibili dopo i filtri (None = tutte).
+    Restituisce i byte del file .xlsx."""
     from openpyxl.comments import Comment
     from .pagine import COLONNE_ARCHIVIO, righe_archivio
     lista, righe, _ = righe_archivio(user, q, liv, limite=200000)
+    if ids is not None:
+        scelte = {n for n, e in enumerate(lista) if e.pk in ids}
+        lista = [e for n, e in enumerate(lista) if n in scelte]
+        righe = [r for n, r in enumerate(righe) if n in scelte]
     from django.db.models import prefetch_related_objects
     prefetch_related_objects(lista, 'persone', 'relazioni')
     wb = Workbook()
@@ -201,6 +224,10 @@ def crea_vista(user, q='', liv=0, immagini=False, base_url='', avanzamento=None)
     ws.title = 'Archivio'
     intest = [n for _, n in COLONNE_ARCHIVIO]
     valori = [[r.get(k, '') if r.get(k, '') != '' else None for k, _ in COLONNE_ARCHIVIO] for r in righe]
+    # la pagina è un numero: come testo Excel ordinerebbe 129 prima di 13
+    col_pag = [k for k, _ in COLONNE_ARCHIVIO].index('pagina')
+    valori = [[int(v) if i == col_pag and isinstance(v, str) and v.isdigit() else v for i, v in enumerate(r)]
+              for r in valori]
     _tabella(ws, 'Archivio', intest, valori, _larghezze(intest, valori), stile='TableStyleMedium1')
     ws.freeze_panes = 'C2'                      # intestazione e prime 2 colonne fisse, come in elParet
     col_doc = [k for k, _ in COLONNE_ARCHIVIO].index('documento') + 1
@@ -211,11 +238,18 @@ def crea_vista(user, q='', liv=0, immagini=False, base_url='', avanzamento=None)
             cel.hyperlink = base_url + e.fonte.link
     note = []
     if immagini:
+        import re
+        col_dat = [k for k, _ in COLONNE_ARCHIVIO].index('data') + 1
         for n in range(min(len(lista), MAX_IMMAGINI)):
             cel = ws.cell(row=n + 2, column=col_cog)
             com = Comment(' ', 'elParet')
             cel.comment = com
             note.append((n + 1, col_cog - 1, n))
+            # data: immagine del ritaglio della data, se l'atto ha la sua riga (seconda riga collegata)
+            if len(re.findall(r'\d+', lista[n].righe or '')) > 1:
+                cel = ws.cell(row=n + 2, column=col_dat)
+                cel.comment = Comment(' ', 'elParet')
+                note.append((n + 1, col_dat - 1, (n, 'd')))
     _fogli_dati(wb, lista, base_url)
     ws2 = wb.create_sheet('Leggimi')
     for riga in [
@@ -235,5 +269,7 @@ def crea_vista(user, q='', liv=0, immagini=False, base_url='', avanzamento=None)
     wb.save(buf)
     dati = buf.getvalue()
     if immagini and note:
-        dati = _metti_immagini(dati, note, _immagini_righe(lista, avanzamento))
+        # larghezza in pixel di ogni colonna del foglio (Calibri 11: ≈ 7 px per carattere + 5)
+        px = [int((ws.column_dimensions[get_column_letter(i)].width or 8.43) * 7 + 5) for i in range(1, len(intest) + 2)]
+        dati = _metti_immagini(dati, note, _immagini_righe(lista, avanzamento), px)
     return dati
