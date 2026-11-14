@@ -999,9 +999,7 @@ function giro(){fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin'}
 function lista(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  SOMME=d.somme||{};
  document.getElementById('caric-lavori').textContent=(d.lavori||[]).length?'In alto il primo lavoro in coda, in fondo l\'ultimo: la colonna «Fine tra» dice quando finisce ciascuno.':'';
- var ix=d.indice;var righe=(d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:l.lavorato==null?'—':mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}});
- if(ix){righe.unshift({id:'indice',n:-1,stato:ix.stato,nome:'Indicizzazione',comune:'',documento:'pagina per pagina',stima:ix.stima_secondi?tempo(ix.stima_secondi):'',
-  avanzamento:ix.stato==='in corso'?ix.fatti+' di '+ix.totale+' pagine':ix.stato==='da aggiornare'?ix.nuove+' pagine da indicizzare':'aggiornato',pc:ix.stato==='in corso'?ix.percento+'%':'',lavorato:'',stimato:'',log:''})}
+ var righe=(d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:l.lavorato==null?'—':mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}});
  tab.dati(righe)})}
 function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':ELP.csrf()};o.body=JSON.stringify({modo:m})}
  fetch('/goocr/claude/gpu.json',o).then(function(r){return r.json()}).then(function(d){document.getElementById('gpu').value=d.modo;
