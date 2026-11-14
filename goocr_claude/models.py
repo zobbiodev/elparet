@@ -146,3 +146,16 @@ class Lavoro(models.Model):
         if not self.fine:
             return None
         return int((self.fine - self.inizio).total_seconds())
+
+
+class StatoPagina(models.Model):
+    """Quando ogni fase di una pagina è stata fatta, nell'ordine della catena: segmentazione, pulizia,
+    trascrizione, indice. Il controllo periodico (coerenza.py) confronta questi istanti e rimette in coda
+    le fasi a valle di una fase più recente."""
+    parte = models.OneToOneField('core.DocumentPart', on_delete=models.CASCADE, related_name='+')
+    segmentata_il = models.DateTimeField(null=True, blank=True)
+    pulita_il = models.DateTimeField(null=True, blank=True)
+    pulita_con = models.CharField(max_length=10, blank=True)       # firma delle opzioni usate per la pulizia
+    trascritta_il = models.DateTimeField(null=True, blank=True)
+    indicizzata_il = models.DateTimeField(null=True, blank=True)
+    aggiornato = models.DateTimeField(auto_now=True)

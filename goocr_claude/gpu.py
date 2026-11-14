@@ -81,6 +81,9 @@ def collega_segnali():
                 pks = (kwargs.get('kwargs') or {}).get('instance_pks') or []
                 for part in DocumentPart.objects.filter(pk__in=pks).select_related('document', 'typology'):
                     assegna(part)
+                    from django.utils import timezone
+                    from .coerenza import segna
+                    segna(part, trascritta_il=timezone.now())
             except Exception:
                 pass
         try:

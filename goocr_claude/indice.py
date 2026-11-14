@@ -112,11 +112,14 @@ def _indicizza_pagina(doc, part, info, meta, tipo, viste):
 
 def indicizza_parte(part):
     """Una pagina alla volta (come segmentazione e trascrizione). Restituisce (creati, manuali, rimossi)."""
+    from django.utils import timezone
+    from .coerenza import segna
     doc = part.document
     info = info_registro(doc.name)
     etichetta(doc)
     if info['fonte'] != 'indice':
         assegna(part)                              # atti: per ora solo il tipo di pagina
+        segna(part, indicizzata_il=timezone.now())
         return 0, 0, 0
     meta = _metadati(doc)
     tipo = TIPO.get(info['tipo'], 'Altro')
@@ -127,6 +130,7 @@ def indicizza_parte(part):
     for ev in Evento.objects.filter(origine='Indice', fonte__parte=part, corretto_a_mano=False):
         if ev.chiave not in viste:
             ev.delete(); rimossi += 1
+    segna(part, indicizzata_il=timezone.now())
     return creati, manuali, rimossi
 
 
