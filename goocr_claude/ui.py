@@ -15,6 +15,7 @@ SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('upload', 'Caricamento', '/goocr/claude/upload/', 'upload_file'),
           ('campagne', 'Campagne Oracolo', '/goocr/claude/campagna/', 'auto_awesome'),
           ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
+          ('verifica', 'Verifica manuale', '/goocr/claude/verifica/', 'fact_check'),
           ('archivio', 'Archivio', '/', 'search'),
           ('albero', 'Albero', '/goocr/claude/albero/', 'account_tree'),
           ('interesse', 'Interesse', '/interesse/', 'star'),
@@ -361,8 +362,8 @@ LATERALE_CSS = r"""
 
 
 # gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
-GRUPPI_MENU = [('Dal documento all\'indice', ['upload', 'documenti', 'campagne', 'archivio']),
-               ('Addestramento', ['addestra']),
+GRUPPI_MENU = [('Dal documento all\'indice', ['upload', 'documenti', 'archivio']),
+               ('Addestramento', ['campagne', 'verifica', 'addestra']),
                ('Consultazione', ['albero', 'interesse', 'statistiche']),
                ('Controllo', ['lavori'])]
 

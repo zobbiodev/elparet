@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import addestra, campagna, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, storico, stato, tabella, views, vocabolario
+from . import addestra, campagna, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, storico, stato, tabella, views, vocabolario, verifica
 
 def views_macchina(request):
     from django.core.cache import cache
@@ -31,6 +31,7 @@ urlpatterns = [
     path('tabella/documento/<int:doc_pk>.csv', tabella.documento_csv),
     path('tabella/progetto/<int:proj_pk>.csv', tabella.progetto_csv),
     path('addestra/', addestra.addestra, name='goocr-addestra'),
+    path('verifica/', verifica.verifica, name='goocr-verifica'),
     path('campagna/', campagna.campagne, name='goocr-campagne'),
     path('campagna/<str:cid>/', campagna.campagna, name='goocr-campagna'),
     path('campagna/<str:cid>/lotto/<int:n>/', campagna.lotto, name='goocr-campagna-lotto'),
