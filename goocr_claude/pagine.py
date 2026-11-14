@@ -972,6 +972,7 @@ def lavori(request):
 
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
+window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
 document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=function(){
  document.querySelectorAll('[data-scelta]').forEach(function(x){x.className='btn btn-s '+(x===b?'btn-f':'btn-o')});
  document.querySelectorAll('[data-sez]').forEach(function(s){s.style.display=s.dataset.sez===b.dataset.scelta?'':'none'})}});
