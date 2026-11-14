@@ -492,6 +492,7 @@ def guscio(request, titolo, scheda, corpo, script='', legacy=False):
         '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>elParet - {html.escape(titolo)}</title>'
         f'<link rel="icon" type="image/svg+xml" href="{LD.MARCA}">'
+        f'<link rel="icon" type="image/png" sizes="32x32" href="{LD.FAV32}"><link rel="apple-touch-icon" sizes="180x180" href="{LD.FAV180}">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">'
         f'<style>{CSS}{LATERALE_CSS}</style></head><body data-elparet-guscio="1"><div class="app" id="elp" data-liv="g">'

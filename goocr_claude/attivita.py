@@ -23,6 +23,7 @@ ATTIVITA = {
     'tra': {'titolo': '3 Trascrizione', 'metodi': ['core.tasks.transcribe'], 'uso': None},
     'ind': {'titolo': '4 Indicizzazione', 'metodi': ['goocr_claude.indicizza'], 'uso': None},
     'arch': {'titolo': 'Archivio', 'metodi': [], 'uso': ''},
+    'orac': {'titolo': 'Oracolo (campagne)', 'metodi': [], 'uso': 'campagne'},
     'corr': {'titolo': 'Correzione a mano', 'metodi': [], 'uso': 'verifica'},
     'addes': {'titolo': 'Addestramento', 'metodi': ['core.tasks.train', 'core.tasks.segtrain',
                                                    'core.tasks.train_from_collection', 'core.tasks.segtrain_from_collection'],
@@ -39,10 +40,11 @@ ESECUZIONE = {
     'tra': ('Lancio per comune o per pagina, con conferma: da collegare.', None),
     'ind': ('Solo consultazione: parte in automatico dopo la trascrizione.', None),
     'arch': ('Apri l\'archivio.', ''),
+    'orac': ('Scegli le pagine incerte e prepara i lotti per Oracolo; le risposte si incollano nella campagna.', 'campagne'),
     'corr': ('Apri la prossima pagina da verificare: da collegare (per ora si verifica dalla pagina del registro).', 'verifica'),
     'addes': ('Apri la pagina di addestramento.', 'addestra'),
 }
-LINK = {'upload': '/goocr/claude/upload/', 'verifica': '/goocr/claude/verifica/', 'addestra': '/goocr/claude/addestra/', '': '/'}
+LINK = {'campagne': '/goocr/claude/campagna/', 'upload': '/goocr/claude/upload/', 'verifica': '/goocr/claude/verifica/', 'addestra': '/goocr/claude/addestra/', '': '/'}
 STATI = {0: 'in coda', 1: 'in corso', 2: 'errore', 3: 'fatto', 4: 'annullato'}
 
 
