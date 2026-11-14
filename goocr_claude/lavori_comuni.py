@@ -15,6 +15,7 @@ from django.http import JsonResponse
 from .editor import _documenti, conteggi_comuni
 
 LAVORI = {'core.tasks.segment': 'segm', 'core.tasks.transcribe': 'tras'}
+TIPO = LAVORI
 TEMPO_PREDEFINITO = {'segm': 46, 'tras': 185}   # secondi per pagina, se non ci sono dati recenti
 
 
