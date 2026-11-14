@@ -13,36 +13,17 @@ K_CANDIDATE = 'elparet:indice:da_fare'
 
 
 def da_indicizzare():
-    """Pagine (pk) trascritte che aspettano l'indice e non sono già in coda."""
-    from core.models import LineTranscription
-    from reporting.models import TaskReport
-    tr = dict(TaskReport.objects.filter(method='core.tasks.transcribe', workflow_state=3, document_part__isnull=False)
-              .values('document_part_id').annotate(t=Max('done_at')).values_list('document_part_id', 't'))
-    con_testo = set(LineTranscription.objects.exclude(content='').values_list('line__document_part_id', flat=True).distinct())
-    idx = dict(TaskReport.objects.filter(method=METODO, workflow_state=3, document_part__isnull=False)
-               .values('document_part_id').annotate(t=Max('done_at')).values_list('document_part_id', 't'))
-    in_coda = set(TaskReport.objects.filter(method=METODO, done_at__isnull=True, document_part__isnull=False)
-                  .values_list('document_part_id', flat=True))
-    out = []
-    for pk in sorted(con_testo | set(tr), key=lambda k: k or 0):
-        if not pk or pk in in_coda:
-            continue
-        ultima_tr, ultimo_idx = tr.get(pk), idx.get(pk)
-        if ultimo_idx is None or (ultima_tr is not None and ultima_tr > ultimo_idx):
-            out.append(pk)
-    return out
+    """Pagine (pk) che aspettano l'indice: decide il controllo di coerenza (coerenza.py)."""
+    from .coerenza import da_fare
+    return da_fare()['indice']
 
 
 def accoda(limite=300):
-    """Mette in coda l'indice delle pagine in attesa, una per lavoro. Restituisce quante ne ha messe."""
-    from django.contrib.auth import get_user_model
-    from .tasks import indicizza_pagina
-    utente = get_user_model().objects.filter(is_superuser=True).order_by('pk').first()
-    pks = da_indicizzare()[:limite]
-    for pk in pks:
-        indicizza_pagina.si(instance_pks=[pk], user_pk=utente.pk if utente else None).apply_async(queue='low-priority')
+    """Rimette in coda le fasi non più valide (vedi coerenza.py). Restituisce quante ne ha messe."""
+    from .coerenza import pianifica
+    n = pianifica(limite)
     cache.delete(K_CANDIDATE)
-    return len(pks)
+    return sum(n.values())
 
 
 def tempo_per_pagina():

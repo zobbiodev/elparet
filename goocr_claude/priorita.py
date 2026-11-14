@@ -12,20 +12,24 @@ LIMITE = 400          # pagine per giro: la coda live non si riempie di colpo
 STATI_SEGMENTATE = (6, 7, 8, 9)
 
 
+def modello_buono():
+    """Il modello con cui le ultime trascrizioni sono riuscite, se il suo file è davvero sul disco."""
+    import os
+    from reporting.models import TaskReport as TR
+    for r in TR.objects.filter(method='core.tasks.transcribe', workflow_state=TR.WORKFLOW_STATE_DONE,
+                               ocr_model__isnull=False).select_related('ocr_model').order_by('-done_at')[:20]:
+        if r.ocr_model.file and os.path.exists(r.ocr_model.file.path):
+            return r.ocr_model
+    return None
+
+
 def accoda(limite=LIMITE):
     from core.models import DocumentPart, LineTranscription, Transcription
     from core.tasks import transcribe
     from reporting.models import TaskReport
-    from reporting.models import TaskReport as TR
     from .autopilota import _utente
     user = _utente()
-    m = None
-    # il modello con cui le ultime trascrizioni sono riuscite, se il suo file è davvero sul disco
-    for r in TR.objects.filter(method='core.tasks.transcribe', workflow_state=TR.WORKFLOW_STATE_DONE,
-                               ocr_model__isnull=False).select_related('ocr_model').order_by('-done_at')[:20]:
-        if r.ocr_model.file and os.path.exists(r.ocr_model.file.path):
-            m = r.ocr_model
-            break
+    m = modello_buono()
     if not user or not m:
         return 0
     nome = f'kraken:{m.name}'

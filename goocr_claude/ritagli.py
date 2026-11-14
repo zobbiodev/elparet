@@ -140,7 +140,10 @@ def collega_segnali():
             try:
                 part = DocumentPart.objects.select_related('document').get(pk=pk)
                 inizio = timezone.now()
+                from .coerenza import firma, segna
+                segna(part, segmentata_il=inizio)
                 msg = pulisci(part)
+                segna(part, pulita_il=timezone.now(), pulita_con=firma(part.document.project_id))
                 if msg:
                     log.info('%s (pagina %s)', msg, pk)
                     try:

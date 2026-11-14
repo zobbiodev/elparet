@@ -30,12 +30,29 @@ def trascrizione_prioritaria():
 
 
 @shared_task(name='goocr_claude.indice')
-def accoda_indice():
-    from .indice_auto import accoda
+def controlla_coerenza():
+    """Ogni 5 minuti: rimette in coda le fasi non più valide della catena (pulizia, trascrizione, indice)."""
+    from .coerenza import pianifica
     try:
-        return f'{accoda()} pagine messe in indicizzazione'
+        n = pianifica()
+        return f"in coda: {n['pulizia']} puliture, {n['trascrizione']} trascrizioni, {n['indice']} indici"
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.pulizia')
+def pulizia_pagina(instance_pks, user_pk=None, **kwargs):
+    """Pulizia di una pagina (ritaglio e strisce) quando la pagina non è più valida."""
+    from django.utils import timezone
+    from core.models import DocumentPart
+    from .coerenza import firma, segna
+    from .ritagli import pulisci
+    n = 0
+    for part in DocumentPart.objects.filter(pk__in=instance_pks).select_related('document'):
+        pulisci(part)
+        segna(part, pulita_il=timezone.now(), pulita_con=firma(part.document.project_id))
+        n += 1
+    return f'{n} pagine pulite'
 
 
 @shared_task(name='goocr_claude.indicizza')
