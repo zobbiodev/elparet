@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import addestra, campagna, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, storico, stato, tabella, views, vocabolario, verifica, attivita
+from . import addestra, campagna, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, storico, stato, tabella, views, vocabolario, verifica, attivita
 
 def views_macchina(request):
     from django.core.cache import cache
@@ -16,6 +16,11 @@ urlpatterns = [
     path('prova/', prova_onnx.pagina, name='goocr-prova'),
     path('prova/modello.onnx', prova_onnx.modello, name='goocr-prova-modello'),
     path('prova-riga/', prova_onnx.pagina_riga, name='goocr-prova-riga'),
+    path('lavora/', lavora_browser.pagina, name='goocr-lavora'),
+    path('lavora/prossimo.json', lavora_browser.prossimo, name='goocr-lavora-prossimo'),
+    path('lavora/modello.onnx', lavora_browser.modello, name='goocr-lavora-modello'),
+    path('lavora/<int:pk>/righe.bin', lavora_browser.righe_bin, name='goocr-lavora-righe'),
+    path('lavora/<int:pk>/risultato.json', lavora_browser.risultato, name='goocr-lavora-risultato'),
     path('prova-pagina/', prova_onnx.pagina_pagina, name='goocr-prova-pagina'),
     path('prova-pagina/dati.json', prova_onnx.dati_pagina, name='goocr-prova-pagina-dati'),
     path('prova-pagina/righe.bin', prova_onnx.binario_pagina, name='goocr-prova-pagina-bin'),
