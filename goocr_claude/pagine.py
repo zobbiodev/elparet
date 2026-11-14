@@ -992,22 +992,18 @@ function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.header
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
 document.getElementById('gpu').onchange=function(){gpu(this.value)};
 gpu();giro();setInterval(giro,3000);setInterval(function(){gpu()},15000);
-function barra(p){return '<div class="prog" style="min-width:120px"><div style="width:'+Math.min(100,p)+'%"></div></div>'}
-function pct(a,b){return b?Math.round(100*a/b):0}
+var COLONNE_COMUNI=[{k:'nome',n:'Comune',cls:'b'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'coda_segm',n:'Coda segm.',cls:'num'},{k:'coda_tras',n:'Coda trasc.',cls:'num'},{k:'in_corso',n:'In corso',cls:'num'},{k:'fine',n:'Fine stimata',cls:'num'}];
+function pct2(a,b){return b?Math.round(100*a/b):0}
+function fineTxt(s){return s?'~'+Math.round(s/3600)+' h ('+new Date(Date.now()+s*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+')':'—'}
+document.getElementById('comuni-box').innerHTML='<div class="card flat" id="tab-comuni"></div>';
+var tabComuni=new ElTab(document.getElementById('tab-comuni'),{cols:COLONNE_COMUNI,ordina:'nome',clic:function(){},pie:function(righe){
+ var s=function(k){return righe.reduce(function(a,r){return a+(r[k]||0)},0)};var pg=s('pagine'),sg=s('segmentate'),tr=s('trascritte'),sec=s('secondi_restanti');
+ return {nome:'<b>Totale</b>',registri:'<b>'+s('registri')+'</b>',pagine:'<b>'+pg+'</b>',segm:'<b>'+sg+' ('+pct2(sg,pg)+'%)</b>',tras:'<b>'+tr+' ('+pct2(tr,pg)+'%)</b>',
+  coda_segm:'<b>'+s('coda_segm')+'</b>',coda_tras:'<b>'+s('coda_tras')+'</b>',in_corso:'<b>'+s('in_corso')+'</b>',fine:'<b>'+fineTxt(sec)+'</b>'}}});
 function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- var t=d.totale,h='<div class="row wrap small" style="margin-bottom:8px"><b>Tutti i comuni</b><span class="muted">· '+t.registri+' registri · '+t.pagine+' pagine · coda: '+t.coda_segm+' pagine da segmentare, '+t.coda_tras+' da trascrivere · in corso: '+t.in_corso+' · fine stimata: '+(t.secondi_restanti?'~'+Math.round(t.secondi_restanti/3600)+' h ('+new Date(Date.now()+t.secondi_restanti*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+')':'tutto fatto')+'</span></div>';
- h+='<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>Comune</th><th class="num">Registri</th><th class="num">Pagine</th><th>Segmentate</th><th>Trascritte</th><th class="num">Coda segm.</th><th class="num">Coda trasc.</th><th class="num">In corso</th><th class="num">Fine stimata</th></tr></thead><tbody>';
- d.comuni.forEach(function(c){
-  var ps=pct(c.segmentate,c.pagine),pt=pct(c.trascritte,c.pagine);
-  h+='<tr><td><details><summary><b>'+ELP.esc(c.nome)+'</b></summary>'+(c.dettaglio.length?'<table style="margin-top:6px"><thead><tr><th>Registro</th><th class="num">Da segmentare</th><th class="num">Da trascrivere</th><th class="num">In corso</th></tr></thead><tbody>'+c.dettaglio.map(function(x){return '<tr><td>'+ELP.esc(x.registro)+'</td><td class="num">'+x.segm+'</td><td class="num">'+x.tras+'</td><td class="num">'+x.in_corso+'</td></tr>'}).join('')+'</tbody></table>':'<div class="muted small">nessun lavoro in coda</div>')+'</details></td>'
-  +'<td class="num">'+c.registri+'</td><td class="num">'+c.pagine+'</td>'
-  +'<td>'+c.segmentate+' <span class="muted small">('+ps+'%)</span> '+barra(ps)+'</td>'
-  +'<td>'+c.trascritte+' <span class="muted small">('+pt+'%)</span> '+barra(pt)+'</td>'
-  +'<td class="num">'+c.coda_segm+'</td><td class="num">'+c.coda_tras+'</td><td class="num">'+c.in_corso+'</td>'
-  +'<td class="num">'+(c.secondi_restanti?'~'+Math.round(c.secondi_restanti/3600)+' h':'—')+'</td>'
-  +'</tr>'});
- h+='</tbody></table></div>';
- document.getElementById('comuni-box').innerHTML=h})}
+ tabComuni.dati(d.comuni.map(function(c){return {id:c.id,nome:c.nome,registri:c.registri,pagine:c.pagine,segmentate:c.segmentate,trascritte:c.trascritte,
+  coda_segm:c.coda_segm,coda_tras:c.coda_tras,in_corso:c.in_corso,secondi_restanti:c.secondi_restanti,
+  segm:c.segmentate+' ('+pct2(c.segmentate,c.pagine)+'%)',tras:c.trascritte+' ('+pct2(c.trascritte,c.pagine)+'%)',fine:fineTxt(c.secondi_restanti)}}))})}
 comuni();setInterval(comuni,10000);
 """
     return guscio(request, 'Lavori in corso', 'lavori', corpo, js)
