@@ -97,7 +97,8 @@ def confronto_dispositivi(giorni=14):
                                     method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza', 'goocr_claude.pulizia'])
           .values_list('method', 'started_at', 'done_at', 'messages'))
     rx = re.compile(r'goocr: dispositivo (\S+)')
-    rx_fasi = re.compile(r'goocr: tempi rete=([\d.]+) s vettorizzazione=([\d.]+) s pagine=(\d+)')
+    rx_fasi = re.compile(r'goocr: tempi rete=([\d.]+) s vettorizzazione=([\d.]+) s pagine=(\d+)(?: memoria=(\d+) MB)?')
+    rx_memoria = re.compile(r'memoria=(\d+) MB')
     for metodo, inizio, fine, msg in qs.iterator():
         if not fine:
             continue
@@ -129,3 +130,21 @@ def nome_dispositivo(x):
     if x.startswith('cpu'):
         return 'CPU'
     return x
+
+
+def memoria_segmentazione(giorni=14):
+    """Memoria di picco dei processi di segmentazione (MB): mediana e massimo, ultimi giorni."""
+    import re
+    import statistics
+    from reporting.models import TaskReport
+    da = timezone.now() - timedelta(days=giorni)
+    rx = re.compile(r'memoria=(\d+) MB')
+    valori = []
+    for msg in TaskReport.objects.filter(method='core.tasks.segment', workflow_state=3, done_at__gte=da,
+                                         messages__contains='memoria=').values_list('messages', flat=True).iterator():
+        m = rx.search(msg or '')
+        if m:
+            valori.append(int(m.group(1)))
+    if not valori:
+        return None
+    return {'mediana': round(statistics.median(valori)), 'massimo': max(valori), 'campioni': len(valori)}

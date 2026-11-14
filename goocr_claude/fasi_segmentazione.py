@@ -65,8 +65,10 @@ def collega_segnali():
         try:
             from reporting.models import TaskReport
             n = len((kwargs or {}).get('instance_pks') or []) or 1
+            import resource
+            picco_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024   # memoria di picco del processo
             msg = (f"goocr: tempi rete={_acc.get('rete', 0):.1f} s vettorizzazione={_acc.get('vettorizzazione', 0):.1f} s "
-                   f"pagine={n}")
+                   f"pagine={n} memoria={picco_mb:.0f} MB")
             for r in TaskReport.objects.filter(task_id=task_id):
                 r.append(msg)
         except Exception:
