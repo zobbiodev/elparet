@@ -967,7 +967,7 @@ def _storico_html(user):
 @login_required
 def lavori(request):
     corpo = (
-        '<div class="col"><h1>Lavori</h1>' + _sottomenu() + '<div data-sez="corso">'
+        '<div class="col"><h1>Lavori</h1><div data-sez="corso">'
         '<div class="card flat"><table><thead><tr><th>In corso</th><th>In coda</th><th>Fatti</th><th>Errori</th><th>Avanzamento</th><th>Fine stimata</th>'
         '<th>Segmentazione e trascrizione su</th><th>Prossimi lavori</th></tr></thead><tbody><tr>'
         '<td class="num b" id="l-c"></td><td class="num b" id="l-q"></td><td class="num b" id="l-f"></td><td class="num b" id="l-e"></td>'
@@ -1041,7 +1041,7 @@ function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-or
   segm:c.segmentate+' ('+pct2(c.segmentate,c.pagine)+'%)',tras:c.trascritte+' ('+pct2(c.trascritte,c.pagine)+'%)',fine:fineTxt(c.secondi_restanti)}}))})}
 comuni();setInterval(comuni,10000);
 """
-    return guscio(request, 'Lavori in corso', 'lavori', corpo, js)
+    return guscio(request, 'Lavori in corso', 'lavori', corpo, js, barra=_sottomenu())
 
 
 @login_required

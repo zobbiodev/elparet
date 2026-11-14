@@ -2,10 +2,11 @@
 medio per pagina misurato dai lavori recenti (dati reali; «n.d.» dove non si misura)."""
 import html
 
-W, H = 1200, 600
+W, H = 1200, 664
 LABEL_W = 96            # colonna con il nome della corsia
 BW, PASSO, X0 = 124, 134, 112
-CORSIE = [('Utente', 30, 110), ('CPU', 150, 130), ('GPU', 290, 110), ('Archivio', 410, 80), ('Consultazione', 490, 80)]
+# l'Oracolo è un attore a sé, in alto a sinistra: produce le letture da cui partono addestramento e trascrizione
+CORSIE = [('Oracolo', 30, 90), ('Utente', 120, 110), ('CPU', 230, 130), ('GPU', 360, 110), ('Archivio', 470, 80), ('Consultazione', 550, 80)]
 # riquadri di sola consultazione: vanno alla loro pagina esistente, non a una pagina attività
 PAGINA_DIRETTA = {'albero': '/goocr/claude/albero/', 'interesse': '/interesse/', 'stat': '/statistiche/'}
 
@@ -48,10 +49,16 @@ def flowchart_svg(medie=None):
     for nome, y, h in CORSIE:
         e.append(f'<rect x="0" y="{y}" width="{W}" height="{h}" fill="var(--bg2)" opacity="0.5"/>')
         e.append(f'<text x="8" y="{y + h / 2 + 4}" font-size="12" font-weight="700" fill="var(--mu)">{nome}</text>')
-    y_u, h_u = CORSIE[0][1], CORSIE[0][2]
-    y_c, h_c = CORSIE[1][1], CORSIE[1][2]
-    y_g, h_g = CORSIE[2][1], CORSIE[2][2]
-    y_a, h_a = CORSIE[3][1], CORSIE[3][2]
+    # grigliato tratteggiato semitrasparente tra le righe (corsie)
+    bordi = [y for _, y, _ in CORSIE] + [CORSIE[-1][1] + CORSIE[-1][2]]
+    for y in bordi:
+        e.append(f'<line x1="0" y1="{y}" x2="{W}" y2="{y}" stroke="var(--mu)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="6 5"/>')
+    y_o, h_o = CORSIE[0][1], CORSIE[0][2]
+    y_u, h_u = CORSIE[1][1], CORSIE[1][2]
+    y_c, h_c = CORSIE[2][1], CORSIE[2][2]
+    y_g, h_g = CORSIE[3][1], CORSIE[3][2]
+    y_a, h_a = CORSIE[4][1], CORSIE[4][2]
+    y_v, h_v = CORSIE[5][1], CORSIE[5][2]
     box = {}
     def add(nome, col, y, h, *args, **kw):
         s, geo = _box(col, y, h, *args, **kw)
@@ -71,9 +78,8 @@ def flowchart_svg(medie=None):
     add('ind', 6, y_c, h_c, '4 Indicizzazione', 'testo per riga', 'eventi di indice', _tempo(medie, 'indicizza', 'CPU'))
     add('arch', 7, y_a, h_a, 'Archivio', 'eventi e persone', 'ricerca, albero, Excel', 'istantaneo', 'nota')
     add('corr', 6, y_u, h_u, 'Correzione a mano', 'editor di pagina', 'letture corrette', 'manuale', 'umano')
-    add('orac', 2, y_u, h_u, 'Oracolo', 'pagine incerte (campagna)', 'letture verificate', 'manuale', 'umano')
+    add('orac', 0, y_o, h_o, 'Oracolo', 'pagine incerte', 'letture verificate', 'manuale', 'umano')
     add('addes', 4, y_u, h_u, 'Addestramento', '256 righe nuove', 'modello nuovo', 'ore (GPU)', 'umano')
-    y_v, h_v = CORSIE[4][1], CORSIE[4][2]
     add('albero', 3, y_v, h_v, 'Albero', 'eventi e persone', 'albero genealogico', 'istantaneo', 'nota')
     add('interesse', 4, y_v, h_v, 'Interesse', 'archivio', 'pagine di interesse', 'istantaneo', 'nota')
     add('stat', 5, y_v, h_v, 'Statistiche', 'archivio', 'grafici e conteggi', 'istantaneo', 'nota')
@@ -82,12 +88,13 @@ def flowchart_svg(medie=None):
         e.append(_freccia(box[a], box[b]))
     for a, b in [('carico', 'conv'), ('conv', 'rete'), ('rete', 'vett'), ('vett', 'pul'), ('pul', 'tra'), ('tra', 'ind'), ('ind', 'arch')]:
         ch(a, b)
-    # oracolo -> trascrizione: le letture entrano direttamente nella trascrizione (percorso sopra le corsie CPU)
-    xo, yo = box['orac'][0] + BW / 2, box['orac'][1] + box['orac'][3]
+    # oracolo -> trascrizione e oracolo -> addestramento: uscite dal lato destro del riquadro, a quote diverse
+    ox = box['orac'][0] + BW
+    oy = box['orac'][1]
     xt = box['tra'][0] + 30
-    e.append(f'<path d="M{xo},{yo} V280 H{xt} V{box["tra"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>')
-    # oracolo -> addestramento (letture che alimentano il modello)
-    e.append(f'<path d="M{box["orac"][0] + BW},{box["orac"][1] + box["orac"][3] / 2} H{box["addes"][0]}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>')
+    e.append(f'<path d="M{ox},{oy + 55} H{xt} V{box["tra"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>')
+    xa = box['addes'][0] + BW / 2
+    e.append(f'<path d="M{ox},{oy + 25} H{xa} V{box["addes"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>')
     # correzione a mano -> indicizzazione (verticale); addestramento -> trascrizione
     e.append(f'<path d="M{box["corr"][0] + BW / 2},{box["corr"][1] + box["corr"][3]} V{box["ind"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fr)"/>')
     e.append(f'<path d="M{box["addes"][0] + BW},{box["addes"][1] + box["addes"][3] / 2} H{box["tra"][0] + BW / 2} V{box["tra"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fr)"/>')
