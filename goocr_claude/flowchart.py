@@ -71,6 +71,7 @@ def flowchart_svg(medie=None):
     add('ind', 6, y_c, h_c, '4 Indicizzazione', 'testo per riga', 'eventi di indice', _tempo(medie, 'indicizza', 'CPU'))
     add('arch', 7, y_a, h_a, 'Archivio', 'eventi e persone', 'ricerca, albero, Excel', 'istantaneo', 'nota')
     add('corr', 6, y_u, h_u, 'Correzione a mano', 'editor di pagina', 'letture corrette', 'manuale', 'umano')
+    add('orac', 2, y_u, h_u, 'Oracolo', 'pagine incerte (campagna)', 'letture verificate', 'manuale', 'umano')
     add('addes', 4, y_u, h_u, 'Addestramento', '256 righe nuove', 'modello nuovo', 'ore (GPU)', 'umano')
     y_v, h_v = CORSIE[4][1], CORSIE[4][2]
     add('albero', 3, y_v, h_v, 'Albero', 'eventi e persone', 'albero genealogico', 'istantaneo', 'nota')
@@ -81,6 +82,8 @@ def flowchart_svg(medie=None):
         e.append(_freccia(box[a], box[b]))
     for a, b in [('carico', 'conv'), ('conv', 'rete'), ('rete', 'vett'), ('vett', 'pul'), ('pul', 'tra'), ('tra', 'ind'), ('ind', 'arch')]:
         ch(a, b)
+    # oracolo -> addestramento (letture che alimentano il modello)
+    e.append(f'<path d="M{box["orac"][0] + BW},{box["orac"][1] + box["orac"][3] / 2} H{box["addes"][0]}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>')
     # correzione a mano -> indicizzazione (verticale); addestramento -> trascrizione
     e.append(f'<path d="M{box["corr"][0] + BW / 2},{box["corr"][1] + box["corr"][3]} V{box["ind"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fr)"/>')
     e.append(f'<path d="M{box["addes"][0] + BW},{box["addes"][1] + box["addes"][3] / 2} H{box["tra"][0] + BW / 2} V{box["tra"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fr)"/>')
