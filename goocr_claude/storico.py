@@ -85,13 +85,13 @@ def api(request):
     return JsonResponse({'errore': 'azione sconosciuta'}, status=400)
 
 
-def confronto_dispositivi(giorni=14):
+def confronto_dispositivi(giorni=14, ore=None):
     """Tempo per pagina (mediana, lavori finiti da meno di 20 minuti) per fase e dispositivo, ultimi giorni.
     Il dispositivo lo scrive gpu.py nei messaggi di ogni lavoro ('goocr: dispositivo cuda:0 ...').
     L'indicizzazione non usa la scheda video: è sempre CPU."""
     import statistics
     from reporting.models import TaskReport
-    da = timezone.now() - timedelta(days=giorni)
+    da = timezone.now() - (timedelta(hours=ore) if ore else timedelta(days=giorni))
     dati = {}
     qs = (TaskReport.objects.filter(workflow_state=3, done_at__gte=da, started_at__isnull=False,
                                     method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza', 'goocr_claude.pulizia'])
@@ -117,7 +117,15 @@ def confronto_dispositivi(giorni=14):
         m2 = rx_fasi.search(msg or '')
         if m2 and metodo.endswith('segment'):
             pagine = max(1, int(m2.group(3)))
-            dati.setdefault(('rete', dispositivo if dispositivo in ('CPU', 'GPU') else 'CPU'), []).append(float(m2.group(1)) / pagine)
+            # dispositivo reale della rete: quello che kraken ha ricevuto (config=), non il tag del lavoro
+            if 'config=gpu' in msg or 'corretta su gpu' in msg:
+                dev_rete = 'GPU'
+            elif 'config=cpu' in msg:
+                dev_rete = 'CPU'
+            else:
+                dev_rete = None          # lavori senza il dispositivo reale: non si sa dove hanno girato
+            if dev_rete:
+                dati.setdefault(('rete', dev_rete), []).append(float(m2.group(1)) / pagine)
             dati.setdefault(('vettorizzazione', 'CPU'), []).append(float(m2.group(2)) / pagine)
     return sorted((metodo, disp, len(v), round(statistics.median(v), 1)) for (metodo, disp), v in dati.items())
 

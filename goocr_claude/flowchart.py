@@ -1,87 +1,83 @@
-"""elParet: il flusso di lavoro in un disegno: caricamenti, catena di montaggio (1-4, con la vettorizzazione
-separata dalla rete neurale), correzioni, addestramento, autopilota, controllo di coerenza, code.
-Disegno statico in SVG; i colori usano le variabili del tema."""
+"""elParet: flusso di lavoro a corsie (utente, CPU, GPU, archivio). Per ogni fase: ingresso, uscita e il tempo
+medio per pagina misurato dai lavori recenti (dati reali; «n.d.» dove non si misura)."""
 import html
 
-W, H = 1180, 560
-BW, PASSO = 124, 146          # larghezza di un riquadro e passo orizzontale
+W, H = 1200, 600
+LABEL_W = 96            # colonna con il nome della corsia
+BW, PASSO, X0 = 124, 134, 112
+CORSIE = [('Utente', 30, 110), ('CPU', 150, 130), ('GPU', 290, 110), ('Archivio', 410, 80)]
 
 
-def x(i):
-    return 20 + i * PASSO
+def _x(col):
+    return X0 + col * PASSO
 
 
-def _box(px, py, pw, ph, titolo, testo='', tipo='fase'):
-    dash = ' stroke-dasharray="6 4"' if tipo == 'controllo' else ''
-    fill = 'var(--zb)' if tipo in ('carico', 'addestra') else 'var(--surf)'
-    righe = [f'<tspan x="{px + pw / 2}" dy="0">{html.escape(titolo)}</tspan>']
-    for r in (testo.split('\n') if testo else []):
-        righe.append(f'<tspan x="{px + pw / 2}" dy="15" font-size="10.5" font-weight="400" fill="var(--mu)">{html.escape(r)}</tspan>')
-    return (f'<rect x="{px}" y="{py}" width="{pw}" height="{ph}" rx="8" fill="{fill}" stroke="var(--ln)" stroke-width="1.5"{dash}/>'
-            f'<text x="{px + pw / 2}" y="{py + 22}" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">'
-            + ''.join(righe) + '</text>')
+def _tempo(medie, metodo, disp):
+    v = medie.get((metodo, disp))
+    return f'{v[1]:.1f} s' if v else 'n.d.'
 
 
-def _freccia(pts, tratteggio=False, etichetta=None, pos=None):
-    d = 'M' + ' L'.join(f'{px},{py}' for px, py in pts)
-    dash = ' stroke-dasharray="5 4"' if tratteggio else ''
-    out = f'<path d="{d}" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#fr)"{dash}/>'
-    if etichetta and pos:
-        out += (f'<text x="{pos[0]}" y="{pos[1]}" font-size="11" fill="var(--mu)" text-anchor="middle">'
-                f'{html.escape(etichetta)}</text>')
-    return out
+def _box(col, corsia_y, altezza, titolo, ingresso, uscita, tempo, tipo='fase'):
+    x, y = _x(col), corsia_y + 10
+    fill = {'fase': 'var(--surf)', 'umano': 'var(--zb)', 'nota': 'var(--zb)'}.get(tipo, 'var(--surf)')
+    righe = [f'<tspan x="{x + BW / 2}" dy="0" font-size="11.5" font-weight="700">{html.escape(titolo)}</tspan>']
+    for etichetta, testo in (('in', ingresso), ('out', uscita)):
+        righe.append(f'<tspan x="{x + BW / 2}" dy="14" font-size="9.5" fill="var(--mu)">{etichetta}: {html.escape(testo)}</tspan>')
+    righe.append(f'<tspan x="{x + BW / 2}" dy="15" font-size="11" font-weight="700" fill="currentColor">{html.escape(tempo)}</tspan>')
+    out = (f'<rect x="{x}" y="{y}" width="{BW}" height="{altezza - 20}" rx="7" fill="{fill}" stroke="var(--ln)" stroke-width="1.4"/>'
+           f'<text x="{x + BW / 2}" y="{y + 17}" text-anchor="middle" fill="currentColor">' + ''.join(righe) + '</text>')
+    return out, (x, y, BW, altezza - 20)
 
 
-def flowchart_svg():
+def _freccia(a, b):
+    """Freccia dal bordo destro di a al bordo sinistro di b (linea a gomito)."""
+    x1, y1 = a[0] + a[2], a[1] + a[3] / 2
+    x2, y2 = b[0], b[1] + b[3] / 2
+    xm = (x1 + x2) / 2
+    d = f'M{x1},{y1} H{xm} V{y2} H{x2}'
+    return f'<path d="{d}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>'
+
+
+def flowchart_svg(medie=None):
+    medie = medie or {}
     e = []
-    y1, h1 = 70, 80
-    # fila 1: caricamento e catena di montaggio
-    e.append(_box(x(0), y1, BW, h1, 'Caricamento', 'zip Antenati\no upload', 'carico'))
-    e.append(_box(x(1), y1, BW, h1, 'Conversione', 'immagine\nautomatica', 'carico'))
-    e.append(_box(x(2), y1, BW, h1, '1a. Rete neurale', 'segmentazione\nGPU (o CPU)'))
-    e.append(_box(x(3), y1, BW, h1, '1b. Vettorizzazione', 'linee e regioni\nsempre CPU'))
-    e.append(_box(x(4), y1, BW, h1, '2. Pulizia pagina', 'ritaglio e strisce\nCPU, se accesi'))
-    e.append(_box(x(5), y1, BW, h1, '3. Trascrizione', 'modello kraken\nGPU, coda live'))
-    e.append(_box(x(6), y1, BW, h1, '4. Indicizzazione', 'pagina per pagina\nCPU'))
-    e.append(_box(x(7), y1, BW, h1, 'Archivio', 'eventi, persone,\nalbero, Excel'))
-    cy1 = y1 + h1 / 2
-    for i in range(7):
-        e.append(_freccia([(x(i) + BW, cy1), (x(i + 1), cy1)]))
-    bottom1 = y1 + h1
-    # fila 2: chi alimenta e corregge la catena
-    y2, h2 = 250, 80
-    e.append(_box(x(0), y2, BW, h2, 'Lotto Antenati', 'crea i registri e\nli fa segmentare', 'carico'))
-    e.append(_box(x(2), y2, x(4) + BW - x(2), h2, 'Autopilota (ogni 10 min)',
-                  'segmenta tutto → applica l\'ultimo modello\n→ aggiorna archivio → addestra → ricomincia', 'addestra'))
-    e.append(_box(x(6), y2, BW, h2, 'Correzione a mano', 'editor di pagina\n(fa rifare l\'indice)'))
-    e.append(_box(x(7), y2, BW, h2, 'Addestramento', 'con 256 righe nuove\nda Oracolo o utente'))
-    cy2 = y2 + h2 / 2
-    e.append(_freccia([(x(0) + BW / 2, y1 + h1), (x(0) + BW / 2, y2)]))          # lotto -> caricamento
-    e.append(_freccia([(x(7) + BW / 2, y2), (x(7) + BW / 2, y2 - 14), (x(5) + BW - 14, y2 - 14), (x(5) + BW - 14, bottom1)],
-                      etichetta='modello nuovo', pos=(x(6) + 6, y2 - 20)))
-    e.append(_freccia([(x(6) + BW / 2, y2), (x(6) + BW / 2, bottom1)], etichetta='indice da rifare',
-                      pos=(x(6) + BW / 2 + 6, y2 - 60)))
-    # fila 3: controllo di coerenza e code
-    y3, h3 = 390, 92
-    larg_ctrl = 2 * BW + PASSO - 20
-    e.append(_box(x(0), y3, larg_ctrl, h3, 'Controllo di coerenza (ogni 5 min)',
-                  'confronta gli istanti di ogni pagina: se una fase è più vecchia\n'
-                  'di quella che la precede, la rimette in coda con le fasi a valle', 'controllo'))
-    e.append(_box(x(4) - 4, y3, 3 * BW + 2 * 10, h3, 'Code di lavoro',
-                  'GPU: rete neurale e trascrizione · CPU: vettorizzazione, pulizia, indice\n'
-                  'live: trascrizione prioritaria · sospesi ripresi dopo 1 ora', 'carico'))
-    e.append(_freccia([(x(0) + larg_ctrl / 2, y3), (x(0) + larg_ctrl / 2, bottom1 + 4), (x(2) + BW / 2 - 14, bottom1 + 4)],
-                      tratteggio=True))
-    e.append(_freccia([(x(2) + BW / 2 + 14, bottom1 + 4), (x(5) + BW / 2, bottom1 + 4)], tratteggio=True))
-    e.append(_freccia([(x(4) - 4 + 3 * BW / 2 + 10, y3), (x(4) - 4 + 3 * BW / 2 + 10, bottom1 + 4), (x(6) + BW / 2 + 20, bottom1 + 4)],
-                      tratteggio=True))
-    ly = 512
-    e.append(f'<text x="20" y="{ly}" font-size="12" fill="var(--mu)">Linee continue: il lavoro passa alla fase successiva. '
-             f'Tratteggiate: il controllo rimette in coda, o l\'addestramento promuove un nuovo modello.</text>')
-    e.append(f'<text x="20" y="{ly + 20}" font-size="12" fill="var(--mu)">Catena: una fase vale solo se più recente di quella che la precede. '
-             f'Correggere una pagina a mano o cambiare ritaglio e strisce fa rifare le fasi a valle.</text>')
-    return (f'<svg viewBox="0 0 {W} {H}" width="100%" style="max-width:{W}px;color:var(--tx)" role="img" '
-            f'aria-label="Flusso di lavoro di elParet">'
+    # corsie
+    for nome, y, h in CORSIE:
+        e.append(f'<rect x="0" y="{y}" width="{W}" height="{h}" fill="var(--bg2)" opacity="0.5"/>')
+        e.append(f'<text x="8" y="{y + h / 2 + 4}" font-size="12" font-weight="700" fill="var(--mu)">{nome}</text>')
+    y_u, h_u = CORSIE[0][1], CORSIE[0][2]
+    y_c, h_c = CORSIE[1][1], CORSIE[1][2]
+    y_g, h_g = CORSIE[2][1], CORSIE[2][2]
+    y_a, h_a = CORSIE[3][1], CORSIE[3][2]
+    box = {}
+    def add(nome, col, y, h, *args, **kw):
+        s, geo = _box(col, y, h, *args, **kw)
+        e.append(s); box[nome] = geo
+
+    add('carico', 0, y_u, h_u, 'Caricamento', 'zip Antenati o upload', 'pagine grezze', 'n.d.', 'umano')
+    add('conv', 1, y_c, h_c, 'Conversione', 'pagina grezza', 'immagine', 'n.d.')
+    add('rete', 2, y_g, h_g, '1a Rete neurale', 'immagine', 'mappa di calore',
+        _tempo(medie, 'rete', 'GPU') if ('rete', 'GPU') in medie else _tempo(medie, 'rete', 'CPU'))
+    add('vett', 3, y_c, h_c, '1b Vettorizzazione', 'mappa di calore', 'linee e regioni',
+        _tempo(medie, 'vettorizzazione', 'CPU') + ' (Sato su GPU)')
+    add('pul', 4, y_c, h_c, '2 Pulizia pagina', 'linee', 'linee pulite', _tempo(medie, 'pulizia', 'CPU'))
+    add('tra', 5, y_g, h_g, '3 Trascrizione', 'linee pulite e modello', 'testo per riga',
+        _tempo(medie, 'transcribe', 'GPU') if ('transcribe', 'GPU') in medie else _tempo(medie, 'transcribe', 'CPU'))
+    add('ind', 6, y_c, h_c, '4 Indicizzazione', 'testo per riga', 'eventi di indice', _tempo(medie, 'indicizza', 'CPU'))
+    add('arch', 7, y_a, h_a, 'Archivio', 'eventi e persone', 'ricerca, albero, Excel', 'istantaneo', 'nota')
+    add('corr', 6, y_u, h_u, 'Correzione a mano', 'editor di pagina', 'letture corrette', 'manuale', 'umano')
+    add('addes', 4, y_u, h_u, 'Addestramento', '256 righe nuove', 'modello nuovo', 'ore (GPU)', 'umano')
+
+    def ch(a, b):
+        e.append(_freccia(box[a], box[b]))
+    for a, b in [('carico', 'conv'), ('conv', 'rete'), ('rete', 'vett'), ('vett', 'pul'), ('pul', 'tra'), ('tra', 'ind'), ('ind', 'arch')]:
+        ch(a, b)
+    # correzione a mano -> indicizzazione (verticale); addestramento -> trascrizione
+    e.append(f'<path d="M{box["corr"][0] + BW / 2},{box["corr"][1] + box["corr"][3]} V{box["ind"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fr)"/>')
+    e.append(f'<path d="M{box["addes"][0] + BW},{box["addes"][1] + box["addes"][3] / 2} H{box["tra"][0] + BW / 2} V{box["tra"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#fr)"/>')
+    # legenda
+    e.append(f'<text x="8" y="{H - 14}" font-size="11.5" fill="var(--mu)">Frecce continue: passaggio alla fase successiva. Tratteggiate: correzione a mano verso l\'indice, e modello nuovo verso la trascrizione.</text>')
+    e.append(f'<text x="8" y="{H - 0}" font-size="11.5" fill="var(--mu)">Tempi: mediana per pagina dei lavori delle ultime 24 ore. n.d. = non misurato. La trascrizione e la rete usano la GPU quando il sistema la sceglie.</text>')
+    return (f'<svg viewBox="0 0 {W} {H}" width="100%" style="max-width:{W}px;color:var(--tx)" role="img" aria-label="Flusso di lavoro di elParet">'
             '<defs><marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
-            '<path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>'
-            + ''.join(e) + '</svg>')
+            '<path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>' + ''.join(e) + '</svg>')
