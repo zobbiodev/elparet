@@ -79,6 +79,9 @@ services:
   celery-live:
     restart: unless-stopped
     <<: *app
+    environment:
+      # due processi prioritari sulla stessa CPU: pochi thread per processo, altrimenti si pestano i piedi
+      - OMP_NUM_THREADS=${OMP_THREADS_LIVE:-2}
     command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q live -c ${CELERY_LIVE_CONC:-10} --max-tasks-per-child=10"
 
   celery-low-priority:
