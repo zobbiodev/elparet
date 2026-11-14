@@ -12,7 +12,7 @@ from django.http import Http404, JsonResponse
 from django.utils import timezone
 
 NOMI = {
-    'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'train': 'Addestramento',
+    'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'indicizza': 'Indicizzazione', 'train': 'Addestramento',
     'train_from_collection': 'Addestramento', 'segtrain': 'Addestramento segmentazione',
     'segtrain_from_collection': 'Addestramento segmentazione', 'convert': 'Conversione immagine',
     'lossless_compression': 'Compressione immagine', 'generate_part_thumbnails': 'Miniature',
@@ -65,6 +65,11 @@ def _addestramenti(user):
         out.append({'modello': m.name, 'epoca': ep, 'stima': stima, 'percento': round(100 * ep / stima),
                     'precisione': pc(acc), 'migliore': pc(best), 'epoca_migliore': best_ep})
     return out
+
+
+def _indice(user):
+    from .indice_auto import situazione
+    return situazione(user)
 
 
 @login_required
@@ -143,7 +148,7 @@ def stato(request):
         'percento': round(100 * len(fatti) / totale) if totale else 0,
         'eta_secondi': stima_tot if (in_coda or in_corso_vivi) else None,
         'trascorso_secondi': int((ora - inizio).total_seconds()) if inizio else None,
-        'lavori': [voce(r) for r in lotto][:n],   # dal primo in coda (in alto) all'ultimo (in fondo)
+        'lavori': [voce(r) for r in lotto[:n]],   # dal primo in coda (in alto) all'ultimo (in fondo)
         'totale_lavori': totale,
         'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
                   'errori': len(errori), 'stima_secondi': stima_tot,
@@ -151,6 +156,7 @@ def stato(request):
                   'stimato': int(sum(media_di(r) for r in lotto)),},
 
         'addestramenti': addestr,
+        'indice': _indice(request.user),
     })
 
 

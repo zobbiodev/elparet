@@ -86,24 +86,32 @@ def api(request):
 
 
 def confronto_dispositivi(giorni=14):
-    """Durata media dei lavori di segmentazione e trascrizione per dispositivo (CPU, GPU), ultimi giorni.
-    Il dispositivo lo scrive gpu.py nei messaggi di ogni lavoro ('goocr: dispositivo cuda:0 ...')."""
+    """Tempo per pagina (mediana, lavori finiti da meno di 20 minuti) per fase e dispositivo, ultimi giorni.
+    Il dispositivo lo scrive gpu.py nei messaggi di ogni lavoro ('goocr: dispositivo cuda:0 ...').
+    L'indicizzazione non usa la scheda video: è sempre CPU."""
+    import statistics
     from reporting.models import TaskReport
     da = timezone.now() - timedelta(days=giorni)
     dati = {}
     qs = (TaskReport.objects.filter(workflow_state=3, done_at__gte=da, started_at__isnull=False,
-                                    method__in=['core.tasks.segment', 'core.tasks.transcribe'])
+                                    method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza'])
           .values_list('method', 'started_at', 'done_at', 'messages'))
     rx = re.compile(r'goocr: dispositivo (\S+)')
     for metodo, inizio, fine, msg in qs.iterator():
-        m = rx.search(msg or '')
-        if not m or not fine:
+        if not fine:
             continue
-        dispositivo = nome_dispositivo(m.group(1))
-        a = dati.setdefault((metodo.rsplit('.', 1)[-1], dispositivo), [0, 0.0])
-        a[0] += 1
-        a[1] += (fine - inizio).total_seconds()
-    return sorted(((metodo, disp, n, round(tot / n, 1)) for (metodo, disp), (n, tot) in dati.items()))
+        durata = (fine - inizio).total_seconds()
+        if not 0 < durata < 1200:          # oltre 20 minuti: lavori sospesi, non misurano la fase
+            continue
+        if metodo.endswith('indicizza'):
+            dispositivo = 'CPU'
+        else:
+            m = rx.search(msg or '')
+            if not m:
+                continue
+            dispositivo = nome_dispositivo(m.group(1))
+        dati.setdefault((metodo.rsplit('.', 1)[-1], dispositivo), []).append(durata)
+    return sorted((metodo, disp, len(v), round(statistics.median(v), 1)) for (metodo, disp), v in dati.items())
 
 
 def nome_dispositivo(x):

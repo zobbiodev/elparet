@@ -27,3 +27,24 @@ def trascrizione_prioritaria():
         return accoda()
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.indice')
+def accoda_indice():
+    from .indice_auto import accoda
+    try:
+        return f'{accoda()} pagine messe in indicizzazione'
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.indicizza')
+def indicizza_pagina(instance_pks, **kwargs):
+    """Indicizza una pagina d'indice (una pagina per lavoro, come segmentazione e trascrizione)."""
+    from core.models import DocumentPart
+    from .indice import indicizza_parte
+    n = 0
+    for part in DocumentPart.objects.filter(pk__in=instance_pks).select_related('document', 'document__project', 'typology'):
+        indicizza_parte(part)
+        n += 1
+    return f'{n} pagine indicizzate'
