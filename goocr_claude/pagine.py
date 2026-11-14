@@ -890,7 +890,7 @@ def anteprima(request, part_pk):
 
 # ---------------------------------------------------------------- Lavori in corso
 def _sottomenu():
-    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('velocita', 'Prestazioni', 'speed'), ('flowchart', 'Flowchart', 'account_tree'), ('storico', 'Storico', 'history')]
+    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('flowchart', 'Flowchart', 'account_tree'), ('storico', 'Storico', 'history')]
     return ('<div class="row wrap" style="margin:6px 0 10px">' + ''.join(
         f'<button class="btn {"btn-f" if k == "corso" else "btn-o"} btn-s" data-scelta="{k}"><span class="ms">{i}</span>{n}</button>'
         for k, n, i in voci) + '</div>')
@@ -900,38 +900,6 @@ def _medie_flowchart():
     """Mediane per pagina delle ultime 24 ore, per fase e dispositivo (dal registro dei lavori)."""
     from .storico import confronto_dispositivi
     return {(m, d): (n, t) for m, d, n, t in confronto_dispositivi(ore=24)}
-
-
-def _confronto_html():
-    """v13 (R3): velocità CPU e GPU per tipo di lavoro, ultimi 14 giorni."""
-    from .storico import confronto_dispositivi, memoria_segmentazione
-    righe = confronto_dispositivi()
-    if not righe:
-        return ''
-    mem = memoria_segmentazione()
-    riga_mem = (f'<p class="small"><b>Memoria di picco per processo di segmentazione:</b> mediana {mem["mediana"]} MB, massimo {mem["massimo"]} MB ({mem["campioni"]} lavori)</p>' if mem else '')
-    # la catena di montaggio: ogni fase parte dalla precedente
-    ordine = [('segment', '1. Segmentazione (totale)'), ('rete', '1a. Rete neurale (segmentazione)'),
-              ('vettorizzazione', '1b. Vettorizzazione (CPU)'), ('pulizia', '2. Pulizia pagina'),
-              ('transcribe', '3. Trascrizione'), ('indicizza', '4. Indicizzazione')]
-    per_lavoro = {}
-    for m, d, n, t in righe:
-        per_lavoro.setdefault(m, {})[d] = (n, t)
-
-    def cella(valore):
-        if not valore:
-            return '<td class="num muted">—</td>'
-        n, t = valore
-        return f'<td class="num"><b>{t} s</b> <span class="muted small">· {n} lavori</span></td>'
-
-    corpo = ''.join(f'<tr><td>{n}</td>{cella(per_lavoro[m].get("CPU"))}{cella(per_lavoro[m].get("GPU"))}</tr>'
-                    for m, n in ordine if m in per_lavoro)
-    return ('<h2 style="font-size:16px">Prestazioni (ultimi 14 giorni)</h2><div class="card flat" style="overflow-x:auto"><table>'
-            '<thead><tr><th>Fase</th><th class="num">CPU · mediana per pagina</th><th class="num">GPU · mediana per pagina</th></tr></thead>'
-            f'<tbody>{corpo}</tbody></table></div>'
-            + riga_mem +
-            '<p class="small"><b>Catena di montaggio:</b> 1 (1a rete, 1b vettorizzazione) → 2 → 3 → 4. Una fase vale solo se è più recente di quella che la precede.</p>'
-            '<p class="muted small">Mediana per pagina, esclusi i lavori oltre 20 minuti (sospesi). L\'indicizzazione lavora su database e testo: non usa la scheda video.</p>')
 
 
 def _storico_html(user):
@@ -968,6 +936,7 @@ def _storico_html(user):
 def lavori(request):
     corpo = (
         '<div class="col"><h1>Lavori</h1><div data-sez="corso">'
+        '<div class="card flat" id="macchina" style="padding:10px 12px;margin-bottom:12px"><span class="muted small">misura in corso…</span></div>'
         '<div class="card flat"><table><thead><tr><th>In corso</th><th>In coda</th><th>Fatti</th><th>Errori</th><th>Avanzamento</th><th>Fine stimata</th>'
         '</tr></thead><tbody><tr>'
         '<td class="num b" id="l-c"></td><td class="num b" id="l-q"></td><td class="num b" id="l-f"></td><td class="num b" id="l-e"></td>'
@@ -982,8 +951,7 @@ def lavori(request):
         + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
         + '<div data-sez="flowchart" style="display:none"><h2 style="font-size:16px">Flusso di lavoro</h2>'
         '<div class="card flat" style="padding:10px;overflow-x:auto">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg(_medie_flowchart()) + '</div></div>'
-        + '<div data-sez="velocita" style="display:none"><h2 style="font-size:16px">Stato della macchina</h2>'
-        '<div class="card flat" id="macchina" style="padding:10px 12px;margin-bottom:12px"><span class="muted small">misura in corso…</span></div>' + _confronto_html() + '</div>'
+
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
 document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=function(){

@@ -34,9 +34,14 @@ def modo(fase='rete'):
 
 
 def addestramento_in_corso():
-    """Conta solo un addestramento che un worker sta davvero eseguendo (v12: non lo stato nel DB)."""
+    """Conta solo un addestramento che un worker sta davvero eseguendo (v12: non lo stato nel DB).
+    Il controllo chiede ai worker (lento): il risultato resta in cache 5 secondi, così le fasi non lo ripetono."""
+    from django.core.cache import cache
     from .vivi import addestramento_vivo
-    return addestramento_vivo()
+    try:
+        return bool(cache.get_or_set('goocr:addestramento_vivo', addestramento_vivo, 5))
+    except Exception:
+        return addestramento_vivo()
 
 
 def scegli(fase='rete'):
