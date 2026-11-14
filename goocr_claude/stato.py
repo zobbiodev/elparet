@@ -148,8 +148,8 @@ def stato(request):
         'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
                   'errori': len(errori), 'stima_secondi': stima_tot,
                   'lavorato': int(sum(max(((r.done_at or ora) - r.started_at).total_seconds(), 0) for r in lotto if r.started_at and r.pk not in sospesi)),
-                  'stimato': int(sum(media_di(r) for r in lotto)),
-                  'restano': int(sum(media_di(r) for r in in_coda) + sum(max(media_di(r) - ((ora - r.started_at).total_seconds() if r.started_at else 0), 5) for r in in_corso_vivi))},
+                  'stimato': int(sum(media_di(r) for r in lotto)),},
+
         'addestramenti': addestr,
     })
 

@@ -975,7 +975,7 @@ var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'comune',n:'Com
 var SOMME={};
 function pieLavori(){var x=SOMME,fine=x.stima_secondi?new Date(Date.now()+x.stima_secondi*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
  return {stato:'<b>Totale</b>',nome:'<b>'+(x.lavori||0)+' lavori</b>',comune:'in corso '+(x.in_corso||0),documento:'in coda '+(x.in_coda||0)+' · fatti '+(x.fatti||0)+' · errori '+(x.errori||0),
-  stima:fine?'fine '+fine:'',lavorato:'<b>'+tempo(x.lavorato)+'</b>',stimato:'<b>'+tempo(x.stimato)+'</b>',log:'<b>restano '+tempo(x.restano)+'</b>'}}
+  stima:fine?'fine '+fine:'',lavorato:'<b>'+tempo(x.lavorato)+'</b>',stimato:'<b>'+tempo(x.stimato)+'</b>',log:'<b>restano '+tempo(x.stima_secondi)+'</b> (tempo di calendario)'}}
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',pie:pieLavori,conta:document.getElementById('conta'),clic:function(){}});
 function mmss(s){if(s==null)return '';s=Math.round(s);var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m?m+' min '+(s%60)+' s':s+' s'}
 var N_LAVORI=100000,TOT_LAVORI=0;
