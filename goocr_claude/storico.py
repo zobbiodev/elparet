@@ -97,6 +97,7 @@ def confronto_dispositivi(giorni=14):
                                     method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza', 'goocr_claude.pulizia'])
           .values_list('method', 'started_at', 'done_at', 'messages'))
     rx = re.compile(r'goocr: dispositivo (\S+)')
+    rx_fasi = re.compile(r'goocr: tempi rete=([\d.]+) s vettorizzazione=([\d.]+) s pagine=(\d+)')
     for metodo, inizio, fine, msg in qs.iterator():
         if not fine:
             continue
@@ -111,6 +112,12 @@ def confronto_dispositivi(giorni=14):
                 continue
             dispositivo = nome_dispositivo(m.group(1))
         dati.setdefault((metodo.rsplit('.', 1)[-1], dispositivo), []).append(durata)
+        # sottofasi della segmentazione: rete neurale (GPU o CPU) e vettorizzazione (CPU), per pagina
+        m2 = rx_fasi.search(msg or '')
+        if m2 and metodo.endswith('segment'):
+            pagine = max(1, int(m2.group(3)))
+            dati.setdefault(('rete', dispositivo if dispositivo in ('CPU', 'GPU') else 'CPU'), []).append(float(m2.group(1)) / pagine)
+            dati.setdefault(('vettorizzazione', 'CPU'), []).append(float(m2.group(2)) / pagine)
     return sorted((metodo, disp, len(v), round(statistics.median(v), 1)) for (metodo, disp), v in dati.items())
 
 
