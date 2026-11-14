@@ -898,10 +898,12 @@ def _sottomenu():
 
 def _confronto_html():
     """v13 (R3): velocità CPU e GPU per tipo di lavoro, ultimi 14 giorni."""
-    from .storico import confronto_dispositivi
+    from .storico import confronto_dispositivi, memoria_segmentazione
     righe = confronto_dispositivi()
     if not righe:
         return ''
+    mem = memoria_segmentazione()
+    riga_mem = (f'<p class="small"><b>Memoria di picco per processo di segmentazione:</b> mediana {mem["mediana"]} MB, massimo {mem["massimo"]} MB ({mem["campioni"]} lavori)</p>' if mem else '')
     # la catena di montaggio: ogni fase parte dalla precedente
     ordine = [('segment', '1. Segmentazione (totale)'), ('rete', '1a. Rete neurale (segmentazione)'),
               ('vettorizzazione', '1b. Vettorizzazione (CPU)'), ('pulizia', '2. Pulizia pagina'),
@@ -921,6 +923,7 @@ def _confronto_html():
     return ('<h2 style="font-size:16px">Prestazioni (ultimi 14 giorni)</h2><div class="card flat" style="overflow-x:auto"><table>'
             '<thead><tr><th>Fase</th><th class="num">CPU · mediana per pagina</th><th class="num">GPU · mediana per pagina</th></tr></thead>'
             f'<tbody>{corpo}</tbody></table></div>'
+            + riga_mem +
             '<p class="small"><b>Catena di montaggio:</b> 1 (1a rete, 1b vettorizzazione) → 2 → 3 → 4. Una fase vale solo se è più recente di quella che la precede.</p>'
             '<p class="muted small">Mediana per pagina, esclusi i lavori oltre 20 minuti (sospesi). L\'indicizzazione lavora su database e testo: non usa la scheda video.</p>')
 
