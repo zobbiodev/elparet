@@ -22,8 +22,9 @@ def riprendi_sospesi():
 
 @shared_task(name='goocr_claude.priorita')
 def trascrizione_prioritaria():
-    from .priorita import accoda
+    from .priorita import accoda, riordina
     try:
+        riordina()
         return accoda()
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'

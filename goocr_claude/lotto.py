@@ -55,7 +55,8 @@ def progetti(request):
     js = r"""
 var E=ELP.esc,msg=document.getElementById('msg'),un=document.getElementById('unisci');
 function sw(r,k){return '<label class="small" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;line-height:1"><input type="checkbox" style="margin:0" data-op="'+k+'"'+(r[k]?' checked':'')+(r.mio?'':' disabled')+'> '+(r[k]?'accesa':'spenta')+'</label>'}
-var COLS=[{k:'nome',n:'Comune',cls:'p'},{k:'documenti',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segmentate',n:'Segmentate',cls:'num'},{k:'trascritte',n:'Trascritte',cls:'num'},{k:'corrette',n:'Corrette a mano',cls:'num'},{k:'eventi',n:'Eventi indicizzati',cls:'num'},
+function pri(r){var o=['normale','alta','massima'];return '<select data-op="priorita"'+(r.mio?'':' disabled')+' style="font-size:12px">'+o.map(function(x){return '<option value="'+x+'"'+(r.priorita===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'}
+var COLS=[{k:'nome',n:'Comune',cls:'p'},{k:'priorita',n:'Priorità',html:pri},{k:'documenti',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segmentate',n:'Segmentate',cls:'num'},{k:'trascritte',n:'Trascritte',cls:'num'},{k:'corrette',n:'Corrette a mano',cls:'num'},{k:'eventi',n:'Eventi indicizzati',cls:'num'},
  {k:'nritagli',n:'Riquadri salvati',cls:'num'},{k:'ritagli_t',n:'Ritagli',html:function(r){return sw(r,'ritagli')}},{k:'strisce_t',n:'Strisce',html:function(r){return sw(r,'strisce')}}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),scelta:true,
  azioni:function(r){return r.mio?'<button class="icon-btn" data-azione="nome" title="Rinomina" style="width:22px;height:22px"><span class="ms" style="font-size:16px">edit</span></button>':''},
@@ -68,7 +69,7 @@ var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:
    if(!confirm('Spostare '+nd+' registri da '+alt.map(function(r){return '«'+r.nome+'»'}).join(', ')+' in «'+dn.nome+'»?\nIl nome del comune nell\'archivio diventa quello di destinazione. I comuni svuotati vengono eliminati (i registri no). Non si torna indietro con un clic.'))return;
    ELP.post('/progetti/unisci.json',{ids:sc.map(function(r){return r.id}),dest:d}).then(function(x){tab.scelti={};un.innerHTML='';fine(x)})}},
  clic:function(r){location.href='/documenti/?progetto='+r.id}});
-document.getElementById('tab').addEventListener('change',function(e){var t=e.target;if(!t.dataset.op)return;var r=tab.righe[+t.closest('tr').dataset.i],o={id:r.id};o[t.dataset.op]=t.checked;
+document.getElementById('tab').addEventListener('change',function(e){var t=e.target;if(!t.dataset.op)return;var r=tab.righe[+t.closest('tr').dataset.i],o={id:r.id};o[t.dataset.op]=t.type==='checkbox'?t.checked:t.value;
  ELP.post('/progetti/modifica.json',o).then(fine)});
 function fine(x){if(x&&x.messaggio)msg.innerHTML='<span class="snack">'+E(x.messaggio)+'</span>';carica()}
 function carica(){fetch('/progetti/dati.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
@@ -118,7 +119,8 @@ def progetti_dati(request):
               'nritagli': nrit.get(p.pk, '') or '', 'segmentate': flusso.get(p.pk, {}).get('segmentate', 0),
               'trascritte': flusso.get(p.pk, {}).get('trascritte', 0), 'corrette': flusso.get(p.pk, {}).get('corrette', 0),
               'ritagli': bool(op.get(p.pk) and op[p.pk].ritagli),
-              'strisce': bool(op.get(p.pk) and op[p.pk].strisce), 'mio': _mio(p, request.user)}
+              'strisce': bool(op.get(p.pk) and op[p.pk].strisce), 'priorita': op[p.pk].priorita if op.get(p.pk) else 'normale',
+              'mio': _mio(p, request.user)}
              for p in _progetti(request.user)]
     return JsonResponse({'righe': righe})
 
@@ -141,6 +143,9 @@ def progetti_modifica(request):
         p.save()
         allinea_comune(p)
         return JsonResponse({'messaggio': f'«{vecchio}» ora si chiama «{nome}».'})
+    if 'priorita' in d:
+        o = imposta(p.pk, priorita=d['priorita'])
+        return JsonResponse({'messaggio': f'«{p.name}»: priorità {o.priorita}. Le pagine in attesa di questo comune passano avanti.'})
     o = imposta(p.pk, **{k: d[k] for k in ('ritagli', 'strisce') if k in d})
     acc = [n for n, v in (('ritagli', o.ritagli), ('strisce', o.strisce)) if v]
     return JsonResponse({'messaggio': f'«{p.name}»: pulizia dopo la segmentazione ' + (('accesa per ' + ' e '.join(acc)) if acc else 'spenta') + '.'})

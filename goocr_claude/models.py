@@ -98,6 +98,7 @@ class OpzioniProgetto(models.Model):
     progetto = models.OneToOneField('core.Project', on_delete=models.CASCADE, related_name='+')
     ritagli = models.BooleanField(default=False)      # riapplica i riquadri salvati
     strisce = models.BooleanField(default=False)      # togli da sola la colonna della pagina accanto
+    priorita = models.CharField(max_length=10, default='normale')   # normale, alta, massima: ordine delle trascrizioni in attesa
 
 
 class Interesse(models.Model):
