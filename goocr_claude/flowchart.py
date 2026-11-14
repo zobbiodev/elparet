@@ -5,7 +5,9 @@ import html
 W, H = 1200, 600
 LABEL_W = 96            # colonna con il nome della corsia
 BW, PASSO, X0 = 124, 134, 112
-CORSIE = [('Utente', 30, 110), ('CPU', 150, 130), ('GPU', 290, 110), ('Archivio', 410, 80)]
+CORSIE = [('Utente', 30, 110), ('CPU', 150, 130), ('GPU', 290, 110), ('Archivio', 410, 80), ('Consultazione', 490, 80)]
+# riquadri di sola consultazione: vanno alla loro pagina esistente, non a una pagina attività
+PAGINA_DIRETTA = {'albero': '/goocr/claude/albero/', 'interesse': '/interesse/', 'stat': '/statistiche/'}
 
 
 def _x(col):
@@ -53,7 +55,9 @@ def flowchart_svg(medie=None):
     box = {}
     def add(nome, col, y, h, *args, **kw):
         s, geo = _box(col, y, h, *args, **kw)
-        e.append(s); box[nome] = geo
+        # ogni riquadro è un collegamento alla sua pagina di consultazione ed esecuzione
+        dove = PAGINA_DIRETTA.get(nome, f'/goocr/claude/attivita/{nome}/')
+        e.append(f'<a href="{dove}" style="cursor:pointer">{s}</a>'); box[nome] = geo
 
     add('carico', 0, y_u, h_u, 'Caricamento', 'zip Antenati o upload', 'pagine grezze', 'n.d.', 'umano')
     add('conv', 1, y_c, h_c, 'Conversione', 'pagina grezza', 'immagine', 'n.d.')
@@ -68,6 +72,10 @@ def flowchart_svg(medie=None):
     add('arch', 7, y_a, h_a, 'Archivio', 'eventi e persone', 'ricerca, albero, Excel', 'istantaneo', 'nota')
     add('corr', 6, y_u, h_u, 'Correzione a mano', 'editor di pagina', 'letture corrette', 'manuale', 'umano')
     add('addes', 4, y_u, h_u, 'Addestramento', '256 righe nuove', 'modello nuovo', 'ore (GPU)', 'umano')
+    y_v, h_v = CORSIE[4][1], CORSIE[4][2]
+    add('albero', 3, y_v, h_v, 'Albero', 'eventi e persone', 'albero genealogico', 'istantaneo', 'nota')
+    add('interesse', 4, y_v, h_v, 'Interesse', 'archivio', 'pagine di interesse', 'istantaneo', 'nota')
+    add('stat', 5, y_v, h_v, 'Statistiche', 'archivio', 'grafici e conteggi', 'istantaneo', 'nota')
 
     def ch(a, b):
         e.append(_freccia(box[a], box[b]))
