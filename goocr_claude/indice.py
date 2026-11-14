@@ -96,7 +96,7 @@ def _indicizza_pagina(doc, part, info, meta, tipo, viste):
             ev.numero_atto = r['atto'] or None
             ev.luogo = fonte.comune
             ev.avvisi = r['avvisi'][:500]
-            ev.righe = r['id_righe'][:300]
+            ev.righe = (r.get('righe_ids') or r['id_righe'])[:300]
             ev.trascrizione = r['trascrizione'][:200]
             ev.save()
             ev.persone.all().delete()

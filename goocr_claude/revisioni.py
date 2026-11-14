@@ -70,6 +70,28 @@ def _scheda_video():
         'carica();})();</script></section>')
 
 
+def _scheda_segmentazioni():
+    """Interruttore della segmentazione: spento, il worker di celery-main non prende nuove pagine."""
+    from .segmentazioni import in_pausa
+    stato = 'in pausa' if in_pausa() else 'attive'
+    return (
+        '<section class="card" style="max-width:1000px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Segmentazione</h2>'
+        '<p class="small muted">Spento, il worker non prende nuove pagine da segmentare; quelle in corso finiscono. '
+        'Non ferma il container: si può riprendere in qualsiasi momento. Se il worker si riavvia, '
+        'lo stato resta quello impostato qui finché non lo cambi di nuovo.</p>'
+        f'<p>Stato: <b id="seg-stato">{stato}</b> '
+        '<button id="seg-btn" class="btn" type="button">Cambia</button> '
+        '<span id="seg-msg" class="small muted"></span></p>'
+        '<script>(function(){var b=document.getElementById("seg-btn"),s=document.getElementById("seg-stato"),'
+        'm=document.getElementById("seg-msg");function vedi(d){s.textContent=d.pausa?"in pausa":"attive";m.textContent=d.messaggio||""}'
+        'b.addEventListener("click",function(){var vuole=s.textContent!=="in pausa";'
+        'fetch("/goocr/claude/segmentazioni.json",{method:"POST",credentials:"same-origin",'
+        'headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify({pausa:vuole})})'
+        '.then(function(r){return r.json()}).then(vedi).catch(function(e){m.textContent="Errore: "+e})});})();</script>'
+        '</section>')
+
+
 def impostazioni(request):
     righe = ''.join(
         f'<tr><td class="muted">{html.escape(d)}</td><td><code>{html.escape(r)}</code></td>'
@@ -81,4 +103,4 @@ def impostazioni(request):
         f'<p class="small muted">{len(REVISIONI)} revisioni di elParet, dalla più recente.</p>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Revisione</th><th>Descrizione</th></tr></thead>'
         f'<tbody>{righe}</tbody></table></div></section>')
-    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_video() + corpo)
+    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_segmentazioni() + _scheda_video() + corpo)

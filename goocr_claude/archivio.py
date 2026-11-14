@@ -201,8 +201,12 @@ def evento(request, pk):
 @login_required
 def excel(request):
     from .excel import crea_vista
-    g = request.GET
-    dati = crea_vista(request.user, g.get('q', ''), int(g.get('interesse') or 0), False, request.build_absolute_uri('/')[:-1])
+    g = request.POST if request.method == 'POST' else request.GET
+    ids = None
+    if 'ids' in g:                                    # solo le righe visibili dopo i filtri di colonna
+        ids = {int(x) for x in g.get('ids', '').split(',') if x.strip().isdigit()}
+    dati = crea_vista(request.user, g.get('q', ''), int(g.get('interesse') or 0), False,
+                      request.build_absolute_uri('/')[:-1], None, ids)
     nome = 'elParet_' + timezone.localtime().strftime('%Y%m%d_%H%M') + '.xlsx'
     resp = HttpResponse(dati, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = f'attachment; filename="{nome}"'

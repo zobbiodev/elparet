@@ -84,7 +84,7 @@ var COLS=[{k:'tipo',n:'Tipo'},{k:'data',n:'Data',tipo:'data'},{k:'cognome',n:'Co
 var selInt=document.getElementById('int');selInt.value=ELP.ls('elp_interesse','0');selInt.onchange=function(){ELP.ss('elp_interesse',selInt.value);carica()};
 var caricoAt=Date.now();
 function carica(){caricoAt=Date.now();fetch('/archivio/dati.json?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- document.getElementById('stat').textContent=d.stat;document.getElementById('var').textContent=d.varianti.length?'varianti: '+d.varianti.join(', '):'';
+ document.getElementById('stat').textContent=d.stat;var av=document.getElementById('avviso');if(av){av.textContent=d.avviso||'';av.hidden=!d.avviso};document.getElementById('var').textContent=d.varianti.length?'varianti: '+d.varianti.join(', '):'';
  document.getElementById('xls').href='/archivio/excel/?q='+encodeURIComponent(q.value)+'&interesse='+selInt.value;tab.dati(d.righe)})}
 var xImg=document.getElementById('xls-img');xImg.checked=ELP.ls('elp_xls_img','')==='1';xImg.onchange=function(){ELP.ss('elp_xls_img',xImg.checked?'1':'')};
 var xT=null;function xStato(x){var m=document.getElementById('msg');
@@ -92,8 +92,12 @@ var xT=null;function xStato(x){var m=document.getElementById('msg');
   clearTimeout(xT);xT=setTimeout(function(){fetch('/archivio/excel/immagini.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(xStato)},3000)}
  else if(x.stato==='fatto'){m.innerHTML='<div class="snack">Excel con le immagini pronto ('+x.mb+' MB, '+x.secondi+' s). <a style="color:inherit" href="/archivio/excel/immagini.json?scarica=1">Scarica</a></div>';location.href='/archivio/excel/immagini.json?scarica=1'}
  else if(x.stato==='errore')m.innerHTML='<div class="snack">Excel non riuscito: '+ELP.esc(x.messaggio)+'</div>'}
-document.getElementById('xls').onclick=function(ev){if(!xImg.checked)return;ev.preventDefault();
- ELP.post('/archivio/excel/immagini.json',{q:q.value,interesse:selInt.value}).then(xStato)};
+document.getElementById('xls').onclick=function(ev){ev.preventDefault();
+ var ids=tab.visibili.map(function(r){return r.id});
+ if(xImg.checked){ELP.post('/archivio/excel/immagini.json',{q:q.value,interesse:selInt.value,ids:ids}).then(xStato);return}
+ var f=document.createElement('form');f.method='POST';f.action='/archivio/excel/';
+ [['csrfmiddlewaretoken',ELP.csrf()],['q',q.value],['interesse',selInt.value],['ids',ids.join(',')]].forEach(function(p){var i=document.createElement('input');i.type='hidden';i.name=p[0];i.value=p[1];f.appendChild(i)});
+ document.body.appendChild(f);f.submit();f.remove()};
 function dettaglio(r,td){td.innerHTML='<span class="muted">carico…</span>';
  fetch('/archivio/evento/'+r.id+'.json',{credentials:'same-origin'}).then(function(x){return x.json()}).then(function(d){disegna(d,td)})}
 function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
@@ -223,6 +227,7 @@ carica();
 def archivio(request):
     corpo = (
         '<div class="col"><div class="row wrap" style="align-items:baseline"><h1>Archivio</h1><span class="muted small" id="stat"></span></div>'
+        '<div id="avviso" style="color:#c62828;font-weight:600" hidden></div>'
         '<div id="msg"></div>'
         '<form class="card row wrap" id="cerca"><div class="search-field"><span class="ms">search</span>'
         '<input id="q" placeholder="Cognome e nome (trova anche le varianti)" autofocus></div>'
@@ -250,7 +255,12 @@ def _persone(e):
 def archivio_dati(request):
     lista, righe, varianti = righe_archivio(request.user, request.GET.get('q', ''), int(request.GET.get('interesse') or 0))
     stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').order_by().annotate(n=Count('pk')).order_by('tipo'))
-    return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
+    avviso = ''
+    if len(lista) >= LIMITE_ARCHIVIO:
+        avviso = (f'Attenzione: sono mostrate solo le prime {LIMITE_ARCHIVIO} righe. '
+                  'Restringi con la ricerca o con il filtro Documento per vedere le altre.')
+    return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'avviso': avviso,
+                         'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
 
 
 # colonne della vista Archivio: le stesse nella pagina e nell'Excel
@@ -260,7 +270,11 @@ COLONNE_ARCHIVIO = [('tipo', 'Tipo'), ('data', 'Data'), ('cognome', 'Cognome'), 
                     ('interesse', 'Interesse'), ('perche', 'Perché')]
 
 
-def righe_archivio(user, q='', liv=0, limite=5000):
+LIMITE_ARCHIVIO = 100000   # oltre questo numero di righe la vista mostra un avviso in rosso
+# con 5000 le righe dei registri con anni più bassi tagliavano fuori gli altri (es. Battesimi: 231 su 1011)
+
+
+def righe_archivio(user, q='', liv=0, limite=LIMITE_ARCHIVIO):
     """Gli eventi e le righe della vista Archivio (per la pagina e per l'Excel)."""
     from .interesse import STELLE, per_eventi, per_pagine
     from .models import Interesse, InteresseEvento
@@ -286,7 +300,7 @@ def righe_archivio(user, q='', liv=0, limite=5000):
                       'comune': f.comune, 'foglio': e.foglio or '', 'atto': e.numero_atto or '',
                       'vparte': f.parte_id or '', 'vdoc': f.documento_id or '',
                       'vcomune': (f.documento.project_id if f.documento_id else '') or '',
-                      'documento': f.registro, 'pagina': f'p.{f.pagina} · {f.tipo_pagina}'.rstrip(' ·'), 'note': e.avvisi,
+                      'documento': f.registro, 'pagina': str(f.pagina) if f.pagina else '', 'note': e.avvisi,
                       **_interesse_riga(ie.get(e.chiave), ip.get(f.parte_id), STELLE)})
     return lista, righe, varianti
 
@@ -314,7 +328,8 @@ t0 = time.time()
 def av(i, n):
     cache.set(K, {'stato': 'in corso', 'fatti': i, 'totale': n, 'inizio': t0}, 86400)
 try:
-    dati = crea_vista(u, os.environ.get('ELP_Q', ''), int(os.environ.get('ELP_INT') or 0), True, os.environ.get('ELP_BASE', ''), av)
+    ids = {int(x) for x in os.environ.get('ELP_IDS', '').split(',') if x.strip().isdigit()} if os.environ.get('ELP_FILTRATO') else None
+    dati = crea_vista(u, os.environ.get('ELP_Q', ''), int(os.environ.get('ELP_INT') or 0), True, os.environ.get('ELP_BASE', ''), av, ids)
     open(os.environ['ELP_FILE'], 'wb').write(dati)
     cache.set(K, {'stato': 'fatto', 'mb': round(len(dati) / 1048576, 1), 'secondi': round(time.time() - t0)}, 86400)
 except Exception as e:
@@ -353,8 +368,10 @@ def excel_immagini(request):
         st = {'stato': 'in corso', 'fatti': 0, 'totale': 0, 'inizio': time.time()}
         cache.set(k, st, 86400)
         py = shutil.which('python3') or shutil.which('python') or 'python'
+        ids = d.get('ids')
         env = dict(os.environ, ELP_UTENTE=str(request.user.pk), ELP_CODICE=_CODICE_EXCEL, ELP_Q=str(d.get('q', '')),
                    ELP_INT=str(int(d.get('interesse') or 0)), ELP_FILE=_file_excel(request.user),
+                   ELP_FILTRATO='1' if ids is not None else '', ELP_IDS=','.join(str(int(x)) for x in (ids or [])),
                    ELP_BASE=request.build_absolute_uri('/')[:-1])
         subprocess.Popen(['sh', '-c', f'nohup {py} manage.py shell -c "$ELP_CODICE" >/tmp/elparet_excel.log 2>&1 &'],
                          cwd=_cartella_manage(), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
