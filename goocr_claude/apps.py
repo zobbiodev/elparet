@@ -29,7 +29,7 @@ class GoocrClaudeConfig(AppConfig):
         try:
             urls = import_module(settings.ROOT_URLCONF)
             if not getattr(urls, '_goocr_claude', False):
-                from . import archivio, interesse, lotto, pagine, statistiche
+                from . import archivio, interesse, lotto, pagine, statistiche, trascritto
                 urls.urlpatterns[0:0] = [
                     path('', pagine.archivio, name='elparet-home'),        # la home diventa l'archivio
                     path('archivio/dati.json', pagine.archivio_dati),
@@ -62,6 +62,7 @@ class GoocrClaudeConfig(AppConfig):
                     path('documenti/<int:pk>/', pagine.pagine, name='elparet-pagine'),
                     path('documenti/<int:pk>/dati.json', pagine.pagine_dati),
                     path('documenti/<int:pk>/strisce.json', pagine.strisce_documento),
+                    path('documenti/<int:pk>/trascritto.docx', lambda r, pk: trascritto.scarica(r, pagine._doc(r, pk))),
                     path('documenti/<int:pk>/pagina/<int:part_pk>/striscia.json', pagine.striscia_pagina),
                     path('documenti/<int:pk>/pagina/<int:part_pk>/ritaglia/', pagine.ritaglia),
                     path('documenti/<int:pk>/pagina/<int:part_pk>/ritaglia/dati.json', pagine.ritaglia_dati),
