@@ -166,7 +166,7 @@ def _anteprima_html(request, pagine, ambito, p):
     pks = [pg.pk for pg in pagine]
     righe = {x['line__document_part']: x['n'] for x in
              LineTranscription.objects.filter(line__document_part__in=pks, transcription__name='Claude')
-             .exclude(content='').values('line__document_part').annotate(n=Count('pk'))}
+             .exclude(content='').values('line__document_part').order_by().annotate(n=Count('pk'))}
     registri = len({pg.document_id for pg in pagine})
     totale_righe = sum(righe.values())
     nascosti = ''.join(f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'

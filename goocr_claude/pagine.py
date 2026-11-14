@@ -237,7 +237,7 @@ def _persone(e):
 @login_required
 def archivio_dati(request):
     lista, righe, varianti = righe_archivio(request.user, request.GET.get('q', ''), int(request.GET.get('interesse') or 0))
-    stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').annotate(n=Count('pk')).order_by('tipo'))
+    stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').order_by().annotate(n=Count('pk')).order_by('tipo'))
     return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
 
 
@@ -505,7 +505,7 @@ def _cognomi_comune(doc):
         qs = Persona.objects.exclude(cognome='')
         qs = qs.filter(evento__fonte__documento__project_id=pid) if pid else qs.filter(evento__fonte__documento=doc)
         d = {}
-        for c, n in qs.values_list('cognome').annotate(n=Count('pk')):
+        for c, n in qs.values_list('cognome').order_by().annotate(n=Count('pk')):
             c = (c or '').strip()
             if len(c) > 1:
                 d[c] = d.get(c, 0) + n
@@ -620,10 +620,10 @@ def evento_dati(request, pk):
 def _statistiche(doc):
     """Per pagina: righe, trascrizioni presenti, confidenza media del kraken più recente."""
     from core.models import Line, LineTranscription
-    righe = dict(Line.objects.filter(document_part__document=doc).values_list('document_part').annotate(n=Count('pk')))
+    righe = dict(Line.objects.filter(document_part__document=doc).values_list('document_part').order_by().annotate(n=Count('pk')))
     tr = {}
     for x in (LineTranscription.objects.filter(line__document_part__document=doc).exclude(content='')
-              .values('line__document_part', 'transcription__name').annotate(n=Count('pk'), c=Avg('avg_confidence'))):
+              .values('line__document_part', 'transcription__name').order_by().annotate(n=Count('pk'), c=Avg('avg_confidence'))):
         tr.setdefault(x['line__document_part'], {})[x['transcription__name']] = (x['n'], x['c'])
     return righe, tr
 
@@ -712,7 +712,7 @@ def _dati_documenti(docs):
 def documenti_dati(request):
     from .models import Fonte
     eventi = dict(Evento.objects.filter(fonte__documento__in=_documenti(request.user))
-                  .values_list('fonte__documento').annotate(n=Count('pk')))
+                  .values_list('fonte__documento').order_by().annotate(n=Count('pk')))
     righe, tot = [], 0
     docs = _documenti(request.user)
     nome_prog = ''
@@ -840,7 +840,7 @@ def pagine_dati(request, pk):
     doc = _doc(request, pk)
     righe_n, tr = _statistiche(doc)
     tipi = _tipi_pagina(doc)
-    eventi = dict(Evento.objects.filter(fonte__parte__document=doc).values_list('fonte__parte').annotate(n=Count('pk')))
+    eventi = dict(Evento.objects.filter(fonte__parte__document=doc).values_list('fonte__parte').order_by().annotate(n=Count('pk')))
     from .interesse import per_pagine
     ip = per_pagine(doc.parts.values_list('pk', flat=True))
     out = []
