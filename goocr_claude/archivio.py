@@ -105,7 +105,7 @@ def home(request):
                   f'<td>{html.escape(v["coniuge"])}</td><td>{e.foglio or ""}</td><td>{e.numero_atto or ""}</td>'
                   f'<td class="muto">{html.escape(e.fonte.registro.replace("Sale_con_Marasino_", ""))} p.{e.fonte.pagina}</td>'
                   f'<td><a href="{e.fonte.link}">immagine</a></td><td class="muto">{html.escape(e.avvisi)}</td></tr>')
-    stat = ' · '.join(f'{d["tipo"]}: {d["n"]}' for d in _eventi(request.user).values('tipo').annotate(n=Count('pk')).order_by('tipo')) or 'archivio vuoto: premi "Aggiorna l\'indice"'
+    stat = ' · '.join(f'{d["tipo"]}: {d["n"]}' for d in _eventi(request.user).values('tipo').order_by().annotate(n=Count('pk')).order_by('tipo')) or 'archivio vuoto: premi "Aggiorna l\'indice"'
     opt = ''.join(f'<option{" selected" if t == tipo else ""}>{t}</option>' for t in TIPI)
     filtro = request.GET.urlencode()
     corpo = (
