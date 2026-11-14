@@ -168,11 +168,21 @@ var GG=['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','saba
 function ora(){var d=new Date();document.getElementById('orologio').textContent=GG[d.getDay()]+' '+p2(d.getDate())+'/'+p2(d.getMonth()+1)+'/'+d.getFullYear()+' '+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())}
 ora();setInterval(ora,1000);
 // lavori in corso: numero nella scheda
-function badge(){fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- var b=document.getElementById('foot-lavori');if(!b)return;
- if(!(d.in_corso||d.in_coda)){b.textContent='nessun lavoro in coda';return}
- var e=d.eta_secondi,t=e==null?'':(e>=3600?' · fine tra ~'+Math.floor(e/3600)+' h '+Math.round(e%3600/60)+' min':' · fine tra ~'+Math.max(1,Math.round(e/60))+' min');
- b.textContent=d.in_corso+' in corso · '+d.in_coda+' in coda'+t}).catch(function(){})}
+function badge(){var b=document.getElementById('foot-lavori');if(!b)return;
+ var K='elp_foot';
+ function leggi(){try{return JSON.parse(localStorage.getItem(K)||'null')}catch(e){return null}}
+ function mostra(t,at){var m=Math.round((Date.now()-at)/60000);b.textContent=t+(m>=2?' · dati di '+m+' min fa':'')}
+ var c=leggi();if(c)mostra(c.t,c.at);else b.textContent='contatore in caricamento…';
+ if(badge.occupato)return;badge.occupato=true;
+ var ctl=typeof AbortController!=='undefined'?new AbortController():null;
+ var tm=setTimeout(function(){if(ctl)ctl.abort()},4000);
+ fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin',signal:ctl?ctl.signal:undefined}).then(function(r){return r.json()}).then(function(d){
+  var t;if(!(d.in_corso||d.in_coda))t='nessun lavoro in coda';
+  else{var e=d.eta_secondi,f=e==null?'':(e>=3600?' · fine tra ~'+Math.floor(e/3600)+' h '+Math.round(e%3600/60)+' min':' · fine tra ~'+Math.max(1,Math.round(e/60))+' min');
+   t=d.in_corso+' in corso · '+d.in_coda+' in coda'+f}
+  var at=Date.now();try{localStorage.setItem(K,JSON.stringify({t:t,at:at}))}catch(x){}
+  mostra(t,at)
+ }).catch(function(){var c2=leggi();if(c2)mostra(c2.t,c2.at)}).then(function(){clearTimeout(tm);badge.occupato=false})}
 badge();setInterval(badge,10000);
 })();
 
