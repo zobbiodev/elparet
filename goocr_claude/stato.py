@@ -71,9 +71,9 @@ def _addestramenti(user):
 def stato(request):
     from reporting.models import TaskReport
     try:
-        n = max(1, min(5000, int(request.GET.get('n', 60))))
+        n = max(1, min(100000, int(request.GET.get('n', 100000))))
     except ValueError:
-        n = 60
+        n = 100000
     ora = timezone.now()
     tutti = TaskReport.objects.filter(user=request.user)
     attivi = tutti.filter(workflow_state__in=(0, 1))
@@ -144,7 +144,7 @@ def stato(request):
         'percento': round(100 * len(fatti) / totale) if totale else 0,
         'eta_secondi': int(eta) if eta is not None else None,
         'trascorso_secondi': int((ora - inizio).total_seconds()) if inizio else None,
-        'lavori': [voce(r) for r in reversed(lotto)][:n],
+        'lavori': [voce(r) for r in lotto][:n],   # dal primo in coda (in alto) all'ultimo (in fondo)
         'totale_lavori': totale,
         'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
                   'errori': len(errori), 'stima_secondi': int((sum(media_di(r) for r in in_coda) + sum(stima[r.pk] for r in in_corso)) / conc),
