@@ -31,15 +31,15 @@ def _parte(user, part_pk):
 def _testo_migliore(part_pk):
     """Per ogni riga: la lettura da mostrare (manuale, poi Oracolo, poi modello) e il nome della sua trascrizione."""
     from core.models import LineTranscription
-    from .pagine import priorita
+    from .pagine import chiave_uso
     testi = collections.defaultdict(dict)
     for lt in (LineTranscription.objects.filter(line__document_part_id=part_pk).exclude(content='')
                .select_related('transcription')):
-        testi[lt.line_id][lt.transcription.name] = lt.content
+        testi[lt.line_id][lt.transcription.name] = (lt.content, lt.version_updated_at)
     out = {}
     for riga, per_nome in testi.items():
-        nome = max(per_nome, key=priorita)
-        out[riga] = (nome, per_nome[nome])
+        nome = max(per_nome, key=lambda n: chiave_uso(n, per_nome[n][1]))
+        out[riga] = (nome, per_nome[nome][0])
     return out
 
 

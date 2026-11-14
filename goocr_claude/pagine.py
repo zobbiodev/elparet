@@ -8,7 +8,7 @@ import re
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.db.models import Avg, Count
+from django.db.models import Avg, Count, Max
 from django.http import Http404, HttpResponse, JsonResponse
 
 from .archivio import _cerca, _documenti, _eventi
@@ -38,6 +38,18 @@ def priorita(nome):
         return (2, 0)
     if nome.startswith('kraken:'):
         return (1, verticale(nome), _ver(nome))
+    return (0, 0)
+
+
+def chiave_uso(nome, quando=None):
+    """Quale trascrizione è «in uso»: Manuale > Claude > trascrizione di macchina più recente (per data, non per
+    numero di versione: un modello nuovo senza numero nel nome deve vincere su quelli vecchi)."""
+    if nome.startswith(PREFISSO_MANUALE):
+        return (3, 0)
+    if nome == 'Claude':
+        return (2, 0)
+    if nome.startswith('kraken:'):
+        return (1, quando.timestamp() if quando else 0)
     return (0, 0)
 
 
@@ -581,7 +593,7 @@ def evento_dati(request, pk):
             testi = {}
             for lt in (LineTranscription.objects.filter(line_id__in=ids).exclude(content='')
                        .exclude(transcription__name='elParet addestramento').select_related('transcription')):
-                testi.setdefault(lt.line_id, []).append((priorita(lt.transcription.name), lt.content))
+                testi.setdefault(lt.line_id, []).append((chiave_uso(lt.transcription.name, lt.version_updated_at), lt.content))
             uso = {i: max(v)[1] for i, v in testi.items()}
             rx = re.compile(re.escape(vecchio), re.I) if vecchio else None
             trovata = next((i for i in ids if rx and i in uso and rx.search(uso[i])), None)
@@ -628,8 +640,8 @@ def _statistiche(doc):
     righe = dict(Line.objects.filter(document_part__document=doc).values_list('document_part').order_by().annotate(n=Count('pk')))
     tr = {}
     for x in (LineTranscription.objects.filter(line__document_part__document=doc).exclude(content='')
-              .values('line__document_part', 'transcription__name').order_by().annotate(n=Count('pk'), c=Avg('avg_confidence'))):
-        tr.setdefault(x['line__document_part'], {})[x['transcription__name']] = (x['n'], x['c'])
+              .values('line__document_part', 'transcription__name').order_by().annotate(n=Count('pk'), c=Avg('avg_confidence'), u=Max('version_updated_at'))):
+        tr.setdefault(x['line__document_part'], {})[x['transcription__name']] = (x['n'], x['c'], x['u'])
     return righe, tr
 
 
@@ -870,7 +882,7 @@ def pagine_dati(request, pk):
     out = []
     for p in doc.parts.order_by('order').only('pk', 'order'):
         d = tr.get(p.pk, {})
-        uso = max(d, key=priorita) if d else ''
+        uso = max(d, key=lambda nome: chiave_uso(nome, d[nome][2])) if d else ''
         c = _conf(d)
         out.append({'id': p.pk, 'n': p.order + 1, 'tipo': tipi.get(p.pk, ''), 'righe': righe_n.get(p.pk, 0), 'uso': uso,
                     'conf': f'{100 * c:.1f}%'.replace('.', ',') if c is not None else '',
