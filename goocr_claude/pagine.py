@@ -959,8 +959,7 @@ def lavori(request):
         '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
         '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
         '<div class="card flat" id="tab"></div>'
-        '<div style="height:70px"></div>'
-        '<div id="tot-lavori" style="position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--surf);border-top:1px solid var(--ln);padding:8px 16px;box-shadow:0 -2px 8px rgba(0,0,0,.08)"></div>'
+
         '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
         + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
         + '<div data-sez="velocita" style="display:none">' + _confronto_html() + '</div>'
@@ -972,14 +971,17 @@ document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=functio
 document.getElementById('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){document.getElementById('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
 fetch('/goocr/claude/riavvio/',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(x){if(x.in_attesa)document.getElementById('riav-s').textContent='riavvio richiesto: attendi lo script sul server'});
-var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'comune',n:'Comune'},{k:'documento',n:'Documento'},{k:'stima',n:'Fine tra',cls:'num'},{k:'avanzamento',n:'Avanzamento'},{k:'pc',n:'%',cls:'num'},{k:'lavorato',n:'Lavorato',cls:'num'},{k:'stimato',n:'Stimato',cls:'num'},{k:'log',n:'Ultimo messaggio',cls:'muted wr'}];
-var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',conta:document.getElementById('conta'),clic:function(){}});
+var COLS=[{k:'stato',n:'Stato'},{k:'nome',n:'Lavoro',cls:'b'},{k:'comune',n:'Comune'},{k:'documento',n:'Documento'},{k:'stima',n:'Fine tra',cls:'num'},{k:'avanzamento',n:'Avanzamento'},{k:'pc',n:'%',cls:'num'},{k:'lavorato',n:'Lavorato',cls:'num'},{k:'stimato',n:'Stimato',cls:'num'},{k:'log',n:'Ultimo messaggio',cls:'muted'}];
+var SOMME={};
+function pieLavori(){var x=SOMME,fine=x.stima_secondi?new Date(Date.now()+x.stima_secondi*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+ return {stato:'<b>Totale</b>',nome:'<b>'+(x.lavori||0)+' lavori</b>',comune:'in corso '+(x.in_corso||0),documento:'in coda '+(x.in_coda||0)+' · fatti '+(x.fatti||0)+' · errori '+(x.errori||0),
+  stima:fine?'fine '+fine:'',lavorato:'<b>'+tempo(x.lavorato)+'</b>',stimato:'<b>'+tempo(x.stimato)+'</b>',log:'<b>restano '+tempo(x.restano)+'</b>'}}
+var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',pie:pieLavori,conta:document.getElementById('conta'),clic:function(){}});
 function mmss(s){if(s==null)return '';s=Math.round(s);var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m?m+' min '+(s%60)+' s':s+' s'}
 var N_LAVORI=100000,TOT_LAVORI=0;
 function tempo(s){s=Math.round(s||0);var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':m+' min'}
-function somme(x){if(!x)return'';var fine=x.stima_secondi?new Date(Date.now()+x.stima_secondi*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';return '<div class="row wrap small" style="gap:14px"><b>Totale '+x.lavori+' lavori</b><span class="muted">in corso '+x.in_corso+' · in coda '+x.in_coda+' · fatti '+x.fatti+' · errori '+x.errori+'</span><span><b>Lavorato</b> '+tempo(x.lavorato)+'</span><span><b>Stimato</b> '+tempo(x.stimato)+'</span><span><b>Restano</b> '+tempo(x.restano)+'</span><span><b>Fine stimata</b> '+(fine||'—')+'</span></div>'}
 function giro(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- TOT_LAVORI=d.totale_lavori||0;document.getElementById('tot-lavori').innerHTML=somme(d.somme);
+ TOT_LAVORI=d.totale_lavori||0;SOMME=d.somme||{};
  document.getElementById('caric-lavori').textContent=(d.lavori||[]).length?'In alto il primo lavoro in coda, in fondo l\'ultimo: la colonna «Fine tra» dice quando finisce ciascuno.':'';
  var t=function(i,v){document.getElementById(i).textContent=v};t('l-c',d.in_corso);t('l-q',d.in_coda);t('l-f',d.fatti+' di '+d.totale);t('l-e',d.errori);t('l-p',d.percento+'%');
  document.getElementById('l-bar').style.width=d.percento+'%';
