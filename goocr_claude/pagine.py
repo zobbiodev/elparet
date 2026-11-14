@@ -897,7 +897,7 @@ def _confronto_html():
     righe = confronto_dispositivi()
     if not righe:
         return ''
-    etich = {'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'indicizza': 'Indicizzazione'}
+    etich = {'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'indicizza': 'Indicizzazione', 'pulizia': 'Pulizia pagina'}
     per_lavoro = {}
     for m, d, n, t in righe:
         per_lavoro.setdefault(m, {})[d] = (n, t)
@@ -999,17 +999,17 @@ function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.header
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
 document.getElementById('gpu').onchange=function(){gpu(this.value)};
 gpu();giro();lista();setInterval(giro,3000);setInterval(lista,15000);setInterval(function(){gpu()},15000);
-var COLONNE_COMUNI=[{k:'nome',n:'Comune',cls:'b'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'ind',n:'Indicizzate',cls:'num'},{k:'coda_segm',n:'Coda segm.',cls:'num'},{k:'coda_tras',n:'Coda trasc.',cls:'num'},{k:'coda_ind',n:'Coda indice',cls:'num'},{k:'da_ind',n:'Da indicizzare',cls:'num'},{k:'in_corso',n:'In corso',cls:'num'},{k:'fine',n:'Fine stimata',cls:'num'}];
+var COLONNE_COMUNI=[{k:'nome',n:'Comune',cls:'b'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'pulite',n:'Pulite',cls:'num'},{k:'ind',n:'Indicizzate',cls:'num'},{k:'coda_segm',n:'Coda segm.',cls:'num'},{k:'coda_tras',n:'Coda trasc.',cls:'num'},{k:'coda_ind',n:'Coda indice',cls:'num'},{k:'da_ind',n:'Da indicizzare',cls:'num'},{k:'in_corso',n:'In corso',cls:'num'},{k:'fine',n:'Fine stimata',cls:'num'}];
 function pct2(a,b){return b?Math.round(100*a/b):0}
 function fineTxt(s){return s?'~'+Math.round(s/3600)+' h ('+new Date(Date.now()+s*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+')':'—'}
 document.getElementById('comuni-box').innerHTML='<div class="card flat" id="tab-comuni"></div>';
 var tabComuni=new ElTab(document.getElementById('tab-comuni'),{cols:COLONNE_COMUNI,ordina:'nome',clic:function(){},pie:function(righe){
  var s=function(k){return righe.reduce(function(a,r){return a+(r[k]||0)},0)};var pg=s('pagine'),sg=s('segmentate'),tr=s('trascritte'),sec=s('secondi_restanti');
  return {nome:'<b>Totale</b>',registri:'<b>'+s('registri')+'</b>',pagine:'<b>'+pg+'</b>',segm:'<b>'+sg+' ('+pct2(sg,pg)+'%)</b>',tras:'<b>'+tr+' ('+pct2(tr,pg)+'%)</b>',
-  ind:'<b>'+s('indicizzate')+' ('+pct2(s('indicizzate'),pg)+'%)</b>',coda_segm:'<b>'+s('coda_segm')+'</b>',coda_tras:'<b>'+s('coda_tras')+'</b>',coda_ind:'<b>'+s('coda_indice')+'</b>',da_ind:'<b>'+s('da_indicizzare')+'</b>',in_corso:'<b>'+s('in_corso')+'</b>',fine:'<b>'+fineTxt(sec)+'</b>'}}});
+  pulite:'<b>'+s('pulite')+'</b>',  ind:'<b>'+s('indicizzate')+' ('+pct2(s('indicizzate'),pg)+'%)</b>',coda_segm:'<b>'+s('coda_segm')+'</b>',coda_tras:'<b>'+s('coda_tras')+'</b>',coda_ind:'<b>'+s('coda_indice')+'</b>',da_ind:'<b>'+s('da_indicizzare')+'</b>',in_corso:'<b>'+s('in_corso')+'</b>',fine:'<b>'+fineTxt(sec)+'</b>'}}});
 function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  tabComuni.dati(d.comuni.map(function(c){return {id:c.id,nome:c.nome,registri:c.registri,pagine:c.pagine,segmentate:c.segmentate,trascritte:c.trascritte,
-  coda_segm:c.coda_segm,coda_tras:c.coda_tras,coda_indice:c.coda_indice,da_indicizzare:c.da_indicizzare,indicizzate:c.indicizzate,in_corso:c.in_corso,secondi_restanti:c.secondi_restanti,ind:c.indicizzate+' ('+pct2(c.indicizzate,c.pagine)+'%)',coda_ind:c.coda_indice,da_ind:c.da_indicizzare,
+  coda_segm:c.coda_segm,coda_tras:c.coda_tras,coda_indice:c.coda_indice,da_indicizzare:c.da_indicizzare,indicizzate:c.indicizzate,in_corso:c.in_corso,secondi_restanti:c.secondi_restanti,ind:c.indicizzate+' ('+pct2(c.indicizzate,c.pagine)+'%)',coda_ind:c.coda_indice,da_ind:c.da_indicizzare,pulite:c.pulite,
   segm:c.segmentate+' ('+pct2(c.segmentate,c.pagine)+'%)',tras:c.trascritte+' ('+pct2(c.trascritte,c.pagine)+'%)',fine:fineTxt(c.secondi_restanti)}}))})}
 comuni();setInterval(comuni,10000);
 """

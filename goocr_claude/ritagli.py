@@ -6,6 +6,8 @@ chiama pulisci(): se il progetto ha le opzioni accese, toglie le righe fuori dal
 striscia della pagina accanto riconosciuta in automatico. Le opzioni sono spente di base."""
 import logging
 
+from django.utils import timezone
+
 log = logging.getLogger(__name__)
 MARGINE = 4      # pixel lasciati tra la striscia e il riquadro
 
@@ -108,6 +110,23 @@ def pulisci(part):
     return 'elParet: tolte ' + ', '.join(cosa) + ' righe'
 
 
+def registra_fase(part, task_id, msg, inizio):
+    """La pulizia come fase: una riga di Lavori per pagina (fatta, con i suoi tempi), solo se il progetto la usa."""
+    from reporting.models import TaskReport
+    from django.utils import timezone
+    rit, stri = opzioni(part.document.project_id) if part.document.project_id else (False, False)
+    if not (rit or stri):
+        return
+    seg = TaskReport.objects.filter(task_id=task_id).first()
+    if seg is None or seg.group_id is None:
+        return
+    fine = timezone.now()
+    TaskReport.objects.create(task_id=f'pulizia-{part.pk}-{task_id}', method='goocr_claude.pulizia',
+                              workflow_state=TaskReport.WORKFLOW_STATE_DONE, group=seg.group, user=seg.user,
+                              document=part.document, document_part=part, queued_at=inizio, started_at=inizio,
+                              done_at=fine, messages=msg or 'nessuna riga tolta')
+
+
 def collega_segnali():
     from celery.signals import task_postrun
 
@@ -120,6 +139,7 @@ def collega_segnali():
         for pk in [p for p in pks if p]:
             try:
                 part = DocumentPart.objects.select_related('document').get(pk=pk)
+                inizio = timezone.now()
                 msg = pulisci(part)
                 if msg:
                     log.info('%s (pagina %s)', msg, pk)
@@ -129,6 +149,7 @@ def collega_segnali():
                             t.append(msg)
                     except Exception:
                         pass
+                registra_fase(part, task_id, msg, inizio)
             except Exception:
                 log.exception('elParet: pulizia dopo la segmentazione non riuscita (pagina %s)', pk)
 

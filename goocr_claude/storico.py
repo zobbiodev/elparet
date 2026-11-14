@@ -94,7 +94,7 @@ def confronto_dispositivi(giorni=14):
     da = timezone.now() - timedelta(days=giorni)
     dati = {}
     qs = (TaskReport.objects.filter(workflow_state=3, done_at__gte=da, started_at__isnull=False,
-                                    method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza'])
+                                    method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza', 'goocr_claude.pulizia'])
           .values_list('method', 'started_at', 'done_at', 'messages'))
     rx = re.compile(r'goocr: dispositivo (\S+)')
     for metodo, inizio, fine, msg in qs.iterator():
@@ -103,7 +103,7 @@ def confronto_dispositivi(giorni=14):
         durata = (fine - inizio).total_seconds()
         if not 0 < durata < 1200:          # oltre 20 minuti: lavori sospesi, non misurano la fase
             continue
-        if metodo.endswith('indicizza'):
+        if metodo.endswith('indicizza') or metodo.endswith('pulizia'):
             dispositivo = 'CPU'
         else:
             m = rx.search(msg or '')

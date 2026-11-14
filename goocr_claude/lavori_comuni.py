@@ -57,6 +57,9 @@ def comuni_dati(request):
     progetto_di = dict(DocumentPart.objects.filter(document__in=docs).order_by().values_list('pk', 'document__project_id'))
     da_ind = collections.Counter(progetto_di.get(pk) for pk in cache.get_or_set('elparet:indice:pk_da_fare', da_indicizzare, 120)
                                  if pk in progetto_di)
+    pulite = collections.Counter(progetto_di.get(pk) for pk in set(TaskReport.objects.filter(
+        method='goocr_claude.pulizia', workflow_state=3, document_part__isnull=False).values_list('document_part_id', flat=True))
+        if pk in progetto_di)
     indicizzate = collections.Counter(progetto_di.get(pk) for pk in set(TaskReport.objects.filter(
         method='goocr_claude.indicizza', workflow_state=3, document_part__isnull=False).values_list('document_part_id', flat=True))
         if pk in progetto_di)
@@ -82,7 +85,7 @@ def comuni_dati(request):
             'id': pk, 'nome': nomi.get(pk, 'Senza comune'), 'registri': registri.get(pk, 0), 'pagine': pag,
             'segmentate': c.get('segmentate', 0), 'trascritte': c.get('trascritte', 0), 'corrette': c.get('corrette', 0),
             'coda_segm': q['segm'], 'coda_tras': q['tras'], 'coda_indice': q['indice'], 'in_corso': q['in_corso'],
-            'da_indicizzare': da_ind.get(pk, 0), 'indicizzate': indicizzate.get(pk, 0),
+            'da_indicizzare': da_ind.get(pk, 0), 'indicizzate': indicizzate.get(pk, 0), 'pulite': pulite.get(pk, 0),
             'dettaglio': [{'registro': r, 'segm': v['segm'], 'tras': v['tras'], 'in_corso': v['in_corso']}
                           for r, v in sorted(per_registro.get(pk, {}).items())],
         })

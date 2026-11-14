@@ -12,7 +12,7 @@ from django.http import Http404, JsonResponse
 from django.utils import timezone
 
 NOMI = {
-    'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'indicizza': 'Indicizzazione', 'train': 'Addestramento',
+    'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'indicizza': 'Indicizzazione', 'pulizia': 'Pulizia pagina', 'train': 'Addestramento',
     'train_from_collection': 'Addestramento', 'segtrain': 'Addestramento segmentazione',
     'segtrain_from_collection': 'Addestramento segmentazione', 'convert': 'Conversione immagine',
     'lossless_compression': 'Compressione immagine', 'generate_part_thumbnails': 'Miniature',
