@@ -441,6 +441,11 @@ def _scrivi_righe(doc, user, testi, fonte):
         lt.graphs = None
         lt.avg_confidence = None
         lt.save()
+    # una correzione a mano cambia il testo della pagina: l'indice di quella pagina va rifatto (catena)
+    from django.utils import timezone
+    from .coerenza import segna
+    for part in {line.document_part for line in Line.objects.filter(pk__in=testi.keys()).select_related('document_part')}:
+        segna(part, trascritta_il=timezone.now())
 
 
 def _evento_json(request, e):
@@ -885,7 +890,7 @@ def anteprima(request, part_pk):
 
 # ---------------------------------------------------------------- Lavori in corso
 def _sottomenu():
-    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('velocita', 'Prestazioni', 'speed'), ('storico', 'Storico', 'history')]
+    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('velocita', 'Prestazioni', 'speed'), ('flowchart', 'Flowchart', 'account_tree'), ('storico', 'Storico', 'history')]
     return ('<div class="row wrap" style="margin:6px 0 10px">' + ''.join(
         f'<button class="btn {"btn-f" if k == "corso" else "btn-o"} btn-s" data-scelta="{k}"><span class="ms">{i}</span>{n}</button>'
         for k, n, i in voci) + '</div>')
@@ -897,7 +902,8 @@ def _confronto_html():
     righe = confronto_dispositivi()
     if not righe:
         return ''
-    etich = {'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'indicizza': 'Indicizzazione', 'pulizia': 'Pulizia pagina'}
+    # la catena di montaggio: ogni fase parte dalla precedente
+    ordine = [('segment', '1. Segmentazione'), ('pulizia', '2. Pulizia pagina'), ('transcribe', '3. Trascrizione'), ('indicizza', '4. Indicizzazione')]
     per_lavoro = {}
     for m, d, n, t in righe:
         per_lavoro.setdefault(m, {})[d] = (n, t)
@@ -908,11 +914,12 @@ def _confronto_html():
         n, t = valore
         return f'<td class="num"><b>{t} s</b> <span class="muted small">· {n} lavori</span></td>'
 
-    corpo = ''.join(f'<tr><td>{etich.get(m, m)}</td>{cella(v.get("CPU"))}{cella(v.get("GPU"))}</tr>'
-                    for m, v in sorted(per_lavoro.items()))
+    corpo = ''.join(f'<tr><td>{n}</td>{cella(per_lavoro[m].get("CPU"))}{cella(per_lavoro[m].get("GPU"))}</tr>'
+                    for m, n in ordine if m in per_lavoro)
     return ('<h2 style="font-size:16px">Prestazioni (ultimi 14 giorni)</h2><div class="card flat" style="overflow-x:auto"><table>'
             '<thead><tr><th>Fase</th><th class="num">CPU · mediana per pagina</th><th class="num">GPU · mediana per pagina</th></tr></thead>'
             f'<tbody>{corpo}</tbody></table></div>'
+            '<p class="small"><b>Catena di montaggio:</b> 1 → 2 → 3 → 4. Una fase vale solo se è più recente di quella che la precede.</p>'
             '<p class="muted small">Mediana per pagina, esclusi i lavori oltre 20 minuti (sospesi). L\'indicizzazione lavora su database e testo: non usa la scheda video.</p>')
 
 
@@ -963,6 +970,8 @@ def lavori(request):
 
         '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
         + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
+        + '<div data-sez="flowchart" style="display:none"><h2 style="font-size:16px">Flusso di lavoro</h2>'
+        '<div class="card flat" style="padding:10px;overflow-x:auto">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg() + '</div></div>'
         + '<div data-sez="velocita" style="display:none">' + _confronto_html() + '</div>'
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
