@@ -22,26 +22,51 @@ REVISIONI = [
 ]
 
 
+def _nota_memoria():
+    from .storico import memoria_segmentazione
+    mem = memoria_segmentazione()
+    riga = (f'<p class="small"><b>Memoria di picco per processo di segmentazione:</b> mediana {mem["mediana"]} MB, massimo {mem["massimo"]} MB ({mem["campioni"]} lavori)</p>' if mem else '')
+    return riga + ('<p class="small"><b>Catena di montaggio:</b> 1 (1a rete, 1b vettorizzazione) → 2 → 3 → 4. '
+                   'Una fase vale solo se è più recente di quella che la precede.</p>')
+
+
 def _scheda_video():
-    from .gpu import FASI
+    """Impostazioni delle fasi: scheda video (dove c'è una scelta), metodo di calcolo del tempo e valore fisso."""
     return (
-        '<section class="card" style="max-width:900px;margin:16px auto;padding:var(--py) var(--px)">'
-        '<h2 style="margin:0 0 4px">Scheda video per fase</h2>'
-        '<p class="small muted">Ogni fase sceglie la scheda video o il processore. «Automatico» usa la scheda video, '
-        'e il processore solo mentre un addestramento è in corso (scelta più efficiente, predefinita). La scelta vale dal lavoro successivo.</p>'
-        '<div style="overflow-x:auto"><table><thead><tr><th>Fase</th><th>Scelta</th><th>Ora usa</th></tr></thead><tbody>'
-        + ''.join(
-            f'<tr><td>{html.escape(nome)}</td><td><select data-fase="{f}">'
-            '<option value="auto">automatico</option><option value="gpu">sempre scheda video</option>'
-            '<option value="cpu">sempre processore</option></select></td><td class="small" id="uso-{f}"></td></tr>'
-            for f, nome in FASI.items())
-        + '</tbody></table></div>'
-        '<script>(function(){var ops={credentials:"same-origin"};'
-        'function carica(m){var o=Object.assign({},ops);if(m){o.method="POST";o.headers={"Content-Type":"application/json","X-CSRFToken":ELP.csrf()};o.body=JSON.stringify(m)}'
-        'fetch("/goocr/claude/gpu.json",o).then(function(r){return r.json()}).then(function(d){d.fasi.forEach(function(x){'
-        'var s=document.querySelector("select[data-fase="+JSON.stringify(x.fase)+"]");if(s)s.value=x.modo;'
-        'var u=document.getElementById("uso-"+x.fase);if(u)u.textContent=(x.dispositivo==="cpu"?"processore":"scheda video")+" ("+x.motivo+")"})})}'
-        'document.querySelectorAll("select[data-fase]").forEach(function(s){s.onchange=function(){carica({fase:s.dataset.fase,modo:s.value})}});'
+        '<section class="card" style="max-width:1000px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Fasi: dispositivo e tempi</h2>'
+        '<p class="small muted">Scheda video: «automatico» usa la scheda video, e il processore solo mentre un addestramento è in corso '
+        '(più efficiente, predefinito). Tempo: «mediana 24 ore» usa la misura reale per pagina (predefinito); «valore fisso» '
+        'usa il numero che scrivi. Il tempo usato entra nelle stime di fine in Lavori e Comuni. Le misure sono mediane per pagina delle ultime 24 ore.</p>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Fase</th><th>Scheda video</th><th>Tempo</th><th>Valore fisso (s per pagina)</th>'
+        '<th class="num">Usato nelle stime</th><th class="num">Misura CPU</th><th class="num">Misura GPU</th><th class="num">Lavori misurati</th></tr></thead>'
+        '<tbody id="fasi-tb"><tr><td class="muted">caricamento…</td></tr></tbody></table></div>'
+        '<p class="small muted" id="fasi-nota"></p>'
+        + _nota_memoria() +
+        '<script>(function(){var CHIAVE_DISP={rete:"rete",vett:"vett",tras:"tra"};var DISP={},TP=null;'
+        'function ok(){return {credentials:"same-origin"}}'
+        'function post(u,corpo){var o=ok();o.method="POST";o.headers={"Content-Type":"application/json","X-CSRFToken":ELP.csrf()};o.body=JSON.stringify(corpo);'
+        'return fetch(u,o).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t)});return r.json()})}'
+        'function num(x){return x==null?"—":Number(x).toFixed(1)+" s"}'
+        'function disegna(){var tb=document.getElementById("fasi-tb");if(!TP)return;tb.innerHTML="";'
+        'TP.fasi.forEach(function(f){var tr=document.createElement("tr");var d=CHIAVE_DISP[f.fase];'
+        'var td=d?"<select data-disp=\\""+d+"\\">"+"<option value=auto>automatico</option><option value=gpu>sempre scheda video</option><option value=cpu>sempre processore</option></select>":"<span class=muted>processore</span>";'
+        'tr.innerHTML="<td>"+f.nome+"</td><td>"+td+"</td>"'
+        '+"<td><select data-tempo=\\""+f.fase+"\\"><option value=mediana>mediana 24 ore</option><option value=fisso>valore fisso</option></select></td>"'
+        '+"<td><input type=number step=0.1 min=0.01 data-fisso=\\""+f.fase+"\\" style=width:90px></td>"'
+        '+"<td class=num><b>"+num(f.usato)+"</b></td><td class=num>"+num(f.cpu)+"</td><td class=num>"+num(f.gpu)+"</td>"'
+        '+"<td class=\\"num muted small\\">"+Object.keys(f.n||{}).map(function(k){return k+" "+f.n[k]}).join(" · ")+"</td>";'
+        'tb.appendChild(tr);'
+        'tr.querySelector("[data-tempo]").value=f.metodo;var inp=tr.querySelector("[data-fisso]");inp.value=f.fisso==null?"":f.fisso;inp.disabled=f.metodo!=="fisso";'
+        'if(d){var s=tr.querySelector("[data-disp]");if(DISP[d])s.value=DISP[d].modo}})}'
+        'function carica(){fetch("/goocr/claude/tempi.json",ok()).then(function(r){return r.json()}).then(function(t){TP=t;disegna();'
+        'return fetch("/goocr/claude/gpu.json",ok()).then(function(r){return r.json()}).then(function(g){DISP={};g.fasi.forEach(function(x){DISP[x.fase]=x});disegna()})})}'
+        'document.addEventListener("change",function(e){var t=e.target;'
+        'if(t.dataset.disp){post("/goocr/claude/gpu.json",{fase:t.dataset.disp,modo:t.value}).then(carica)}'
+        'else if(t.dataset.tempo){var f=t.dataset.tempo;var inp=document.querySelector("[data-fisso=\\""+f+"\\"]");'
+        'if(t.value==="fisso"&&!inp.value){document.getElementById("fasi-nota").textContent="Scrivi il valore fisso e premi invio.";inp.disabled=false;inp.focus();return}'
+        'post("/goocr/claude/tempi.json",{fase:f,metodo:t.value,fisso:inp.value}).then(carica).catch(function(err){document.getElementById("fasi-nota").textContent=err.message})}'
+        'else if(t.dataset.fisso){post("/goocr/claude/tempi.json",{fase:t.dataset.fisso,metodo:"fisso",fisso:t.value}).then(carica).catch(function(err){document.getElementById("fasi-nota").textContent=err.message})}});'
         'carica();})();</script></section>')
 
 

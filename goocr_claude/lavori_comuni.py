@@ -20,17 +20,10 @@ TEMPO_PREDEFINITO = {'segm': 46, 'tras': 185, 'indice': 2}   # secondi per pagin
 
 
 def _tempi():
-    """Secondi medi per pagina (ultimi 14 giorni) per segmentazione e trascrizione."""
-    from django.utils import timezone
-    from reporting.models import TaskReport
-    da = timezone.now() - timedelta(days=14)
-    out = {}
-    for metodo, tipo in LAVORI.items():
-        d = [x for x in ((f - i).total_seconds() for i, f in TaskReport.objects.filter(
-            method=metodo, workflow_state=3, done_at__gte=da, started_at__isnull=False, done_at__isnull=False)
-            .order_by('-done_at').values_list('started_at', 'done_at')[:300]) if 0 < x < 1200]
-        out[tipo] = statistics.mean(d) if d else TEMPO_PREDEFINITO[tipo]
-    return out
+    """Secondi per pagina usati nelle stime (segmentazione, trascrizione, indice): vedi tempi.py."""
+    from .tempi import tempi_stima
+    t = tempi_stima()
+    return {'segm': t['segm'], 'tras': t['tras'], 'indice': t['indice']}
 
 
 def _concorrenza():
