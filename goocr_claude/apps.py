@@ -96,3 +96,8 @@ class GoocrClaudeConfig(AppConfig):
             gpu.collega_segnali()
         except Exception:
             log.exception('goocr: impossibile collegare l\'interruttore GPU')
+        try:
+            from . import fasi_segmentazione
+            fasi_segmentazione.collega_segnali()
+        except Exception:
+            log.exception('goocr: impossibile misurare le sottofasi della segmentazione')
