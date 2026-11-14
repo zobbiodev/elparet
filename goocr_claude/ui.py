@@ -339,11 +339,13 @@ def _dialog_logo():
 
 
 LATERALE_CSS = r"""
-.barra-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.barra-sub .btn{border-radius:16px;padding:4px 12px;font:500 13px Roboto,system-ui,sans-serif;cursor:pointer;text-decoration:none}
-.barra-sub .btn-o{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.75)}
-.barra-sub .btn-f{background:var(--bartx);color:var(--bar);border:1px solid var(--bartx)}
-.barra-sub .ms{font-size:17px;margin-right:4px;vertical-align:-4px}
+.appbar{position:relative}
+/* schede della barra: partono dal bordo destro del menu (--sw) e arrivano al fondo della barra, come linguette del foglio */
+.barra-sub{position:absolute;top:0;bottom:0;left:var(--sw,212px);display:flex;align-items:stretch;gap:4px;padding-top:6px;transition:left .15s}
+.barra-sub .btn{display:flex;align-items:center;border:0;margin:0;height:100%;padding:0 16px;border-radius:10px 10px 0 0;background:var(--bg2);color:var(--bar);font:500 13px Roboto,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.barra-sub .btn.btn-f{background:var(--bg);font-weight:700}
+.barra-sub .btn.btn-o{background:var(--bg2)}
+.barra-sub .ms{font-size:17px;margin-right:6px}
 .shell{display:flex;flex:1 0 auto;min-height:calc(100vh - var(--barh))}
 .side{position:sticky;top:var(--barh);height:calc(100vh - var(--barh) - 36px);width:212px;flex:0 0 212px;background:var(--surf);border-right:1px solid var(--ln);display:flex;flex-direction:column;padding:8px 8px 12px;gap:2px;overflow-y:auto;overflow-x:hidden;transition:width .15s,flex-basis .15s}
 .side.c{width:60px;flex-basis:60px;padding:8px 6px 12px}
@@ -402,8 +404,9 @@ def _laterale(scheda):
         '</aside>'
         '<script>(function(){var s=document.getElementById("side");if(!s)return;'
         'try{if(localStorage.getItem("elp_side")==="1")s.classList.add("c")}catch(e){}'
+        'function sw(){document.documentElement.style.setProperty("--sw",s.classList.contains("c")?"60px":"212px")}sw();'
         'document.getElementById("side-t").onclick=function(){var c=!s.classList.contains("c");s.classList.toggle("c",c);'
-        'try{localStorage.setItem("elp_side",c?"1":"0")}catch(e){}};})();</script>')
+        'try{localStorage.setItem("elp_side",c?"1":"0")}catch(e){}sw()};})();</script>')
 
 
 def _tabs(scheda):

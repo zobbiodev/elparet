@@ -40,6 +40,7 @@ def _durata_media(qs):
     return sum(durate) / len(durate) if durate else None
 
 
+ADDESTRAMENTI = ('core.tasks.train', 'core.tasks.segtrain', 'core.tasks.train_from_collection', 'core.tasks.segtrain_from_collection')
 LAG = 10   # kraken si ferma dopo ~10 epoche senza miglioramento (valore predefinito; la fine è una stima)
 
 
@@ -95,13 +96,15 @@ def _stato(request):
         n = 100000
     ora = timezone.now()
     tutti = TaskReport.objects.filter(user=request.user)
-    attivi = tutti.filter(workflow_state__in=(0, 1))
+    # gli addestramenti hanno la loro pagina (Addestramento): qui solo segmentazione, trascrizione, indice, ecc.
+    tutti_lavori = tutti.exclude(method__in=ADDESTRAMENTI)
+    attivi = tutti_lavori.filter(workflow_state__in=(0, 1))
     if attivi.exists():
         inizio = min(r.queued_at for r in attivi)
-        lotto = list(tutti.filter(queued_at__gte=inizio).select_related('document__project').order_by('queued_at'))
+        lotto = list(tutti_lavori.filter(queued_at__gte=inizio).select_related('document__project').order_by('queued_at'))
     else:
         inizio = None
-        lotto = list(tutti.filter(done_at__gte=ora - timedelta(minutes=10))
+        lotto = list(tutti_lavori.filter(done_at__gte=ora - timedelta(minutes=10))
                      .select_related('document__project').order_by('queued_at'))
     fatti = [r for r in lotto if r.workflow_state in FINALI]
     in_corso = [r for r in lotto if r.workflow_state == 1]

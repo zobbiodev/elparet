@@ -43,6 +43,15 @@ def sato_gpu(img, sigmas=range(1, 10, 2), black_ridges=False, dev='cuda:0'):
     return out.cpu().numpy()
 
 
+def _gpu_vett():
+    """La fase 1b (Sato) segue la sua scelta in Impostazioni: auto, gpu o cpu."""
+    try:
+        from .gpu import usa_gpu
+        return usa_gpu('vett')
+    except Exception:
+        return True
+
+
 def installa():
     """Sostituisce skimage.filters.sato con la versione su GPU, solo per la modalità 'constant' a 2 dimensioni."""
     try:
@@ -56,7 +65,7 @@ def installa():
     _ORIGINALE['sato'] = sf.sato
 
     def sato(image, sigmas=range(1, 10, 2), black_ridges=True, mode='reflect', cval=0):
-        if mode == 'constant' and np.ndim(image) == 2 and torch.cuda.is_available():
+        if mode == 'constant' and np.ndim(image) == 2 and torch.cuda.is_available() and _gpu_vett():
             try:
                 return sato_gpu(image, sigmas=sigmas, black_ridges=black_ridges).astype(np.float32)
             except Exception:
