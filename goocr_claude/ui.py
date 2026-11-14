@@ -167,8 +167,11 @@ var GG=['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','saba
 function ora(){var d=new Date();document.getElementById('orologio').textContent=GG[d.getDay()]+' '+p2(d.getDate())+'/'+p2(d.getMonth()+1)+'/'+d.getFullYear()+' '+p2(d.getHours())+':'+p2(d.getMinutes())+':'+p2(d.getSeconds())}
 ora();setInterval(ora,1000);
 // lavori in corso: numero nella scheda
-function badge(){fetch('/goocr/claude/stato.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- var b=document.getElementById('badge-lavori');if(b)b.textContent=(d.in_corso||d.in_coda)?(d.in_corso+' · '+d.in_coda+' in coda'):''}).catch(function(){})}
+function badge(){fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+ var b=document.getElementById('foot-lavori');if(!b)return;
+ if(!(d.in_corso||d.in_coda)){b.textContent='nessun lavoro in coda';return}
+ var e=d.eta_secondi,t=e==null?'':(e>=3600?' · fine tra ~'+Math.floor(e/3600)+' h '+Math.round(e%3600/60)+' min':' · fine tra ~'+Math.max(1,Math.round(e/60))+' min');
+ b.textContent=d.in_corso+' in corso · '+d.in_coda+' in coda'+t}).catch(function(){})}
 badge();setInterval(badge,10000);
 })();
 
@@ -349,7 +352,7 @@ LATERALE_CSS = r"""
 def _laterale(scheda):
     voci = ''.join(
         f'<a class="sbtn{" on" if k == scheda else ""}" href="{u}" title="{n}"><span class="ms">{i}</span>'
-        f'<span class="sl">{n}</span>' + ('<span class="badge sbadge" id="badge-lavori"></span>' if k == 'lavori' else '') + '</a>'
+        f'<span class="sl">{n}</span></a>'
         for k, n, u, i in SCHEDE)
     return (
         '<aside class="side" id="side" aria-label="Menu">'
@@ -463,7 +466,7 @@ def guscio(request, titolo, scheda, corpo, script='', legacy=False):
         + _menu_utente().replace('{{UTENTE}}', utente) +
         '<div class="shell">' + _laterale(scheda) +
         f'<main class="main guscio-main{" legacy" if legacy else ""}">{corpo}</main></div>'
-        '<footer class="foot"><span>elParet · basato su eScriptorium (EPHE/PSL, licenza MIT)</span><span class="grow"></span><span id="orologio"></span></footer>'
+        '<footer class="foot"><span>elParet · basato su eScriptorium (EPHE/PSL, licenza MIT)</span><span class="grow"></span><span id="foot-lavori" style="font-weight:600;color:var(--tx)"></span><span id="orologio" style="margin-left:14px"></span></footer>'
         + _dialog_logo() + f'</div><script>{js}</script>' + (f'<script>{script}</script>' if script else '') + '</body></html>')
 
 
