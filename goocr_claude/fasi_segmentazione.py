@@ -52,6 +52,8 @@ def installa():
 def collega_segnali():
     from celery.signals import task_postrun, task_prerun
     installa()
+    from .sato_gpu import installa as sato_su_gpu
+    sato_su_gpu()
 
     def prima(task_id=None, task=None, **kw):
         if task is not None and task.name.endswith('.segment'):
