@@ -160,3 +160,9 @@ class StatoPagina(models.Model):
     trascritta_il = models.DateTimeField(null=True, blank=True)
     indicizzata_il = models.DateTimeField(null=True, blank=True)
     aggiornato = models.DateTimeField(auto_now=True)
+
+
+class PrioritaRegistro(models.Model):
+    """Priorità di un singolo registro: eccezione alla priorità del comune. Vale la più alta delle due."""
+    documento = models.OneToOneField('core.Document', on_delete=models.CASCADE, related_name='+')
+    priorita = models.CharField(max_length=10, default='normale')   # normale, alta, massima

@@ -58,6 +58,7 @@ class GoocrClaudeConfig(AppConfig):
                     path('documenti/', pagine.documenti, name='elparet-documenti'),
                     path('documenti/dati.json', pagine.documenti_dati),
                     path('documenti/trascrivi.json', pagine.documenti_trascrivi),
+                    path('documenti/priorita.json', pagine.documenti_priorita),
                     path('documenti/<int:pk>/', pagine.pagine, name='elparet-pagine'),
                     path('documenti/<int:pk>/dati.json', pagine.pagine_dati),
                     path('documenti/<int:pk>/strisce.json', pagine.strisce_documento),

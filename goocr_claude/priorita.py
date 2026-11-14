@@ -68,13 +68,15 @@ def riordina():
     from core.tasks import transcribe
     from escriptorium.celery import app as celery_app
     from reporting.models import TaskReport
-    from .models import OpzioniProgetto
+    from django.db.models import Q
+    from .models import OpzioniProgetto, PrioritaRegistro
     prio = {o.progetto_id: PESO.get(o.priorita, 0) for o in OpzioniProgetto.objects.exclude(priorita='normale')}
-    if not prio:
+    prio_doc = {x.documento_id: PESO.get(x.priorita, 0) for x in PrioritaRegistro.objects.exclude(priorita='normale')}
+    if not prio and not prio_doc:
         return 0
     gia = set(cache.get(MOSSE_ID) or [])
-    aperti = TaskReport.objects.filter(method='core.tasks.transcribe', done_at__isnull=True, workflow_state=0,
-                                       document_part__document__project_id__in=list(prio))
+    aperti = TaskReport.objects.filter(method='core.tasks.transcribe', done_at__isnull=True, workflow_state=0).filter(
+        Q(document_part__document__project_id__in=list(prio)) | Q(document_part__document_id__in=list(prio_doc)))
     # un lavoro si sposta solo se non è mai partito e non l'abbiamo già rimesso in coda noi
     gruppi = {}
     for r in aperti.select_related('document_part__document').order_by('queued_at'):   # tutti: un lavoro non va tagliato a metà
@@ -89,7 +91,9 @@ def riordina():
             continue
         ref = righe[0]
         for r in righe:
-            pezzi.append((prio[r.document_part.document.project_id], r.queued_at, r.document_part_id, ref.ocr_model, ref.user_id, tid))
+            doc = r.document_part.document
+            peso = max(prio.get(doc.project_id, 0), prio_doc.get(doc.pk, 0))   # il registro può alzare la priorità del comune
+            pezzi.append((peso, r.queued_at, r.document_part_id, ref.ocr_model, ref.user_id, tid))
     if not pezzi:
         return 0
     pezzi.sort(key=lambda x: (-x[0], x[1]))
