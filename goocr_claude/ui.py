@@ -324,6 +324,46 @@ def _dialog_logo():
         f'<div class="row wrap">{th}</div></div>')
 
 
+LATERALE_CSS = r"""
+.shell{display:flex;flex:1 0 auto;min-height:calc(100vh - var(--barh))}
+.side{position:sticky;top:var(--barh);height:calc(100vh - var(--barh) - 36px);width:212px;flex:0 0 212px;background:var(--surf);border-right:1px solid var(--ln);display:flex;flex-direction:column;padding:8px 8px 12px;gap:2px;overflow-y:auto;overflow-x:hidden;transition:width .15s,flex-basis .15s}
+.side.c{width:60px;flex-basis:60px;padding:8px 6px 12px}
+.side .sbtn{display:flex;align-items:center;gap:12px;border:0;background:none;color:var(--tx);padding:8px 10px;border-radius:12px;cursor:pointer;font:500 var(--fs) Roboto,system-ui,sans-serif;text-decoration:none;white-space:nowrap;width:100%;text-align:left}
+.side .sbtn:hover{background:var(--hov)}
+.side .sbtn.on{background:var(--sel);color:var(--tx);font-weight:700}
+.side .sbtn .ms{font-size:22px;flex:0 0 22px}
+.side .sbtn .sl{overflow:hidden;text-overflow:ellipsis}
+.side.c .sbtn{justify-content:center;padding:9px 0}
+.side.c .sbtn .sl{display:none}
+.side .sfondo{margin-top:auto;border-top:1px solid var(--ln);padding-top:8px}
+.side .sbadge{margin-left:auto;flex:0 1 auto;min-width:0;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.side .sbtn .sl{flex:1 1 auto;min-width:0}
+.side.c .sbadge{display:none}
+.side.c .sbtn{position:relative}
+.side .stog{justify-content:flex-start}
+.main.guscio-main{min-width:0;flex:1 1 auto}
+@media (max-width:720px){.side,.side.c{width:60px;flex-basis:60px;padding:8px 6px 12px}.side .sbtn{justify-content:center;padding:9px 0}.side .sbtn .sl{display:none}.side .sbtn .ms{flex:0 0 auto}}
+"""
+
+
+def _laterale(scheda):
+    voci = ''.join(
+        f'<a class="sbtn{" on" if k == scheda else ""}" href="{u}" title="{n}"><span class="ms">{i}</span>'
+        f'<span class="sl">{n}</span>' + ('<span class="badge sbadge" id="badge-lavori"></span>' if k == 'lavori' else '') + '</a>'
+        for k, n, u, i in SCHEDE)
+    return (
+        '<aside class="side" id="side" aria-label="Menu">'
+        '<button class="sbtn stog" id="side-t" title="Comprimi o espandi il menu"><span class="ms">menu</span><span class="sl">Comprimi</span></button>'
+        f'{voci}'
+        '<div class="sfondo"><a class="sbtn" href="/goocr/claude/impostazioni/" title="Impostazioni">'
+        '<span class="ms">settings</span><span class="sl">Impostazioni</span></a></div>'
+        '</aside>'
+        '<script>(function(){var s=document.getElementById("side");if(!s)return;'
+        'try{if(localStorage.getItem("elp_side")==="1")s.classList.add("c")}catch(e){}'
+        'document.getElementById("side-t").onclick=function(){var c=!s.classList.contains("c");s.classList.toggle("c",c);'
+        'try{localStorage.setItem("elp_side",c?"1":"0")}catch(e){}};})();</script>')
+
+
 def _tabs(scheda):
     return ''.join(f'<a class="tab{" on" if k == scheda else ""}" href="{u}" title="{n}"><span class="ms">{i}</span><span class="tl">{n}</span>'
                    + ('<span class="badge" id="badge-lavori"></span>' if k == 'lavori' else '') + '</a>'
@@ -416,12 +456,13 @@ def guscio(request, titolo, scheda, corpo, script='', legacy=False):
         f'<title>elParet - {html.escape(titolo)}</title>'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">'
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">'
-        f'<style>{CSS}</style></head><body data-elparet-guscio="1"><div class="app" id="elp" data-liv="g">'
+        f'<style>{CSS}{LATERALE_CSS}</style></head><body data-elparet-guscio="1"><div class="app" id="elp" data-liv="g">'
         f'<header class="appbar"><span class="logo-btn"><button id="logo-btn" title="Il logo spiegato">{nav}</button><a class="tl" href="/" title="Archivio">elParet</a></span>'
-        f'<nav class="tabs">{tabs}</nav><div class="grow"></div>'
+        f'<div class="grow"></div>'
         f'<button class="ubtn" id="ubtn" title="{utente} · aspetto"><span class="ms">account_circle</span></button></header>'
         + _menu_utente().replace('{{UTENTE}}', utente) +
-        f'<main class="main{" legacy" if legacy else ""}">{corpo}</main>'
+        '<div class="shell">' + _laterale(scheda) +
+        f'<main class="main guscio-main{" legacy" if legacy else ""}">{corpo}</main></div>'
         '<footer class="foot"><span>elParet · basato su eScriptorium (EPHE/PSL, licenza MIT)</span><span class="grow"></span><span id="orologio"></span></footer>'
         + _dialog_logo() + f'</div><script>{js}</script>' + (f'<script>{script}</script>' if script else '') + '</body></html>')
 
