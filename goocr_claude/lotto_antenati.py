@@ -285,9 +285,10 @@ def main():
                     log(f'{nome}: già trascritto'); finiti += 1; togli(pk); continue
                 if tutte(wf, 'segment', ('done',)):
                     in_seg[pk] = nome; continue
-                for _ in range(120):                              # attende la conversione delle immagini
-                    if all(w.get('convert') == 'done' for w in wf): break
-                    time.sleep(5); parti, wf = stato_pagine(api, pk)
+                # niente attesa della conversione: le pagine senza il passo «convert» (già con immagine) si segmentano
+                # subito; prima il lotto aspettava 10 minuti per registro e segmentava uno alla volta
+                if not all(w.get('convert') == 'done' for w in wf):
+                    log(f'{nome}: conversione non segnata come fatta: segmento comunque')
                 da_seg = [p['pk'] for p, w in zip(parti, wf) if w.get('segment') not in ('done', 'pending', 'ongoing')]
                 if da_seg:
                     api.post(f'/api/documents/{pk}/segment/', {'parts': da_seg, 'steps': a.passi, 'override': True})

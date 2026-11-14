@@ -985,8 +985,8 @@ gpu();giro();setInterval(giro,3000);setInterval(function(){gpu()},15000);
 function barra(p){return '<div class="prog" style="min-width:120px"><div style="width:'+Math.min(100,p)+'%"></div></div>'}
 function pct(a,b){return b?Math.round(100*a/b):0}
 function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- var t=d.totale,h='<div class="row wrap small" style="margin-bottom:8px"><b>Tutti i comuni</b><span class="muted">· '+t.registri+' registri · '+t.pagine+' pagine · coda: '+t.coda_segm+' pagine da segmentare, '+t.coda_tras+' da trascrivere · in corso: '+t.in_corso+'</span></div>';
- h+='<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>Comune</th><th class="num">Registri</th><th class="num">Pagine</th><th>Segmentate</th><th>Trascritte</th><th class="num">Coda segm.</th><th class="num">Coda trasc.</th><th class="num">In corso</th></tr></thead><tbody>';
+ var t=d.totale,h='<div class="row wrap small" style="margin-bottom:8px"><b>Tutti i comuni</b><span class="muted">· '+t.registri+' registri · '+t.pagine+' pagine · coda: '+t.coda_segm+' pagine da segmentare, '+t.coda_tras+' da trascrivere · in corso: '+t.in_corso+' · fine stimata: '+(t.secondi_restanti?'~'+Math.round(t.secondi_restanti/3600)+' h ('+new Date(Date.now()+t.secondi_restanti*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+')':'tutto fatto')+'</span></div>';
+ h+='<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>Comune</th><th class="num">Registri</th><th class="num">Pagine</th><th>Segmentate</th><th>Trascritte</th><th class="num">Coda segm.</th><th class="num">Coda trasc.</th><th class="num">In corso</th><th class="num">Fine stimata</th></tr></thead><tbody>';
  d.comuni.forEach(function(c){
   var ps=pct(c.segmentate,c.pagine),pt=pct(c.trascritte,c.pagine);
   h+='<tr><td><details><summary><b>'+ELP.esc(c.nome)+'</b></summary>'+(c.dettaglio.length?'<table style="margin-top:6px"><thead><tr><th>Registro</th><th class="num">Da segmentare</th><th class="num">Da trascrivere</th><th class="num">In corso</th></tr></thead><tbody>'+c.dettaglio.map(function(x){return '<tr><td>'+ELP.esc(x.registro)+'</td><td class="num">'+x.segm+'</td><td class="num">'+x.tras+'</td><td class="num">'+x.in_corso+'</td></tr>'}).join('')+'</tbody></table>':'<div class="muted small">nessun lavoro in coda</div>')+'</details></td>'
@@ -994,6 +994,7 @@ function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-or
   +'<td>'+c.segmentate+' <span class="muted small">('+ps+'%)</span> '+barra(ps)+'</td>'
   +'<td>'+c.trascritte+' <span class="muted small">('+pt+'%)</span> '+barra(pt)+'</td>'
   +'<td class="num">'+c.coda_segm+'</td><td class="num">'+c.coda_tras+'</td><td class="num">'+c.in_corso+'</td>'
+  +'<td class="num">'+(c.secondi_restanti?'~'+Math.round(c.secondi_restanti/3600)+' h':'—')+'</td>'
   +'</tr>'});
  h+='</tbody></table></div>';
  document.getElementById('comuni-box').innerHTML=h})}
