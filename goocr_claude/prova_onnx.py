@@ -30,7 +30,7 @@ pre{background:#f3f3f3;padding:10px;border-radius:6px;white-space:pre-wrap}</sty
 <p>Carica il modello (5 MB) ed esegue una pagina di 1024×768 pixel. Misura il tempo e confronta il risultato con quello di kraken.</p>
 <button id="go">Avvia la prova</button>
 <pre id="out">in attesa…</pre>
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
 <script>
 var RIF = %RIF%, H = 1024, W = 768;
 function ingresso(){var n=3*H*W,x=new Float32Array(n);
