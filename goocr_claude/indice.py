@@ -61,6 +61,75 @@ def _persona(ev, cognome, nomi, ruolo, ordine=1, sesso='', testo=''):
     Relazione.objects.create(evento=ev, persona=p, ruolo=ruolo, ordine=ordine)
 
 
+def _indicizza_pagina(doc, part, info, meta, tipo, viste):
+    """Indicizza una pagina d'indice: crea o aggiorna gli eventi delle sue righe. Restituisce (creati, manuali)."""
+    creati = manuali = 0
+    _, righe = righe_pagina(part)
+    if not righe:
+        return 0, 0
+    with transaction.atomic():
+        fonte = _fonte(part, info, meta)
+        for r in righe:
+            if not (r['cognome'] or r['data_iso'] or r['atto']):
+                continue
+            if tipo == 'Matrimonio' and r['anno'] and r['atto']:
+                # ogni coppia compare due volte nell'indice (una per sposo): un solo evento
+                chiave = f"mat:{doc.pk}:{r['anno']}:{r['atto']}"
+            else:
+                chiave = f"ind:{part.pk}:{r['id_righe']}"
+            if chiave in viste:
+                continue
+            viste.add(chiave)
+            ev = Evento.objects.filter(chiave=chiave).first()
+            if ev and ev.corretto_a_mano:
+                manuali += 1
+                continue
+            if ev is None:
+                ev = Evento(chiave=chiave)
+            ev.fonte = fonte
+            ev.tipo = tipo
+            ev.origine = 'Indice'
+            ev.data = date.fromisoformat(r['data_iso']) if r['data_iso'] else None
+            ev.data_testo = r['testo_data'][:300]
+            ev.anno = r['anno'] or None
+            ev.foglio = r['foglio'] or None
+            ev.numero_atto = r['atto'] or None
+            ev.luogo = fonte.comune
+            ev.avvisi = r['avvisi'][:500]
+            ev.righe = r['id_righe'][:300]
+            ev.trascrizione = r['trascrizione'][:200]
+            ev.save()
+            ev.persone.all().delete()
+            principale = {'Nascita': 'Neonato', 'Morte': 'Defunto'}.get(tipo, 'Coniuge')
+            _persona(ev, r['cognome'], r['nomi'], principale, 1, _sesso(r['testo_nome']), r['testo_nome'])
+            if r['padre']:
+                _persona(ev, '', r['padre'], 'Padre', 1, 'M')
+            if r['coniuge_cognome'] or r['coniuge_nomi']:
+                _persona(ev, r['coniuge_cognome'], r['coniuge_nomi'], 'Coniuge', 2)
+            creati += 1
+    return creati, manuali
+
+
+def indicizza_parte(part):
+    """Una pagina alla volta (come segmentazione e trascrizione). Restituisce (creati, manuali, rimossi)."""
+    doc = part.document
+    info = info_registro(doc.name)
+    etichetta(doc)
+    if info['fonte'] != 'indice':
+        assegna(part)                              # atti: per ora solo il tipo di pagina
+        return 0, 0, 0
+    meta = _metadati(doc)
+    tipo = TIPO.get(info['tipo'], 'Altro')
+    viste = set()
+    creati, manuali = _indicizza_pagina(doc, part, info, meta, tipo, viste)
+    # eventi di questa pagina non più prodotti (righe cancellate, abbinamenti cambiati), se non corretti a mano
+    rimossi = 0
+    for ev in Evento.objects.filter(origine='Indice', fonte__parte=part, corretto_a_mano=False):
+        if ev.chiave not in viste:
+            ev.delete(); rimossi += 1
+    return creati, manuali, rimossi
+
+
 def aggiorna(documenti, log=print):
     """Ricostruisce gli eventi dagli indici dei documenti dati. Restituisce (creati, saltati_manuali, rimossi)."""
     creati = manuali = 0
@@ -75,49 +144,9 @@ def aggiorna(documenti, log=print):
         meta = _metadati(doc)
         tipo = TIPO.get(info['tipo'], 'Altro')
         for part in doc.parts.order_by('order').select_related('document'):
-            _, righe = righe_pagina(part)
-            if not righe:
-                continue
-            with transaction.atomic():
-                fonte = _fonte(part, info, meta)
-                for r in righe:
-                    if not (r['cognome'] or r['data_iso'] or r['atto']):
-                        continue
-                    if tipo == 'Matrimonio' and r['anno'] and r['atto']:
-                        # ogni coppia compare due volte nell'indice (una per sposo): un solo evento
-                        chiave = f"mat:{doc.pk}:{r['anno']}:{r['atto']}"
-                    else:
-                        chiave = f"ind:{part.pk}:{r['id_righe']}"
-                    if chiave in viste:
-                        continue
-                    viste.add(chiave)
-                    ev = Evento.objects.filter(chiave=chiave).first()
-                    if ev and ev.corretto_a_mano:
-                        manuali += 1
-                        continue
-                    if ev is None:
-                        ev = Evento(chiave=chiave)
-                    ev.fonte = fonte
-                    ev.tipo = tipo
-                    ev.origine = 'Indice'
-                    ev.data = date.fromisoformat(r['data_iso']) if r['data_iso'] else None
-                    ev.data_testo = r['testo_data'][:300]
-                    ev.anno = r['anno'] or None
-                    ev.foglio = r['foglio'] or None
-                    ev.numero_atto = r['atto'] or None
-                    ev.luogo = fonte.comune
-                    ev.avvisi = r['avvisi'][:500]
-                    ev.righe = r['id_righe'][:300]
-                    ev.trascrizione = r['trascrizione'][:200]
-                    ev.save()
-                    ev.persone.all().delete()
-                    principale = {'Nascita': 'Neonato', 'Morte': 'Defunto'}.get(tipo, 'Coniuge')
-                    _persona(ev, r['cognome'], r['nomi'], principale, 1, _sesso(r['testo_nome']), r['testo_nome'])
-                    if r['padre']:
-                        _persona(ev, '', r['padre'], 'Padre', 1, 'M')
-                    if r['coniuge_cognome'] or r['coniuge_nomi']:
-                        _persona(ev, r['coniuge_cognome'], r['coniuge_nomi'], 'Coniuge', 2)
-                    creati += 1
+            c, m = _indicizza_pagina(doc, part, info, meta, tipo, viste)
+            creati += c
+            manuali += m
         log(f'indicizzato {doc.name}')
     # eventi d'indice non più prodotti (righe cancellate, abbinamenti cambiati), se non corretti a mano
     rimossi = 0

@@ -885,7 +885,7 @@ def anteprima(request, part_pk):
 
 # ---------------------------------------------------------------- Lavori in corso
 def _sottomenu():
-    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('velocita', 'Velocità CPU e GPU', 'speed'), ('storico', 'Storico', 'history')]
+    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('velocita', 'Prestazioni', 'speed'), ('storico', 'Storico', 'history')]
     return ('<div class="row wrap" style="margin:6px 0 10px">' + ''.join(
         f'<button class="btn {"btn-f" if k == "corso" else "btn-o"} btn-s" data-scelta="{k}"><span class="ms">{i}</span>{n}</button>'
         for k, n, i in voci) + '</div>')
@@ -897,7 +897,7 @@ def _confronto_html():
     righe = confronto_dispositivi()
     if not righe:
         return ''
-    etich = {'segment': 'Segmentazione', 'transcribe': 'Trascrizione'}
+    etich = {'segment': 'Segmentazione', 'transcribe': 'Trascrizione', 'indicizza': 'Indicizzazione'}
     per_lavoro = {}
     for m, d, n, t in righe:
         per_lavoro.setdefault(m, {})[d] = (n, t)
@@ -910,9 +910,10 @@ def _confronto_html():
 
     corpo = ''.join(f'<tr><td>{etich.get(m, m)}</td>{cella(v.get("CPU"))}{cella(v.get("GPU"))}</tr>'
                     for m, v in sorted(per_lavoro.items()))
-    return ('<h2 style="font-size:16px">Velocità CPU e GPU (ultimi 14 giorni)</h2><div class="card flat" style="overflow-x:auto"><table>'
-            '<thead><tr><th>Lavoro</th><th class="num">CPU · durata media</th><th class="num">GPU · durata media</th></tr></thead>'
-            f'<tbody>{corpo}</tbody></table></div>')
+    return ('<h2 style="font-size:16px">Prestazioni (ultimi 14 giorni)</h2><div class="card flat" style="overflow-x:auto"><table>'
+            '<thead><tr><th>Fase</th><th class="num">CPU · mediana per pagina</th><th class="num">GPU · mediana per pagina</th></tr></thead>'
+            f'<tbody>{corpo}</tbody></table></div>'
+            '<p class="muted small">Mediana per pagina, esclusi i lavori oltre 20 minuti (sospesi). L\'indicizzazione lavora su database e testo: non usa la scheda video.</p>')
 
 
 def _storico_html(user):
@@ -980,29 +981,35 @@ var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',pie:pieLa
 function mmss(s){if(s==null)return '';s=Math.round(s);var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m?m+' min '+(s%60)+' s':s+' s'}
 var N_LAVORI=100000,TOT_LAVORI=0;
 function tempo(s){s=Math.round(s||0);var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':m+' min'}
-function giro(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+function giro(){fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  TOT_LAVORI=d.totale_lavori||0;SOMME=d.somme||{};
- document.getElementById('caric-lavori').textContent=(d.lavori||[]).length?'In alto il primo lavoro in coda, in fondo l\'ultimo: la colonna «Fine tra» dice quando finisce ciascuno.':'';
  var t=function(i,v){document.getElementById(i).textContent=v};t('l-c',d.in_corso);t('l-q',d.in_coda);t('l-f',d.fatti+' di '+d.totale);t('l-e',d.errori);t('l-p',d.percento+'%');
  document.getElementById('l-bar').style.width=d.percento+'%';
- t('l-eta',d.eta_secondi!=null?'~'+mmss(d.eta_secondi)+' ('+new Date(Date.now()+d.eta_secondi*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+')':'');
- tab.dati((d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:l.lavorato==null?'—':mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}}))})}
+ t('l-eta',d.eta_secondi!=null?'~'+mmss(d.eta_secondi)+' ('+new Date(Date.now()+d.eta_secondi*1000).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})+')':'')})}
+/* la lista completa è pesante: si aggiorna ogni 15 secondi, non ogni 3 */
+function lista(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+ SOMME=d.somme||{};
+ document.getElementById('caric-lavori').textContent=(d.lavori||[]).length?'In alto il primo lavoro in coda, in fondo l\'ultimo: la colonna «Fine tra» dice quando finisce ciascuno.':'';
+ var ix=d.indice;var righe=(d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:l.lavorato==null?'—':mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}});
+ if(ix){righe.unshift({id:'indice',n:-1,stato:ix.stato,nome:'Indicizzazione',comune:'',documento:'pagina per pagina',stima:ix.stima_secondi?tempo(ix.stima_secondi):'',
+  avanzamento:ix.stato==='in corso'?ix.fatti+' di '+ix.totale+' pagine':ix.stato==='da aggiornare'?ix.nuove+' pagine da indicizzare':'aggiornato',pc:ix.stato==='in corso'?ix.percento+'%':'',lavorato:'',stimato:'',log:''})}
+ tab.dati(righe)})}
 function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.headers={'Content-Type':'application/json','X-CSRFToken':ELP.csrf()};o.body=JSON.stringify({modo:m})}
  fetch('/goocr/claude/gpu.json',o).then(function(r){return r.json()}).then(function(d){document.getElementById('gpu').value=d.modo;
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
 document.getElementById('gpu').onchange=function(){gpu(this.value)};
-gpu();giro();setInterval(giro,3000);setInterval(function(){gpu()},15000);
-var COLONNE_COMUNI=[{k:'nome',n:'Comune',cls:'b'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'coda_segm',n:'Coda segm.',cls:'num'},{k:'coda_tras',n:'Coda trasc.',cls:'num'},{k:'in_corso',n:'In corso',cls:'num'},{k:'fine',n:'Fine stimata',cls:'num'}];
+gpu();giro();lista();setInterval(giro,3000);setInterval(lista,15000);setInterval(function(){gpu()},15000);
+var COLONNE_COMUNI=[{k:'nome',n:'Comune',cls:'b'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'ind',n:'Indicizzate',cls:'num'},{k:'coda_segm',n:'Coda segm.',cls:'num'},{k:'coda_tras',n:'Coda trasc.',cls:'num'},{k:'coda_ind',n:'Coda indice',cls:'num'},{k:'da_ind',n:'Da indicizzare',cls:'num'},{k:'in_corso',n:'In corso',cls:'num'},{k:'fine',n:'Fine stimata',cls:'num'}];
 function pct2(a,b){return b?Math.round(100*a/b):0}
 function fineTxt(s){return s?'~'+Math.round(s/3600)+' h ('+new Date(Date.now()+s*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+')':'—'}
 document.getElementById('comuni-box').innerHTML='<div class="card flat" id="tab-comuni"></div>';
 var tabComuni=new ElTab(document.getElementById('tab-comuni'),{cols:COLONNE_COMUNI,ordina:'nome',clic:function(){},pie:function(righe){
  var s=function(k){return righe.reduce(function(a,r){return a+(r[k]||0)},0)};var pg=s('pagine'),sg=s('segmentate'),tr=s('trascritte'),sec=s('secondi_restanti');
  return {nome:'<b>Totale</b>',registri:'<b>'+s('registri')+'</b>',pagine:'<b>'+pg+'</b>',segm:'<b>'+sg+' ('+pct2(sg,pg)+'%)</b>',tras:'<b>'+tr+' ('+pct2(tr,pg)+'%)</b>',
-  coda_segm:'<b>'+s('coda_segm')+'</b>',coda_tras:'<b>'+s('coda_tras')+'</b>',in_corso:'<b>'+s('in_corso')+'</b>',fine:'<b>'+fineTxt(sec)+'</b>'}}});
+  ind:'<b>'+s('indicizzate')+' ('+pct2(s('indicizzate'),pg)+'%)</b>',coda_segm:'<b>'+s('coda_segm')+'</b>',coda_tras:'<b>'+s('coda_tras')+'</b>',coda_ind:'<b>'+s('coda_indice')+'</b>',da_ind:'<b>'+s('da_indicizzare')+'</b>',in_corso:'<b>'+s('in_corso')+'</b>',fine:'<b>'+fineTxt(sec)+'</b>'}}});
 function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  tabComuni.dati(d.comuni.map(function(c){return {id:c.id,nome:c.nome,registri:c.registri,pagine:c.pagine,segmentate:c.segmentate,trascritte:c.trascritte,
-  coda_segm:c.coda_segm,coda_tras:c.coda_tras,in_corso:c.in_corso,secondi_restanti:c.secondi_restanti,
+  coda_segm:c.coda_segm,coda_tras:c.coda_tras,coda_indice:c.coda_indice,da_indicizzare:c.da_indicizzare,indicizzate:c.indicizzate,in_corso:c.in_corso,secondi_restanti:c.secondi_restanti,ind:c.indicizzate+' ('+pct2(c.indicizzate,c.pagine)+'%)',coda_ind:c.coda_indice,da_ind:c.da_indicizzare,
   segm:c.segmentate+' ('+pct2(c.segmentate,c.pagine)+'%)',tras:c.trascritte+' ('+pct2(c.trascritte,c.pagine)+'%)',fine:fineTxt(c.secondi_restanti)}}))})}
 comuni();setInterval(comuni,10000);
 """
