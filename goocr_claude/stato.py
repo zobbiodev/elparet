@@ -74,6 +74,20 @@ def _indice(user):
 
 @login_required
 def stato(request):
+    """Riepilogo per il piè di pagina (n=1) tenuto 20 s in cache per utente: il calcolo completo costa, il contatore non ha bisogno di essere al secondo."""
+    import json
+    from django.core.cache import cache
+    if request.GET.get('n') != '1':
+        return _stato(request)
+    chiave = f'elparet:stato1:{request.user.pk}'
+    dati = cache.get(chiave)
+    if dati is None:
+        dati = json.loads(_stato(request).content)
+        cache.set(chiave, dati, 20)
+    return JsonResponse(dati)
+
+
+def _stato(request):
     from reporting.models import TaskReport
     try:
         n = max(1, min(100000, int(request.GET.get('n', 100000))))
