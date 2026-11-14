@@ -128,15 +128,11 @@ def stato(request):
             extra = {'avanzamento': f"epoca {a['epoca']} di ~{a['stima']} (stima)", 'percento': a['percento'],
                      'log': (f"precisione {a['precisione']:.1f}% · migliore {a['migliore']:.1f}% all'epoca {a['epoca_migliore']}"
                              if a['precisione'] is not None else 'prima epoca in corso') + f" · {a['modello']}"}
-        if r.started_at:
-            fine = r.done_at or ora
-            secondi = (fine - r.started_at).total_seconds()
-        else:
-            secondi = (ora - r.queued_at).total_seconds()
+        lavorato = ((r.done_at or ora) - r.started_at).total_seconds() if r.started_at else 0   # tempo di lavoro, non di attesa
         return {'id': r.pk, 'nome': _nome(r), 'stato': STATI.get(r.workflow_state, '?'), 'stima_secondi': (int(stima[r.pk]) if r.pk in stima else None),
                 'codice': r.workflow_state, 'documento': r.document.name if r.document_id else '',
                 'comune': (r.document.project.name if r.document_id and r.document.project_id else ''),
-                'secondi': int(secondi), 'log': _ultima_riga(r.messages), 'avanzamento': '', 'percento': None, **extra}
+                'lavorato': int(max(lavorato, 0)), 'stimato': int(media_di(r)), 'log': _ultima_riga(r.messages), 'avanzamento': '', 'percento': None, **extra}
 
     return JsonResponse({
         'totale': totale, 'fatti': len(fatti), 'in_corso': len(in_corso), 'in_coda': len(in_coda),
@@ -148,7 +144,9 @@ def stato(request):
         'totale_lavori': totale,
         'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
                   'errori': len(errori), 'stima_secondi': int((sum(media_di(r) for r in in_coda) + sum(stima[r.pk] for r in in_corso)) / conc),
-                  'secondi': int(sum(((r.done_at or ora) - (r.started_at or r.queued_at)).total_seconds() for r in lotto))},
+                  'lavorato': int(sum(max(((r.done_at or ora) - r.started_at).total_seconds(), 0) for r in lotto if r.started_at)),
+                  'stimato': int(sum(media_di(r) for r in lotto)),
+                  'restano': int(sum(media_di(r) for r in in_coda) + sum(max(media_di(r) - ((ora - r.started_at).total_seconds() if r.started_at else 0), 5) for r in in_corso))},
         'addestramenti': addestr,
     })
 
