@@ -82,6 +82,10 @@ def flowchart_svg(medie=None):
         e.append(_freccia(box[a], box[b]))
     for a, b in [('carico', 'conv'), ('conv', 'rete'), ('rete', 'vett'), ('vett', 'pul'), ('pul', 'tra'), ('tra', 'ind'), ('ind', 'arch')]:
         ch(a, b)
+    # oracolo -> trascrizione: le letture entrano direttamente nella trascrizione (percorso sopra le corsie CPU)
+    xo, yo = box['orac'][0] + BW / 2, box['orac'][1] + box['orac'][3]
+    xt = box['tra'][0] + 30
+    e.append(f'<path d="M{xo},{yo} V280 H{xt} V{box["tra"][1]}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>')
     # oracolo -> addestramento (letture che alimentano il modello)
     e.append(f'<path d="M{box["orac"][0] + BW},{box["orac"][1] + box["orac"][3] / 2} H{box["addes"][0]}" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#fr)"/>')
     # correzione a mano -> indicizzazione (verticale); addestramento -> trascrizione
