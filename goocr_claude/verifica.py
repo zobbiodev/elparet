@@ -21,12 +21,12 @@ def dati(request):
           .filter(transcription__name__startswith=PREFISSO_MANUALE,
                   transcription__document__in=_documenti(request.user))
           .order_by('-version_updated_at')
-          .values_list('pk', 'line__document_part_id', 'line__document_part__document_id',
+          .values_list('pk', 'line_id', 'line__document_part_id', 'line__document_part__document_id',
                        'line__document_part__document__name', 'line__document_part__order', 'line__order',
                        'content', 'version_author', 'version_updated_at', 'transcription__name')[:LIMITE])
     righe = []
-    for pk, parte, doc, registro, ordine_parte, ordine_riga, testo, autore, quando, nome in qs:
-        righe.append({'id': pk, 'parte': parte, 'registro': registro, 'pagina': ordine_parte + 1, 'riga': ordine_riga + 1,
+    for pk, riga_id, parte, doc, registro, ordine_parte, ordine_riga, testo, autore, quando, nome in qs:
+        righe.append({'id': pk, 'riga_id': riga_id, 'parte': parte, 'registro': registro, 'pagina': ordine_parte + 1, 'riga': ordine_riga + 1,
                       'testo': testo, 'autore': autore or nome.replace(PREFISSO_MANUALE, '', 1),
                       'modificato': quando.strftime('%Y-%m-%d %H:%M') if quando else '',
                       'editor': f'/document/{doc}/part/{parte}/edit/'})
@@ -55,7 +55,8 @@ function pannello(r){var p=document.getElementById('ver-pannello');
  p.querySelector('[data-titolo]').textContent=r.registro+' · pagina '+r.pagina+', riga '+r.riga;
  p.querySelector('[data-corpo]').innerHTML='<p><b>Testo corretto</b><br>'+E(r.testo)+'</p>'+
   '<p class="small muted">Utente '+E(r.autore)+' · modificato il '+E(r.modificato)+'</p>'+
-  '<img src="/goocr/claude/pagina/'+r.parte+'/immagine.jpg" alt="" style="max-width:100%;border:1px solid var(--ln);border-radius:8px">'+
+  '<div class="card" style="padding:6px;margin-top:8px"><div class="small muted" style="margin-bottom:4px">Riga nell\'immagine (clic = pagina intera nell\'editor)</div>'+
+  '<a href="'+E(r.editor)+'" style="display:block;line-height:0"><img src="/archivio/riga/'+r.riga_id+'.png" alt="riga" style="max-width:100%;height:auto;border:1px solid var(--ln)"></a></div>'+
   '<p><a class="btn btn-f btn-s" href="'+E(r.editor)+'">Apri nell\'editor</a></p>';
  p.style.display='block'}
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'modificato',dir:-1,conta:document.getElementById('conta'),
