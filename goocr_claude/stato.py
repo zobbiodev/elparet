@@ -87,6 +87,8 @@ def stato(request):
     fatti = [r for r in lotto if r.workflow_state in FINALI]
     in_corso = [r for r in lotto if r.workflow_state == 1]
     in_coda = [r for r in lotto if r.workflow_state == 0]
+    sospesi = {r.pk for r in in_corso if r.started_at and (ora - r.started_at).total_seconds() > 3600}
+    in_corso_vivi = [r for r in in_corso if r.pk not in sospesi]
     errori = [r for r in lotto if r.workflow_state == 2]
     totale = len(lotto)
     rimanenti = len(in_corso) + len(in_coda)
@@ -117,9 +119,10 @@ def stato(request):
     stima = {}
     for i, r in enumerate(in_coda):
         stima[r.pk] = (i + 1) * media_di(r) / conc
-    for r in in_corso:
+    for r in in_corso_vivi:
         gia = (ora - r.started_at).total_seconds() if r.started_at else 0
         stima[r.pk] = max(media_di(r) - gia, 5)
+    stima_tot = int((sum(media_di(r) for r in in_coda) + sum(stima[r.pk] for r in in_corso_vivi)) / conc)
 
     def voce(r):
         extra = {}
@@ -129,7 +132,7 @@ def stato(request):
                      'log': (f"precisione {a['precisione']:.1f}% · migliore {a['migliore']:.1f}% all'epoca {a['epoca_migliore']}"
                              if a['precisione'] is not None else 'prima epoca in corso') + f" · {a['modello']}"}
         lavorato = ((r.done_at or ora) - r.started_at).total_seconds() if r.started_at else 0   # tempo di lavoro, non di attesa
-        return {'id': r.pk, 'nome': _nome(r), 'stato': STATI.get(r.workflow_state, '?'), 'stima_secondi': (int(stima[r.pk]) if r.pk in stima else None),
+        return {'id': r.pk, 'nome': _nome(r), 'stato': 'sospeso' if r.pk in sospesi else STATI.get(r.workflow_state, '?'), 'stima_secondi': (int(stima[r.pk]) if r.pk in stima else None),
                 'codice': r.workflow_state, 'documento': r.document.name if r.document_id else '',
                 'comune': (r.document.project.name if r.document_id and r.document.project_id else ''),
                 'lavorato': int(max(lavorato, 0)), 'stimato': int(media_di(r)), 'log': _ultima_riga(r.messages), 'avanzamento': '', 'percento': None, **extra}
@@ -138,15 +141,15 @@ def stato(request):
         'totale': totale, 'fatti': len(fatti), 'in_corso': len(in_corso), 'in_coda': len(in_coda),
         'errori': len(errori),
         'percento': round(100 * len(fatti) / totale) if totale else 0,
-        'eta_secondi': int(eta) if eta is not None else None,
+        'eta_secondi': stima_tot if (in_coda or in_corso_vivi) else None,
         'trascorso_secondi': int((ora - inizio).total_seconds()) if inizio else None,
         'lavori': [voce(r) for r in lotto][:n],   # dal primo in coda (in alto) all'ultimo (in fondo)
         'totale_lavori': totale,
         'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
-                  'errori': len(errori), 'stima_secondi': int((sum(media_di(r) for r in in_coda) + sum(stima[r.pk] for r in in_corso)) / conc),
+                  'errori': len(errori), 'stima_secondi': stima_tot,
                   'lavorato': int(sum(max(((r.done_at or ora) - r.started_at).total_seconds(), 0) for r in lotto if r.started_at)),
                   'stimato': int(sum(media_di(r) for r in lotto)),
-                  'restano': int(sum(media_di(r) for r in in_coda) + sum(max(media_di(r) - ((ora - r.started_at).total_seconds() if r.started_at else 0), 5) for r in in_corso))},
+                  'restano': int(sum(media_di(r) for r in in_coda) + sum(max(media_di(r) - ((ora - r.started_at).total_seconds() if r.started_at else 0), 5) for r in in_corso_vivi))},
         'addestramenti': addestr,
     })
 

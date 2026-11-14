@@ -107,6 +107,7 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 .app thead th{position:sticky;top:0;z-index:2}
 .eltab{overflow:auto;overscroll-behavior:contain}
 .eltab td.fz{position:sticky;z-index:1;background:var(--surf)}.eltab tbody>tr:nth-child(even)>td.fz{background:var(--zb)}
+.eltab tfoot td{position:sticky;bottom:0;z-index:2;background:var(--surf);font-weight:600;border-top:2px solid var(--ol);white-space:nowrap}.eltab tfoot td.fz{z-index:4}
 .eltab tr.sel>td.fz{background:var(--pc)}.eltab th.fz{position:sticky;z-index:3}
 .eltab td.fz,.eltab th.fz{border-left:0!important;box-shadow:inset -1px 0 0 var(--ln)}.eltab th.fz{box-shadow:inset -1px 0 0 rgba(255,255,255,.18)}
 .eltab .fz.fzl{box-shadow:inset -2px 0 0 var(--ol)}
@@ -221,7 +222,8 @@ function ElTab(box,o){
   var h='<table><thead><tr>'+(o.scelta?'<th style="width:1%"><input type="checkbox" data-selall title="Seleziona tutte le righe visibili"></th>':'')+o.cols.map(function(c){return '<th><button class="thb" data-ord="'+c.k+'">'+ELP.esc(c.n)+(s.col===c.k?(s.dir>0?' ▲':' ▼'):'')+'</button><button class="fbtn'+((fl[c.k]||[]).length?' on':'')+'" data-fil="'+c.k+'" title="Filtro">▾</button></th>'}).join('')+(o.azioni?'<th style="width:1%"></th>':'')+'</tr></thead><tbody>';
   vis.slice(0,limite).forEach(function(r,i){h+='<tr class="click'+(self.aperta===r.id?' sel':'')+'" data-i="'+r._i+'">'+(o.scelta?'<td style="width:1%"><input type="checkbox" data-sel'+(self.scelti[r.id]?' checked':'')+'></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+(c.html?c.html(r):ELP.esc(val(r,c.k)))+'</td>'}).join('')+(o.azioni?'<td style="width:1%;white-space:nowrap">'+o.azioni(r)+'</td>':'')+'</tr>';
    if(self.aperta===r.id&&o.dettaglio)h+='<tr><td class="sub" colspan="'+nc+'" data-det="'+r.id+'"></td></tr>'});
-  box.innerHTML=h+'</tbody></table>';
+  var pie='';if(o.pie){var pt=o.pie(this.righe,vis)||{};pie='<tfoot><tr>'+(o.scelta?'<td></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+(pt[c.k]||'')+'</td>'}).join('')+(o.azioni?'<td></td>':'')+'</tr></tfoot>'}
+  box.innerHTML=h+'</tbody>'+pie+'</table>';
   if(o.scelta){var sa=box.querySelector('[data-selall]');sa.checked=vis.length>0&&vis.every(function(r){return self.scelti[r.id]})}
   if(o.conta){var at=o.cols.filter(function(c){return(fl[c.k]||[]).length}).map(function(c){return c.n});
    o.conta.innerHTML='<b>'+vis.length+' righe</b>'+(at.length?' <span class="muted">filtri: '+ELP.esc(at.join(', '))+'</span> <button class="btn btn-o btn-s" data-pulisci>Cancella filtri</button>':'');
