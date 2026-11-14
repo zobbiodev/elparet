@@ -342,18 +342,41 @@ LATERALE_CSS = r"""
 .side .sbadge{margin-left:auto;flex:0 1 auto;min-width:0;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 .side .sbtn .sl{flex:1 1 auto;min-width:0}
 .side.c .sbadge{display:none}
-.side.c .sbtn{position:relative}
 .side .stog{justify-content:flex-start}
+/* menu a nodi: ogni voce è un punto su una linea verticale; la linea si spezza tra un gruppo e l'altro, come nel flowchart */
+.side .rot{position:relative}
+.side .rot::before{content:"";position:absolute;left:12px;top:18px;bottom:18px;width:2px;background:var(--ln)}
+.side .rot .sbtn{position:relative;padding-left:26px}
+.side .rot .sbtn::before{content:"";position:absolute;left:8px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--surf);border:2px solid var(--ln);box-sizing:border-box;z-index:1}
+.side .rot .sbtn.on::before{background:var(--p);border-color:var(--p)}
+.side .tr{margin-bottom:14px}
+.side .tt{font-size:11px;opacity:.6;padding:0 10px 4px 26px;text-transform:uppercase;letter-spacing:.04em;line-height:1.3}
+.side.c .tt{display:none}
+.side.c{padding:8px 4px 12px}
+.side.c .tr{margin-bottom:12px}
+.side.c .rot .sbtn{justify-content:flex-start;padding:9px 0 9px 26px}
 .main.guscio-main{min-width:0;flex:1 1 auto}
-@media (max-width:720px){.side,.side.c{width:60px;flex-basis:60px;padding:8px 6px 12px}.side .sbtn{justify-content:center;padding:9px 0}.side .sbtn .sl{display:none}.side .sbtn .ms{flex:0 0 auto}}
+@media (max-width:720px){.side,.side.c{width:60px;flex-basis:60px;padding:8px 4px 12px}.side .tt{display:none}.side .rot .sbtn{justify-content:flex-start;padding:9px 0 9px 26px}.side .rot .sbtn .sl{display:none}.side .sbtn .ms{flex:0 0 auto}}
 """
 
 
+# gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
+GRUPPI_MENU = [('Dal documento all\'indice', ['upload', 'documenti', 'campagne', 'archivio']),
+               ('Addestramento', ['addestra']),
+               ('Consultazione', ['albero', 'interesse', 'statistiche']),
+               ('Controllo', ['lavori'])]
+
+
 def _laterale(scheda):
-    voci = ''.join(
-        f'<a class="sbtn{" on" if k == scheda else ""}" href="{u}" title="{n}"><span class="ms">{i}</span>'
-        f'<span class="sl">{n}</span></a>'
-        for k, n, u, i in SCHEDE)
+    per_chiave = {k: (k, n, u, i) for k, n, u, i in SCHEDE}
+    gruppi = []
+    for titolo, chiavi in GRUPPI_MENU:
+        voci = ''.join(
+            f'<a class="sbtn{" on" if k == scheda else ""}" href="{per_chiave[k][2]}" title="{per_chiave[k][1]}">'
+            f'<span class="ms">{per_chiave[k][3]}</span><span class="sl">{per_chiave[k][1]}</span></a>'
+            for k in chiavi if k in per_chiave)
+        gruppi.append(f'<div class="tr"><div class="tt">{titolo}</div><div class="rot">{voci}</div></div>')
+    voci = ''.join(gruppi)
     return (
         '<aside class="side" id="side" aria-label="Menu">'
         '<button class="sbtn stog" id="side-t" title="Comprimi o espandi il menu"><span class="ms">menu</span><span class="sl">Comprimi</span></button>'
