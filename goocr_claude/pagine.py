@@ -896,6 +896,12 @@ def _sottomenu():
         for k, n, i in voci) + '</div>')
 
 
+def _medie_flowchart():
+    """Mediane per pagina delle ultime 24 ore, per fase e dispositivo (dal registro dei lavori)."""
+    from .storico import confronto_dispositivi
+    return {(m, d): (n, t) for m, d, n, t in confronto_dispositivi(ore=24)}
+
+
 def _confronto_html():
     """v13 (R3): velocità CPU e GPU per tipo di lavoro, ultimi 14 giorni."""
     from .storico import confronto_dispositivi, memoria_segmentazione
@@ -976,7 +982,7 @@ def lavori(request):
         '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
         + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
         + '<div data-sez="flowchart" style="display:none"><h2 style="font-size:16px">Flusso di lavoro</h2>'
-        '<div class="card flat" style="padding:10px;overflow-x:auto">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg() + '</div></div>'
+        '<div class="card flat" style="padding:10px;overflow-x:auto">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg(_medie_flowchart()) + '</div></div>'
         + '<div data-sez="velocita" style="display:none"><h2 style="font-size:16px">Stato della macchina</h2>'
         '<div class="card flat" id="macchina" style="padding:10px 12px;margin-bottom:12px"><span class="muted small">misura in corso…</span></div>' + _confronto_html() + '</div>'
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
