@@ -14,6 +14,7 @@ x-app:
 services:
 
   web:
+    restart: unless-stopped
     <<: *app
     command: uwsgi --ini /usr/src/app/uwsgi.ini
     expose:
@@ -28,18 +29,21 @@ services:
       start_period: 60s
 
   channelserver:
+    restart: unless-stopped
     <<: *app
     command: daphne --bind 0.0.0.0 --port 5000 -v 1 escriptorium.asgi:application
     expose:
       - 5000
 
   db:
+    restart: unless-stopped
     image: docker.io/library/postgres:15
     volumes:
       - postgres:/var/lib/postgresql/data/
     env_file: variables.env
 
   redis:
+    restart: unless-stopped
     image: "docker.io/redis:alpine"
 
   nginx:
@@ -64,6 +68,7 @@ services:
       start_period: 15s
 
   celery-main:
+    restart: unless-stopped
     <<: *app
     environment:
       # thread per processo: con 1 sola la segmentazione su CPU (quando la GPU è occupata) usa un core solo
@@ -72,14 +77,17 @@ services:
     command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q default -c ${CELERY_MAIN_CONC:-2} --max-tasks-per-child=10"
 
   celery-live:
+    restart: unless-stopped
     <<: *app
     command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q live -c ${CELERY_LIVE_CONC:-10} --max-tasks-per-child=10"
 
   celery-low-priority:
+    restart: unless-stopped
     <<: *app
     command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q low-priority -c ${CELERY_LOW_CONC:-10} --max-tasks-per-child=10"
 
   celery-gpu: &celery-gpu
+    restart: unless-stopped
     <<: *app
     environment:
       - KRAKEN_TRAINING_DEVICE=cpu
@@ -89,6 +97,7 @@ services:
   # For inference expensive enough to want a GPU (e.g. D-FINE models); doesn't strictly require
   # one, so this runs on CPU by default. Point KRAKEN_INFERENCE_DEVICE at a real GPU in production.
   celery-intensive-inference:
+    restart: unless-stopped
     <<: *app
     environment:
       - KRAKEN_INFERENCE_DEVICE=cpu
@@ -103,6 +112,7 @@ services:
 
   # R6 autopilota: programmatore periodico (ogni 10 minuti; non fa nulla se l'autopilota è spento)
   celerybeat:
+    restart: unless-stopped
     <<: *app
     environment:
       - OMP_NUM_THREADS=1
