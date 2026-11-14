@@ -972,7 +972,8 @@ def lavori(request):
         + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
         + '<div data-sez="flowchart" style="display:none"><h2 style="font-size:16px">Flusso di lavoro</h2>'
         '<div class="card flat" style="padding:10px;overflow-x:auto">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg() + '</div></div>'
-        + '<div data-sez="velocita" style="display:none">' + _confronto_html() + '</div>'
+        + '<div data-sez="velocita" style="display:none"><h2 style="font-size:16px">Stato della macchina</h2>'
+        '<div class="card flat" id="macchina" style="padding:10px 12px;margin-bottom:12px"><span class="muted small">misura in corso…</span></div>' + _confronto_html() + '</div>'
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
 document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=function(){
@@ -1006,6 +1007,15 @@ function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.header
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
 document.getElementById('gpu').onchange=function(){gpu(this.value)};
 gpu();giro();lista();setInterval(giro,3000);setInterval(lista,15000);setInterval(function(){gpu()},15000);
+function macchina(){fetch('/goocr/claude/macchina.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(m){
+ var el=document.getElementById('macchina'); if(!m||!m.quando){el.innerHTML='<span class="muted small">nessuna misura ancora: il worker GPU la aggiorna ogni 30 secondi</span>';return}
+ var riga=function(k,v){return '<span><span class="muted small">'+k+'</span> <b>'+v+'</b></span>'};
+ var g=m.gpu?riga('GPU',m.gpu.utilizzo+'%')+riga('VRAM',m.gpu.vram_usata+' / '+m.gpu.vram_totale+' MB')+riga('temperatura',m.gpu.temperatura+' °C'):riga('GPU','non disponibile');
+ var ago=Math.round(Date.now()/1000-m.quando);
+ el.innerHTML='<div class="row wrap" style="gap:18px">'+riga('CPU',Math.round(m.cpu)+'% di '+m.core+' core')+riga('carico',m.carico.join(' · '))+
+  riga('RAM',m.ram_usata_mb+' / '+m.ram_totale_mb+' MB ('+Math.round(m.ram_percento)+'%)')+riga('swap',m.swap_usata_mb+' / '+m.swap_totale_mb+' MB ('+Math.round(m.swap_percento)+'%)')+
+  g+'<span class="muted small">misurato '+ago+' s fa</span></div>'})}
+macchina(); setInterval(macchina,10000);
 var COLONNE_COMUNI=[{k:'nome',n:'Comune',cls:'b'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'pulite',n:'Pulite',cls:'num'},{k:'ind',n:'Indicizzate',cls:'num'},{k:'coda_segm',n:'Coda segm.',cls:'num'},{k:'coda_tras',n:'Coda trasc.',cls:'num'},{k:'coda_ind',n:'Coda indice',cls:'num'},{k:'da_ind',n:'Da indicizzare',cls:'num'},{k:'in_corso',n:'In corso',cls:'num'},{k:'fine',n:'Fine stimata',cls:'num'}];
 function pct2(a,b){return b?Math.round(100*a/b):0}
 function fineTxt(s){return s?'~'+Math.round(s/3600)+' h ('+new Date(Date.now()+s*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+')':'—'}

@@ -2,9 +2,16 @@ from django.urls import path
 
 from . import addestra, campagna, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, storico, stato, tabella, views, vocabolario
 
+def views_macchina(request):
+    from django.core.cache import cache
+    from django.http import JsonResponse
+    return JsonResponse(cache.get('elparet:macchina') or {})
+
+
 urlpatterns = [
     path('', views.elenco, name='goocr-claude-elenco'),
     path('gpu.json', gpu.gpu, name='goocr-gpu'),
+    path('macchina.json', views_macchina, name='goocr-macchina'),
     path('lavori/comuni.json', lavori_comuni.comuni_dati, name='goocr-lavori-comuni'),
     path('impostazioni/', revisioni.impostazioni, name='goocr-impostazioni'),
     path('vocabolario/', vocabolario.vocabolario, name='goocr-vocabolario'),
