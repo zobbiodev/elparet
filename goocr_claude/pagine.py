@@ -885,7 +885,7 @@ def anteprima(request, part_pk):
 
 # ---------------------------------------------------------------- Lavori in corso
 def _sottomenu():
-    voci = [('corso', 'In corso', 'pending_actions'), ('velocita', 'Velocità CPU e GPU', 'speed'), ('storico', 'Storico', 'history')]
+    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('velocita', 'Velocità CPU e GPU', 'speed'), ('storico', 'Storico', 'history')]
     return ('<div class="row wrap" style="margin:6px 0 10px">' + ''.join(
         f'<button class="btn {"btn-f" if k == "corso" else "btn-o"} btn-s" data-scelta="{k}"><span class="ms">{i}</span>{n}</button>'
         for k, n, i in voci) + '</div>')
@@ -959,6 +959,7 @@ def lavori(request):
         '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
         '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
         '<div class="card flat" id="tab"></div></div>'
+        + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
         + '<div data-sez="velocita" style="display:none">' + _confronto_html() + '</div>'
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
@@ -981,6 +982,22 @@ function gpu(m){var o={credentials:'same-origin'};if(m){o.method='POST';o.header
   document.getElementById('gpu-i').textContent=(d.dispositivo==='cpu'?'CPU':'GPU')+' ('+d.motivo+')'})}
 document.getElementById('gpu').onchange=function(){gpu(this.value)};
 gpu();giro();setInterval(giro,3000);setInterval(function(){gpu()},15000);
+function barra(p){return '<div class="prog" style="min-width:120px"><div style="width:'+Math.min(100,p)+'%"></div></div>'}
+function pct(a,b){return b?Math.round(100*a/b):0}
+function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+ var t=d.totale,h='<div class="row wrap small" style="margin-bottom:8px"><b>Tutti i comuni</b><span class="muted">· '+t.registri+' registri · '+t.pagine+' pagine · coda: '+t.coda_segm+' pagine da segmentare, '+t.coda_tras+' da trascrivere · in corso: '+t.in_corso+'</span></div>';
+ h+='<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>Comune</th><th class="num">Registri</th><th class="num">Pagine</th><th>Segmentate</th><th>Trascritte</th><th class="num">Coda segm.</th><th class="num">Coda trasc.</th><th class="num">In corso</th></tr></thead><tbody>';
+ d.comuni.forEach(function(c){
+  var ps=pct(c.segmentate,c.pagine),pt=pct(c.trascritte,c.pagine);
+  h+='<tr><td><details><summary><b>'+ELP.esc(c.nome)+'</b></summary>'+(c.dettaglio.length?'<table style="margin-top:6px"><thead><tr><th>Registro</th><th class="num">Da segmentare</th><th class="num">Da trascrivere</th><th class="num">In corso</th></tr></thead><tbody>'+c.dettaglio.map(function(x){return '<tr><td>'+ELP.esc(x.registro)+'</td><td class="num">'+x.segm+'</td><td class="num">'+x.tras+'</td><td class="num">'+x.in_corso+'</td></tr>'}).join('')+'</tbody></table>':'<div class="muted small">nessun lavoro in coda</div>')+'</details></td>'
+  +'<td class="num">'+c.registri+'</td><td class="num">'+c.pagine+'</td>'
+  +'<td>'+c.segmentate+' <span class="muted small">('+ps+'%)</span> '+barra(ps)+'</td>'
+  +'<td>'+c.trascritte+' <span class="muted small">('+pt+'%)</span> '+barra(pt)+'</td>'
+  +'<td class="num">'+c.coda_segm+'</td><td class="num">'+c.coda_tras+'</td><td class="num">'+c.in_corso+'</td>'
+  +'</tr>'});
+ h+='</tbody></table></div>';
+ document.getElementById('comuni-box').innerHTML=h})}
+comuni();setInterval(comuni,10000);
 """
     return guscio(request, 'Lavori in corso', 'lavori', corpo, js)
 
