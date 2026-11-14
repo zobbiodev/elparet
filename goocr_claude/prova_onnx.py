@@ -122,3 +122,75 @@ document.getElementById('go').onclick=function(){prova().catch(function(e){log('
 def pagina_riga(request):
     corpo = PAGINA_RIGA.replace('__RIF__', '[' + ','.join(str(v) for v in RIF_ARGMAX) + ']')
     return HttpResponse(corpo, content_type='text/html; charset=utf-8')
+
+
+# --- pagina intera: le righe di una pagina reale, con il testo di kraken (modello SaleMarasino-v5)
+DIR_PROVA = os.path.join(settings.MEDIA_ROOT, 'elparet_prova')
+
+
+@login_required
+def dati_pagina(request):
+    if not os.path.exists(os.path.join(DIR_PROVA, 'righe.json')):
+        raise Http404
+    return FileResponse(open(os.path.join(DIR_PROVA, 'righe.json'), 'rb'), content_type='application/json')
+
+
+@login_required
+def binario_pagina(request):
+    if not os.path.exists(os.path.join(DIR_PROVA, 'righe.bin')):
+        raise Http404
+    return FileResponse(open(os.path.join(DIR_PROVA, 'righe.bin'), 'rb'), content_type='application/octet-stream')
+
+
+PAGINA_PAGINA = """<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>elParet - prova pagina nel browser</title>
+<style>body{font-family:system-ui,sans-serif;margin:24px;max-width:760px;line-height:1.5}
+pre{background:#f3f3f3;padding:10px;border-radius:6px;white-space:pre-wrap}</style></head><body>
+<h2>Prova: una pagina intera nel browser</h2>
+<p>Riconosce tutte le righe di una pagina (199 righe) con il modello SaleMarasino-v5 e confronta il testo con quello di kraken.</p>
+<button id="go">Avvia la prova</button>
+<pre id="out">in attesa…</pre>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
+<script>
+var H = 120;
+function log(t){document.getElementById('out').textContent+='\\n'+t}
+function distanza(a,b){var n=a.length,m=b.length,p=[],q=[],i,j;for(j=0;j<=m;j++)p[j]=j;
+  for(i=1;i<=n;i++){q[0]=i;for(j=1;j<=m;j++){q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1))}var t=p;p=q;q=t}return p[m]}
+async function prova(){
+  var out=document.getElementById('out');out.textContent='';
+  ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+  var sess=null,ep='';
+  for(const e of ['webgpu','wasm']){
+    try{sess=await ort.InferenceSession.create('../prova-riga/modello.onnx',{executionProviders:[e]});ep=e;break}
+    catch(err){log('non disponibile '+e+': '+err.message)}
+  }
+  if(!sess){log('nessun motore disponibile');return}
+  log('motore: '+ep+' · carico le righe…');
+  var dati=await (await fetch('dati.json',{credentials:'same-origin'})).json();
+  var buf=await (await fetch('righe.bin',{credentials:'same-origin'})).arrayBuffer();
+  var f=new Float32Array(buf),pos=0,t0=performance.now(),uguali=0,dist=0,lungh=0,primi=[];
+  for(var r=0;r<dati.righe.length;r++){
+    var w=dati.righe[r].w,n=H*w,x=f.subarray(pos,pos+n);pos+=n;
+    var res=await sess.run({img:new ort.Tensor('float32',x,[1,1,H,w])});
+    var o=res[Object.keys(res)[0]],C=o.dims[1],T=o.dims[3],y=o.data,testo='',prec=-1;
+    for(var j=0;j<T;j++){var best=0,bv=-Infinity;for(var c=0;c<C;c++){var v=y[c*T+j];if(v>bv){bv=v;best=c}}
+      if(best!==prec&&best!==0){testo+=dati.etichette[best]}prec=best}
+    var atteso=dati.righe[r].testo;
+    if(testo===atteso)uguali++;
+    dist+=distanza(testo,atteso);lungh+=atteso.length;
+    if(r<3)primi.push('kraken: '+atteso+'\\n    browser: '+testo);
+  }
+  var tot=performance.now()-t0;
+  log('tempo per pagina: '+Math.round(tot)+' ms ('+Math.round(tot/dati.righe.length)+' ms per riga)');
+  log('righe identiche a kraken: '+uguali+' su '+dati.righe.length);
+  log('caratteri diversi (distanza di modifica): '+dist+' su '+lungh+' ('+(100*dist/Math.max(1,lungh)).toFixed(2)+'%)');
+  log('primi esempi:\\n'+primi.join('\\n'));
+}
+document.getElementById('go').onclick=function(){prova().catch(function(e){log('errore: '+e.message)})};
+</script></body></html>"""
+
+
+@login_required
+def pagina_pagina(request):
+    return HttpResponse(PAGINA_PAGINA, content_type='text/html; charset=utf-8')
