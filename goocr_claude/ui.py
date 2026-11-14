@@ -339,6 +339,11 @@ def _dialog_logo():
 
 
 LATERALE_CSS = r"""
+.barra-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.barra-sub .btn{border-radius:16px;padding:4px 12px;font:500 13px Roboto,system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.barra-sub .btn-o{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.75)}
+.barra-sub .btn-f{background:var(--bartx);color:var(--bar);border:1px solid var(--bartx)}
+.barra-sub .ms{font-size:17px;margin-right:4px;vertical-align:-4px}
 .shell{display:flex;flex:1 0 auto;min-height:calc(100vh - var(--barh))}
 .side{position:sticky;top:var(--barh);height:calc(100vh - var(--barh) - 36px);width:212px;flex:0 0 212px;background:var(--surf);border-right:1px solid var(--ln);display:flex;flex-direction:column;padding:8px 8px 12px;gap:2px;overflow-y:auto;overflow-x:hidden;transition:width .15s,flex-basis .15s}
 .side.c{width:60px;flex-basis:60px;padding:8px 6px 12px}
@@ -390,10 +395,10 @@ def _laterale(scheda):
     voci = ''.join(gruppi)
     return (
         '<aside class="side" id="side" aria-label="Menu">'
-        '<button class="sbtn stog" id="side-t" title="Comprimi o espandi il menu"><span class="ms">menu</span><span class="sl">Comprimi</span></button>'
         f'{voci}'
         '<div class="sfondo"><a class="sbtn" href="/goocr/claude/impostazioni/" title="Impostazioni">'
-        '<span class="ms">settings</span><span class="sl">Impostazioni</span></a></div>'
+        '<span class="ms">settings</span><span class="sl">Impostazioni</span></a>'
+        '<button class="sbtn stog" id="side-t" title="Comprimi o espandi il menu"><span class="ms">menu</span><span class="sl">Comprimi</span></button></div>'
         '</aside>'
         '<script>(function(){var s=document.getElementById("side");if(!s)return;'
         'try{if(localStorage.getItem("elp_side")==="1")s.classList.add("c")}catch(e){}'
@@ -482,7 +487,7 @@ def barra(request, scheda=''):
         + _dialog_logo() + f'</div><script>{_js(request)}</script>').encode('utf-8')
 
 
-def guscio(request, titolo, scheda, corpo, script='', legacy=False):
+def guscio(request, titolo, scheda, corpo, script='', legacy=False, barra=''):
     """Pagina completa di elParet."""
     tabs = _tabs(scheda)
     nav = ''.join(f'<span class="lv lv-{k}" style="line-height:0">{s}</span>' for k, s in zip(LD.K, LD.NAV))
@@ -497,6 +502,7 @@ def guscio(request, titolo, scheda, corpo, script='', legacy=False):
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">'
         f'<style>{CSS}{LATERALE_CSS}</style></head><body data-elparet-guscio="1"><div class="app" id="elp" data-liv="g">'
         f'<header class="appbar"><span class="logo-btn"><button id="logo-btn" title="Il logo spiegato">{nav}</button><a class="tl" href="/" title="Archivio">elParet</a></span>'
+        + (f'<div class="barra-sub">{barra}</div>' if barra else '') +
         f'<div class="grow"></div>'
         f'<button class="ubtn" id="ubtn" title="{utente} · aspetto"><span class="ms">account_circle</span></button></header>'
         + _menu_utente().replace('{{UTENTE}}', utente) +

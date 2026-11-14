@@ -465,7 +465,7 @@ def interesse(request):
         'Si ricalcola da solo dopo «Aggiorna indice» in Archivio.</div></div>')
     js = r"""
 var E=ELP.esc,msg=document.getElementById('msg');
-var COLS=[{k:'stelle',n:'Livello'},{k:'segno',n:'A mano'},{k:'registro',n:'Registro',cls:'p'},{k:'pagina',n:'Pag.',cls:'num'},{k:'tipo',n:'Tipo pagina'},
+var COLS=[{k:'stelle',n:'Livello'},{k:'segno',n:'A mano'},{k:'nome',n:'Nome',cls:'p'},{k:'cognome',n:'Cognome',cls:'p'},{k:'nascita',n:'Data di nascita'},{k:'registro',n:'Registro',cls:'p'},{k:'pagina',n:'Pag.',cls:'num'},{k:'tipo',n:'Tipo pagina'},
  {k:'eventi',n:'Eventi ★★+',cls:'num'},{k:'chi',n:'Perché (automatico)',cls:'wr',html:function(r){return E(r.chi).replace(/ \|\| /g,'<br>')}},{k:'nota',n:'Nota',cls:'wr'},{k:'claude',n:'Letta da Oracolo'},{k:'manuale_t',n:'Corretta a mano'}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'liv',dir:-1,conta:document.getElementById('conta'),scelta:true,
  azioni:function(r){return '<button class="icon-btn" data-azione="si" title="Segna a mano">★</button><button class="icon-btn" data-azione="no" title="Escludi: non è interessante">✕</button>'+
@@ -497,7 +497,7 @@ carica();
 @login_required
 def interesse_dati(request):
     from core.models import DocumentPart, LineTranscription
-    from .models import Fonte, Interesse
+    from .models import Fonte, Interesse, InteresseEvento
     from .pagine import PREFISSO_MANUALE
     docs = _documenti(request.user)
     voci = list(Interesse.objects.filter(parte__document__in=docs).exclude(livello_auto=0, manuale='', nota='')
@@ -508,11 +508,20 @@ def interesse_dati(request):
     for pid, nome in (LineTranscription.objects.filter(line__document_part_id__in=pks).exclude(content='')
                       .values_list('line__document_part_id', 'transcription__name').distinct()):
         lette[pid].add(nome)
+    # persona principale della pagina: quella dell'evento con livello e punti più alti
+    persona_di = {}
+    for pid, gid in (InteresseEvento.objects.filter(parte_id__in=pks).order_by('-livello', '-punti')
+                     .values_list('parte_id', 'persona')):
+        persona_di.setdefault(pid, gid)
+    alb = albero(request.user)
+    per_id = {t['id']: t for t in (alb['persone'] if alb else [])}
     righe = []
     for i in voci:
         lv = livello_pagina(i)
         p = i.parte
+        t = per_id.get(persona_di.get(p.pk), {})
         righe.append({'id': p.pk, 'liv': lv * 10 + (1 if i.manuale == 'si' else 0), 'stelle': STELLE[lv] if i.manuale != 'no' else '—',
+                      'nome': t.get('nomi', ''), 'cognome': t.get('cognome', ''), 'nascita': t.get('nasc', '') or '',
                       'segno': {'si': 'segnata', 'no': 'esclusa'}.get(i.manuale, ''), 'manuale': i.manuale,
                       'registro': p.document.name, 'pagina': p.order + 1, 'tipo': tipi.get(p.pk, ''),
                       'eventi': i.eventi or '', 'chi': i.motivo_auto, 'nota': i.nota,

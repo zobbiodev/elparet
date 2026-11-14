@@ -54,11 +54,11 @@ def progetti(request):
         '<div id="msg"></div></div>')
     js = r"""
 var E=ELP.esc,msg=document.getElementById('msg'),un=document.getElementById('unisci');
-function sw(r,k){return '<label class="small" style="cursor:pointer"><input type="checkbox" data-op="'+k+'"'+(r[k]?' checked':'')+(r.mio?'':' disabled')+'> '+(r[k]?'accesa':'spenta')+'</label>'}
+function sw(r,k){return '<label class="small" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;line-height:1"><input type="checkbox" style="margin:0" data-op="'+k+'"'+(r[k]?' checked':'')+(r.mio?'':' disabled')+'> '+(r[k]?'accesa':'spenta')+'</label>'}
 var COLS=[{k:'nome',n:'Comune',cls:'p'},{k:'documenti',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segmentate',n:'Segmentate',cls:'num'},{k:'trascritte',n:'Trascritte',cls:'num'},{k:'corrette',n:'Corrette a mano',cls:'num'},{k:'eventi',n:'Eventi indicizzati',cls:'num'},
  {k:'nritagli',n:'Riquadri salvati',cls:'num'},{k:'ritagli_t',n:'Ritagli',html:function(r){return sw(r,'ritagli')}},{k:'strisce_t',n:'Strisce',html:function(r){return sw(r,'strisce')}}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),scelta:true,
- azioni:function(r){return r.mio?'<button class="icon-btn" data-azione="nome" title="Rinomina"><span class="ms">edit</span></button>':''},
+ azioni:function(r){return r.mio?'<button class="icon-btn" data-azione="nome" title="Rinomina" style="width:22px;height:22px"><span class="ms" style="font-size:16px">edit</span></button>':''},
  azione:function(a,r){if(a!=='nome')return;var n=prompt('Nuovo nome del comune «'+r.nome+'» (vale anche per la colonna Comune dell\'archivio):',r.nome);if(!n||n===r.nome)return;
   ELP.post('/progetti/modifica.json',{id:r.id,nome:n}).then(fine)},
  cambio:function(sc){if(sc.length<2){un.innerHTML=sc.length?'<span class="muted">scegline almeno 2 per unirli</span>':'';return}

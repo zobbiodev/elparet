@@ -32,6 +32,7 @@ urlpatterns = [
     path('tabella/progetto/<int:proj_pk>.csv', tabella.progetto_csv),
     path('addestra/', addestra.addestra, name='goocr-addestra'),
     path('verifica/', verifica.verifica, name='goocr-verifica'),
+    path('verifica/dati.json', verifica.dati, name='goocr-verifica-dati'),
     path('attivita/<str:chiave>/', attivita.attivita, name='goocr-attivita'),
     path('campagna/', campagna.campagne, name='goocr-campagne'),
     path('campagna/<str:cid>/', campagna.campagna, name='goocr-campagna'),
