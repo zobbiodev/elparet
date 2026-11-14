@@ -65,3 +65,13 @@ def indicizza_pagina(instance_pks, **kwargs):
         indicizza_parte(part)
         n += 1
     return f'{n} pagine indicizzate'
+
+
+@shared_task(name='goocr_claude.macchina')
+def misura_macchina():
+    from .macchina import misura
+    try:
+        misura()
+        return 'stato macchina aggiornato'
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'

@@ -18,6 +18,7 @@ class GoocrClaudeConfig(AppConfig):
             celery_app.conf.beat_schedule['elparet-sospesi'] = {'task': 'goocr_claude.sospesi', 'schedule': 300.0}
             celery_app.conf.beat_schedule['elparet-priorita'] = {'task': 'goocr_claude.priorita', 'schedule': 300.0}
             celery_app.conf.beat_schedule['elparet-indice'] = {'task': 'goocr_claude.indice', 'schedule': 300.0, 'options': {'queue': 'low-priority'}}
+            celery_app.conf.beat_schedule['elparet-macchina'] = {'task': 'goocr_claude.macchina', 'schedule': 30.0, 'options': {'queue': 'gpu'}}
         except Exception:
             pass
         from django.urls import include, path
