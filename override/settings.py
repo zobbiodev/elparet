@@ -517,3 +517,6 @@ MIDDLEWARE += ['goocr_claude.stato.PannelloMiddleware']
 
 # goocr: ora italiana
 TIME_ZONE = 'Europe/Rome'
+
+# goocr: dispositivo della rete neurale di segmentazione e trascrizione (prima mancava: kraken usava la CPU)
+KRAKEN_INFERENCE_DEVICE = os.getenv('KRAKEN_INFERENCE_DEVICE', 'cpu')
