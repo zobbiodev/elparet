@@ -40,6 +40,11 @@ services:
     deploy: *gpu
   celery-live:
     volumes: *goocr-volumes
+    environment:
+      - KRAKEN_INFERENCE_DEVICE=cuda:0
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+    deploy: *gpu
   celery-low-priority:
     volumes: *goocr-volumes
   celery-intensive-inference:

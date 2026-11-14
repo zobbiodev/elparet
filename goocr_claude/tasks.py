@@ -18,3 +18,12 @@ def riprendi_sospesi():
         return riprendi()
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.priorita')
+def trascrizione_prioritaria():
+    from .priorita import accoda
+    try:
+        return accoda()
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'
