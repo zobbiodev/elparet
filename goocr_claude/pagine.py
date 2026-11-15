@@ -1006,6 +1006,8 @@ window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()}
 document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=function(){
  document.querySelectorAll('[data-scelta]').forEach(function(x){x.className='btn btn-s '+(x===b?'btn-f':'btn-o')});
  document.querySelectorAll('[data-sez]').forEach(function(s){s.style.display=s.dataset.sez===b.dataset.scelta?'':'none'})}});
+/* dal menu laterale: /lavori/#flowchart apre direttamente la scheda del flowchart */
+var hb=document.querySelector('[data-scelta="'+location.hash.slice(1)+'"]');if(hb)hb.click();
 document.getElementById('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){document.getElementById('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
 fetch('/goocr/claude/riavvio/',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(x){if(x.in_attesa)document.getElementById('riav-s').textContent='riavvio richiesto: attendi lo script sul server'});

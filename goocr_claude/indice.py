@@ -54,10 +54,10 @@ def _fonte(part, info, meta):
     return f
 
 
-def _persona(ev, cognome, nomi, ruolo, ordine=1, sesso='', testo=''):
+def _persona(ev, cognome, nomi, ruolo, ordine=1, sesso='', testo='', eta=''):
     if not (cognome or nomi):
         return
-    p = Persona.objects.create(evento=ev, cognome=cognome, nomi=nomi, sesso=sesso, testo=testo[:500])
+    p = Persona.objects.create(evento=ev, cognome=cognome, nomi=nomi, sesso=sesso, testo=testo[:500], eta=eta[:50])
     Relazione.objects.create(evento=ev, persona=p, ruolo=ruolo, ordine=ordine)
 
 
@@ -101,9 +101,11 @@ def _indicizza_pagina(doc, part, info, meta, tipo, viste):
             ev.save()
             ev.persone.all().delete()
             principale = {'Nascita': 'Neonato', 'Morte': 'Defunto'}.get(tipo, 'Coniuge')
-            _persona(ev, r['cognome'], r['nomi'], principale, 1, _sesso(r['testo_nome']), r['testo_nome'])
+            _persona(ev, r['cognome'], r['nomi'], principale, 1, _sesso(r['testo_nome']), r['testo_nome'], r.get('eta', ''))
             if r['padre']:
                 _persona(ev, '', r['padre'], 'Padre', 1, 'M')
+            if r.get('madre'):
+                _persona(ev, '', r['madre'], 'Madre', 1, 'F')
             if r['coniuge_cognome'] or r['coniuge_nomi']:
                 _persona(ev, r['coniuge_cognome'], r['coniuge_nomi'], 'Coniuge', 2)
             creati += 1
