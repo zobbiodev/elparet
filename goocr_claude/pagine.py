@@ -938,7 +938,7 @@ def anteprima(request, part_pk):
 
 # ---------------------------------------------------------------- Lavori in corso
 def _sottomenu():
-    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('flowchart', 'Flowchart', 'account_tree'), ('storico', 'Storico', 'history')]
+    voci = [('corso', 'In corso', 'pending_actions'), ('comuni', 'Per comune', 'apartment'), ('storico', 'Storico', 'history')]
     return ('<div class="row wrap" style="margin:6px 0 10px">' + ''.join(
         f'<button class="btn {"btn-f" if k == "corso" else "btn-o"} btn-s" data-scelta="{k}"><span class="ms">{i}</span>{n}</button>'
         for k, n, i in voci) + '</div>')
@@ -980,31 +980,7 @@ def _storico_html(user):
             '<tbody>' + ''.join(corpo) + '</tbody></table></div>')
 
 
-@login_required
-def lavori(request):
-    corpo = (
-        '<div class="col"><h1>Lavori</h1><div data-sez="corso">'
-        '<div class="card flat" id="macchina" style="padding:10px 12px;margin-bottom:12px"><span class="muted small">misura in corso…</span></div>'
-        '<div class="card flat"><table><thead><tr><th>In corso</th><th>In coda</th><th>Fatti</th><th>Errori</th><th>Avanzamento</th><th>Fine stimata</th>'
-        '</tr></thead><tbody><tr>'
-        '<td class="num b" id="l-c"></td><td class="num b" id="l-q"></td><td class="num b" id="l-f"></td><td class="num b" id="l-e"></td>'
-        '<td style="min-width:150px"><div class="row"><div class="prog"><div id="l-bar" style="width:0"></div></div><span id="l-p"></span></div></td>'
-        '<td id="l-eta"></td></tr></tbody></table></div>'
-        '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span>'
-        '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
-        '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
-        '<div class="card flat" id="tab"></div>'
-
-        '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
-        + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
-        + '<div data-sez="flowchart" style="display:none"><h2 style="font-size:16px">Flusso di lavoro</h2>'
-        '<div class="row small"><span class="muted">Trascina il nome di un attore per spostarlo: le frecce si ricalcolano.</span>'
-        '<span class="grow"></span><button class="btn btn-o btn-s" id="flusso-reset">Ripristina ordine</button></div>'
-        '<div class="card flat" style="padding:10px;overflow-x:auto" id="flusso-box">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg(_medie_flowchart(), [x for x in request.GET.get('ordine', '').split(',') if x]) + '</div></div>'
-
-        + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
-    js = r"""
-window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
+FLUSSO_JS = r"""
 /* flowchart: l'ordine degli attori si cambia trascinando il nome; mentre trascini compare una linea guida; si salva nel browser e si applica con ?ordine= */
 (function(){var etich=document.querySelector('#flusso-box .flusso-etich');if(!etich)return;
  var corpo=document.querySelector('#flusso-box .flusso-corpo');
@@ -1034,6 +1010,43 @@ window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()}
  var reset=document.getElementById('flusso-reset');
  if(reset)reset.onclick=function(){try{localStorage.removeItem(KEY)}catch(e){}vai(null)};
 })();
+"""
+
+
+@login_required
+def flusso(request):
+    """Pagina del flusso di lavoro (non più una scheda di Lavori)."""
+    from .flowchart import flowchart_svg
+    corpo = ('<div class="col"><h1>Flusso di lavoro</h1>'
+             '<div class="row small"><span class="muted">Trascina il nome di una corsia per spostarla: le frecce si ricalcolano.</span>'
+             '<span class="grow"></span><button class="btn btn-o btn-s" id="flusso-reset">Ripristina ordine</button></div>'
+             '<div class="card flat" style="padding:10px" id="flusso-box">'
+             + flowchart_svg(_medie_flowchart(), [x for x in request.GET.get('ordine', '').split(',') if x])
+             + '</div></div>')
+    return guscio(request, 'Flusso di lavoro', 'flowchart', corpo, FLUSSO_JS)
+
+
+@login_required
+def lavori(request):
+    corpo = (
+        '<div class="col"><h1>Lavori</h1><div data-sez="corso">'
+        '<div class="card flat" id="macchina" style="padding:10px 12px;margin-bottom:12px"><span class="muted small">misura in corso…</span></div>'
+        '<div class="card flat"><table><thead><tr><th>In corso</th><th>In coda</th><th>Fatti</th><th>Errori</th><th>Avanzamento</th><th>Fine stimata</th>'
+        '</tr></thead><tbody><tr>'
+        '<td class="num b" id="l-c"></td><td class="num b" id="l-q"></td><td class="num b" id="l-f"></td><td class="num b" id="l-e"></td>'
+        '<td style="min-width:150px"><div class="row"><div class="prog"><div id="l-bar" style="width:0"></div></div><span id="l-p"></span></div></td>'
+        '<td id="l-eta"></td></tr></tbody></table></div>'
+        '<div class="row wrap small"><span id="conta"></span><span class="muted">· aggiornamento ogni 3 secondi</span>'
+        '<span class="grow"></span><span id="riav-s" class="small muted"></span>'
+        '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button></div>'
+        '<div class="card flat" id="tab"></div>'
+
+        '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
+        + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
+        + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
+    js = r"""
+window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
+
 document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=function(){
  document.querySelectorAll('[data-scelta]').forEach(function(x){x.className='btn btn-s '+(x===b?'btn-f':'btn-o')});
  document.querySelectorAll('[data-sez]').forEach(function(s){s.style.display=s.dataset.sez===b.dataset.scelta?'':'none'})}});

@@ -139,13 +139,13 @@ def flowchart_svg(medie=None, ordine=None):
         'scarico': ('Scarico zip', ['registri scelti'], ['zip'], 'n.d.', 'umano'),
         'carico': ('Caricamento', ['zip', 'upload'], ['pagine grezze'], 'n.d.', 'umano'),
         'conv': ('Conversione', ['pagine grezze'], ['immagini'], 'n.d.', 'fase'),
-        'rete': ('1a Rete neurale', ['immagini'], ['mappa di calore'],
+        'rete': ('Rete neurale', ['immagini'], ['mappa di calore'],
                  _tempo(medie, 'rete', 'GPU') if ('rete', 'GPU') in medie else _tempo(medie, 'rete', 'CPU'), 'fase'),
-        'vett': ('1b Vettorizzazione', ['mappa di calore'], ['linee e regioni'], _tempo(medie, 'vettorizzazione', 'CPU'), 'fase'),
-        'pul': ('2 Pulizia pagina', ['linee e regioni'], ['linee pulite'], _tempo(medie, 'pulizia', 'CPU'), 'fase'),
-        'tra': ('3 Trascrizione', ['linee pulite', 'modello'], ['testo sicuro', 'pagine incerte'],
+        'vett': ('Vettorizzazione', ['mappa di calore'], ['linee e regioni'], _tempo(medie, 'vettorizzazione', 'CPU'), 'fase'),
+        'pul': ('Pulizia pagina', ['linee e regioni'], ['linee pulite'], _tempo(medie, 'pulizia', 'CPU'), 'fase'),
+        'tra': ('Trascrizione', ['linee pulite', 'modello'], ['testo sicuro', 'pagine incerte'],
                 _tempo(medie, 'transcribe', 'GPU') if ('transcribe', 'GPU') in medie else _tempo(medie, 'transcribe', 'CPU'), 'fase'),
-        'ind': ('4 Indicizzazione', ['trascrizione in uso'], ['eventi di indice'], _tempo(medie, 'indicizza', 'CPU'), 'fase'),
+        'ind': ('Indicizzazione', ['trascrizione in uso'], ['eventi di indice'], _tempo(medie, 'indicizza', 'CPU'), 'fase'),
         'camp': ('Campagna Oracolo', ['pagine incerte'], ['lotti'], 'n.d.', 'fase'),
         'orac': ('Oracolo', ['lotti'], ['letture verificate'], 'manuale', 'umano'),
         'corr': ('Correzione a mano', ['pagine incerte'], ['letture verificate'], 'manuale', 'umano'),
@@ -161,8 +161,8 @@ def flowchart_svg(medie=None, ordine=None):
         dove = PAGINA_DIRETTA.get(nome, f'/goocr/claude/attivita/{nome}/')
         num = FLUSSO.index(nome) + 1
         colore = COLORE.get(nome, '#888888')
-        badge = (f'<circle cx="{x}" cy="{y}" r="10" fill="{colore}" stroke="#fff" stroke-width="1.5"/>'
-                 f'<text x="{x}" y="{y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">{num}</text>')
+        badge = (f'<circle cx="{x + 11}" cy="{y + 11}" r="8" fill="{colore}" stroke="#fff" stroke-width="1.2"/>'
+                 f'<text x="{x + 11}" y="{y + 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">{num}</text>')
         e.append(f'<a href="{dove}" style="cursor:pointer">{_box(nome, x, y, titolo, ingr, uscite, tempo, tipo)}{badge}</a>')
     # frecce: esce dal lato di sotto, entra dal lato di sopra; passa solo negli spazi tra corsie e colonne
     uscite_di, entrate_in = {}, {}

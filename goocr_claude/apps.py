@@ -68,6 +68,7 @@ class GoocrClaudeConfig(AppConfig):
                     path('documenti/<int:pk>/pagina/<int:part_pk>/ritaglia/dati.json', pagine.ritaglia_dati),
                     path('anteprima/<int:part_pk>.jpg', pagine.anteprima),
                     path('lavori/', pagine.lavori, name='elparet-lavori'),
+                    path('flusso/', pagine.flusso, name='elparet-flusso'),
                     path('archivio/excel/', archivio.excel, name='elparet-excel'),
                     path('goocr/claude/', include('goocr_claude.urls')),
                 ]

@@ -21,12 +21,12 @@ SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('interesse', 'Interesse', '/interesse/', 'star'),
           ('statistiche', 'Statistiche', '/statistiche/', 'insights'),
           ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions'),
-          ('flowchart', 'Flowchart', '/lavori/#flowchart', 'account_tree'),
-          ('rete', '1a Rete neurale', '/goocr/claude/attivita/rete/', 'crop_free'),
-          ('vett', '1b Vettorizzazione', '/goocr/claude/attivita/vett/', 'polyline'),
-          ('pul', '2 Pulizia pagina', '/goocr/claude/attivita/pul/', 'cleaning_services'),
-          ('tra', '3 Trascrizione', '/goocr/claude/attivita/tra/', 'edit_note'),
-          ('ind', '4 Indicizzazione', '/goocr/claude/attivita/ind/', 'sync'),
+          ('flowchart', 'Flowchart', '/flusso/', 'account_tree'),
+          ('rete', 'Rete neurale', '/goocr/claude/attivita/rete/', 'crop_free'),
+          ('vett', 'Vettorizzazione', '/goocr/claude/attivita/vett/', 'polyline'),
+          ('pul', 'Pulizia pagina', '/goocr/claude/attivita/pul/', 'cleaning_services'),
+          ('tra', 'Trascrizione', '/goocr/claude/attivita/tra/', 'edit_note'),
+          ('ind', 'Indicizzazione', '/goocr/claude/attivita/ind/', 'sync'),
           ('scarico', 'Scarico zip', '/goocr/claude/attivita/scarico/', 'download'),
           ('conv', 'Conversione', '/goocr/claude/attivita/conv/', 'transform'),
           ('orac', 'Oracolo', '/goocr/claude/attivita/orac/', 'smart_toy')]
@@ -365,7 +365,7 @@ LATERALE_CSS = r"""
 .side .sbtn .sl{overflow:hidden;text-overflow:ellipsis}
 .side.c .sbtn{justify-content:center;padding:9px 0}
 .side.c .sbtn .sl{display:none}
-.side .sfondo{margin-top:auto;border-top:1px solid var(--ln);padding-top:8px}
+.side .sfondo{margin-top:auto;border-top:1px solid var(--ln);padding-top:8px;position:sticky;bottom:0;background:var(--surf);z-index:2}
 .side .sbadge{margin-left:auto;flex:0 1 auto;min-width:0;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 .side .sbtn .sl{flex:1 1 auto;min-width:0}
 .side.c .sbadge{display:none}
@@ -378,6 +378,11 @@ LATERALE_CSS = r"""
 .side .rot .sbtn::before{content:"";position:absolute;left:8px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--surf);border:2px solid var(--gc,var(--ln));box-sizing:border-box;z-index:1}
 .side .rot .sbtn.on::before{background:var(--gc,var(--p));border-color:var(--gc,var(--p))}
 .side .rot .sbtn.num::before{display:none}
+/* menu compresso: solo icone, niente numeri né linea; il nome del prodotto sparisce e resta il logo */
+.side.c .rot::before{display:none}
+.side.c .sbtn .n{display:none}
+.side.c .rot .sbtn::before{display:none}
+html[style*="--sw: 60px"] .logo-btn .tl{display:none}
 .side .rot .sbtn .n{position:absolute;left:3px;top:50%;margin-top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid var(--gc,var(--ln));background:var(--surf);font-size:10px;line-height:14px;text-align:center;font-weight:700;color:var(--tx)}
 .side .rot .sbtn.on .n{background:var(--gc,var(--p));color:#fff}
 .side .tt{color:var(--gc,inherit);font-weight:700;opacity:1}
