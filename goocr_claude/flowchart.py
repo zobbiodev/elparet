@@ -16,13 +16,16 @@ LANE_H = BOX_H + 2 * PAD    # altezza di una corsia
 FLUSSO = ['scarico', 'carico', 'conv', 'rete', 'vett', 'pul', 'tra', 'ind', 'camp', 'orac', 'corr', 'addes',
           'arch', 'albero', 'interesse', 'stat']
 COL = {f: i for i, f in enumerate(FLUSSO)}
-# attore (corsia) di ogni fase
-ATTORE_DI = {'scarico': 'Documenti Antenati', 'carico': 'Genealogista', 'corr': 'Genealogista',
-             'orac': 'Oracolo', 'addes': 'GPU',
-             'conv': 'CPU', 'vett': 'CPU', 'pul': 'CPU', 'ind': 'CPU', 'camp': 'CPU',
-             'rete': 'GPU', 'tra': 'GPU',
-             'arch': 'Archivio', 'albero': 'Discendente', 'interesse': 'Discendente', 'stat': 'Discendente'}
-ATTORI = ['Documenti Antenati', 'Genealogista', 'Oracolo', 'CPU', 'GPU', 'Archivio', 'Discendente']
+# corsie: ogni corsia ha un identificativo e un nome. Lo stesso attore può avere più corsie (es. GPU, CPU),
+# così le frecce non si intrecciano: la corsia è il posto in cui si fa la fase.
+LANES = [('antenati', 'Documenti Antenati'), ('gen', 'Genealogista'), ('cpu1', 'CPU'), ('gpu1', 'GPU'),
+         ('gpu2', 'GPU'), ('orac', 'Oracolo'), ('cpu2', 'CPU'), ('arch', 'Archivio'), ('disc', 'Discendente')]
+LANE_NOME = dict(LANES)
+# corsia di ogni fase
+FASE_LANE = {'scarico': 'antenati', 'carico': 'gen', 'corr': 'gen',
+             'conv': 'cpu1', 'vett': 'cpu1', 'pul': 'cpu1', 'rete': 'gpu1',
+             'tra': 'gpu2', 'addes': 'gpu2', 'ind': 'cpu2', 'camp': 'cpu2',
+             'orac': 'orac', 'arch': 'arch', 'albero': 'disc', 'interesse': 'disc', 'stat': 'disc'}
 # macro-fasi, in ordine: nome, colore, fasi
 MACRO = [('Dal documento all\'indice', '#2e6fbf', ['scarico', 'carico', 'conv']),
          ('Elaborazione', '#e67e22', ['rete', 'vett', 'pul', 'tra', 'ind']),
@@ -43,10 +46,11 @@ W = X0 + NCOL * PASSO + 20                  # larghezza totale: si scorre a dest
 
 
 def ordine_valido(ordine):
-    """L'ordine degli attori, se è una permutazione valida; altrimenti quello di default."""
-    if ordine and sorted(ordine) == sorted(ATTORI):
+    """L'ordine delle corsie (identificativi), se è una permutazione valida; altrimenti quello di default."""
+    ids = [l[0] for l in LANES]
+    if ordine and sorted(ordine) == sorted(ids):
         return list(ordine)
-    return list(ATTORI)
+    return ids
 
 
 def _corto(testo):
@@ -95,9 +99,9 @@ def flowchart_svg(medie=None, ordine=None):
     """HTML del flusso: riga delle macro-fasi e colonna degli attori fisse mentre si scorre (come Excel)."""
     medie = medie or {}
     ordine = ordine_valido(ordine)
-    riga = {a: i for i, a in enumerate(ordine)}                  # attore -> corsia
-    LANE = {f: riga[a] for f, a in ATTORE_DI.items()}             # fase -> corsia
-    H = OFF + len(ATTORI) * LANE_H + 46
+    riga = {a: i for i, a in enumerate(ordine)}                  # corsia -> posizione
+    LANE = {f: riga[c] for f, c in FASE_LANE.items()}             # fase -> posizione della corsia
+    H = OFF + len(LANES) * LANE_H + 46
     LW = X0                                                      # larghezza della colonna degli attori
 
     def top_corsia(nome):
@@ -118,7 +122,7 @@ def flowchart_svg(medie=None, ordine=None):
         y = OFF + i * LANE_H
         etich.append(f'<rect x="0" y="{y}" width="{LW}" height="{LANE_H}" fill="var(--surf)"/>')
         etich.append(f'<text class="attore" data-attore="{html.escape(nome)}" x="8" y="{y + LANE_H / 2 + 4}" font-size="12" '
-                     f'font-weight="700" fill="var(--mu)" style="cursor:grab">{html.escape(nome)} ⇅</text>')
+                     f'font-weight="700" fill="var(--mu)" style="cursor:grab">{html.escape(LANE_NOME[nome])} ⇅</text>')
     # corpo: corsie, riquadri, frecce
     e = []
     for i, nome in enumerate(ordine):
