@@ -201,7 +201,7 @@ def flowchart_svg(medie=None, ordine=None):
         extra = ' stroke-dasharray="5 4"' if tratto else ''
         e.append(f'<path d="{d}" fill="none" stroke="currentColor" stroke-width="1.5"{extra} marker-end="url(#fr)"/>')
     legenda = ('<text x="{x}" y="{y}" font-size="11.5" fill="var(--mu)">{t}</text>')
-    e.append(legenda.format(x=X0 + 8, y=H - 22, t='Frecce continue: passaggio alla fase successiva. Tratteggiate: pagine incerte verso la correzione e l\'Oracolo, correzione verso l\'indice, modello nuovo verso la trascrizione.'))
+    e.append(legenda.format(x=X0 + 8, y=H - 22, t='Frecce continue: passaggio alla fase successiva. Tratteggiate: pagine incerte verso la correzione e l\'Oracolo, letture della correzione verso l\'addestramento, modello nuovo verso la trascrizione. L\'indicizzazione legge la trascrizione in uso.'))
     e.append(legenda.format(x=X0 + 8, y=H - 6, t='Tempi: mediana per pagina dei lavori delle ultime 24 ore. n.d. = non misurato. Trascina il nome di un attore per cambiare l\'ordine delle corsie.'))
     marker = ('<defs><marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
               '<path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>' + _gradienti() + '</defs>')
