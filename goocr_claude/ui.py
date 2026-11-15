@@ -383,6 +383,8 @@ LATERALE_CSS = r"""
 .side.c .sfondo .sbtn,.side.c .rot .sbtn{width:40px;height:40px;padding:0;margin:0 auto;justify-content:center;border-radius:12px}
 .side.c .rot .sbtn .ms,.side.c .sfondo .sbtn .ms{flex-basis:auto;font-size:22px}
 .side.c .rot{display:flex;flex-direction:column;align-items:center;gap:4px}
+.side.c .sfondo{display:flex;flex-direction:column;align-items:center;gap:4px}
+.side.c .sfondo .stog{justify-content:center}
 .side.c .sbtn .n{display:none}
 .side.c .rot .sbtn::before{display:none}
 html[style*="--sw: 60px"] .logo-btn .tl{display:none}
