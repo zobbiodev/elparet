@@ -20,7 +20,13 @@ SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('albero', 'Albero', '/goocr/claude/albero/', 'account_tree'),
           ('interesse', 'Interesse', '/interesse/', 'star'),
           ('statistiche', 'Statistiche', '/statistiche/', 'insights'),
-          ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions')]
+          ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions'),
+          ('flowchart', 'Flowchart', '/lavori/#flowchart', 'account_tree'),
+          ('rete', 'Segmentazione', '/goocr/claude/attivita/rete/', 'crop_free'),
+          ('vett', 'Vettorizzazione', '/goocr/claude/attivita/vett/', 'polyline'),
+          ('pul', 'Pulizia pagina', '/goocr/claude/attivita/pul/', 'cleaning_services'),
+          ('tra', 'Trascrizione', '/goocr/claude/attivita/tra/', 'edit_note'),
+          ('ind', 'Indicizzazione', '/goocr/claude/attivita/ind/', 'sync')]
 
 CSS = r"""
 *{box-sizing:border-box}body{margin:0}
@@ -364,10 +370,11 @@ LATERALE_CSS = r"""
 /* menu a nodi: ogni voce è un punto su una linea verticale; la linea si spezza tra un gruppo e l'altro, come nel flowchart */
 .side .rot{position:relative}
 .side .rot::before{content:"";position:absolute;left:12px;top:18px;bottom:18px;width:2px;background:var(--ln)}
-.side .rot .sbtn{position:relative;padding-left:26px}
+.side .rot .sbtn{position:relative;padding:1px 10px 1px 26px;line-height:1.35}
+.side .rot .sbtn .ms{font-size:18px;flex-basis:18px}
 .side .rot .sbtn::before{content:"";position:absolute;left:8px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--surf);border:2px solid var(--ln);box-sizing:border-box;z-index:1}
 .side .rot .sbtn.on::before{background:var(--p);border-color:var(--p)}
-.side .tr{margin-bottom:14px}
+.side .tr{margin-bottom:6px}
 .side .tt{font-size:11px;opacity:.6;padding:0 10px 4px 26px;text-transform:uppercase;letter-spacing:.04em;line-height:1.3}
 .side.c .tt{display:none}
 .side.c{padding:8px 4px 12px}
@@ -379,7 +386,9 @@ LATERALE_CSS = r"""
 
 
 # gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
-GRUPPI_MENU = [('Dal documento all\'indice', ['upload', 'documenti', 'archivio']),
+GRUPPI_MENU = [('Panoramica', ['flowchart']),
+               ('Dal documento all\'indice', ['upload', 'documenti', 'archivio']),
+               ('Elaborazione', ['rete', 'vett', 'pul', 'tra', 'ind']),
                ('Addestramento', ['campagne', 'verifica', 'addestra']),
                ('Consultazione', ['albero', 'interesse', 'statistiche']),
                ('Controllo', ['lavori'])]
