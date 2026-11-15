@@ -13,20 +13,23 @@ from . import logo_dati as LD
 # addestramento sulle letture, indice (Archivio), poi uso dei dati; i lavori in corso restano in fondo
 SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('upload', 'Caricamento', '/goocr/claude/upload/', 'upload_file'),
-          ('campagne', 'Campagne Oracolo', '/goocr/claude/campagna/', 'auto_awesome'),
+          ('campagne', 'Campagna Oracolo', '/goocr/claude/campagna/', 'auto_awesome'),
           ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
-          ('verifica', 'Verifica manuale', '/goocr/claude/verifica/', 'fact_check'),
+          ('verifica', 'Correzione a mano', '/goocr/claude/verifica/', 'fact_check'),
           ('archivio', 'Archivio', '/', 'search'),
           ('albero', 'Albero', '/goocr/claude/albero/', 'account_tree'),
           ('interesse', 'Interesse', '/interesse/', 'star'),
           ('statistiche', 'Statistiche', '/statistiche/', 'insights'),
           ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions'),
           ('flowchart', 'Flowchart', '/lavori/#flowchart', 'account_tree'),
-          ('rete', 'Segmentazione', '/goocr/claude/attivita/rete/', 'crop_free'),
-          ('vett', 'Vettorizzazione', '/goocr/claude/attivita/vett/', 'polyline'),
-          ('pul', 'Pulizia pagina', '/goocr/claude/attivita/pul/', 'cleaning_services'),
-          ('tra', 'Trascrizione', '/goocr/claude/attivita/tra/', 'edit_note'),
-          ('ind', 'Indicizzazione', '/goocr/claude/attivita/ind/', 'sync')]
+          ('rete', '1a Rete neurale', '/goocr/claude/attivita/rete/', 'crop_free'),
+          ('vett', '1b Vettorizzazione', '/goocr/claude/attivita/vett/', 'polyline'),
+          ('pul', '2 Pulizia pagina', '/goocr/claude/attivita/pul/', 'cleaning_services'),
+          ('tra', '3 Trascrizione', '/goocr/claude/attivita/tra/', 'edit_note'),
+          ('ind', '4 Indicizzazione', '/goocr/claude/attivita/ind/', 'sync'),
+          ('scarico', 'Scarico zip', '/goocr/claude/attivita/scarico/', 'download'),
+          ('conv', 'Conversione', '/goocr/claude/attivita/conv/', 'transform'),
+          ('orac', 'Oracolo', '/goocr/claude/attivita/orac/', 'smart_toy')]
 
 CSS = r"""
 *{box-sizing:border-box}body{margin:0}
@@ -374,6 +377,9 @@ LATERALE_CSS = r"""
 .side .rot .sbtn .ms{font-size:18px;flex-basis:18px}
 .side .rot .sbtn::before{content:"";position:absolute;left:8px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--surf);border:2px solid var(--gc,var(--ln));box-sizing:border-box;z-index:1}
 .side .rot .sbtn.on::before{background:var(--gc,var(--p));border-color:var(--gc,var(--p))}
+.side .rot .sbtn.num::before{display:none}
+.side .rot .sbtn .n{position:absolute;left:3px;top:50%;margin-top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid var(--gc,var(--ln));background:var(--surf);font-size:10px;line-height:14px;text-align:center;font-weight:700;color:var(--tx)}
+.side .rot .sbtn.on .n{background:var(--gc,var(--p));color:#fff}
 .side .tt{color:var(--gc,inherit);font-weight:700;opacity:1}
 .side .tr{margin-bottom:6px}
 .side .tt{font-size:11px;opacity:.6;padding:0 10px 4px 26px;text-transform:uppercase;letter-spacing:.04em;line-height:1.3}
@@ -388,12 +394,15 @@ LATERALE_CSS = r"""
 
 # gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
 GRUPPI_MENU = [('Panoramica', ['flowchart']),
-               ('Dal documento all\'indice', ['upload', 'documenti']),
+               ('Dal documento all\'indice', ['scarico', 'upload', 'conv', 'documenti']),
                ('Elaborazione', ['rete', 'vett', 'pul', 'tra', 'ind']),
-               ('Addestramento', ['campagne', 'verifica', 'addestra']),
+               ('Addestramento', ['campagne', 'orac', 'verifica', 'addestra']),
                ('Consultazione', ['archivio', 'albero', 'interesse', 'statistiche']),
                ('Controllo', ['lavori'])]
 # colore di ogni macro-fase: lo stesso del flowchart
+# numero di fase: lo stesso del flowchart, mostrato al posto del puntino
+from .flowchart import FLUSSO, MENU_FASE  # noqa: E402
+NUM_MENU = {MENU_FASE[f]: i + 1 for i, f in enumerate(FLUSSO)}
 COLORE_MENU = {'Dal documento all\'indice': '#2e6fbf', 'Elaborazione': '#e67e22',
                'Addestramento': '#8e44ad', 'Consultazione': '#27ae60'}
 
@@ -403,8 +412,9 @@ def _laterale(scheda):
     gruppi = []
     for titolo, chiavi in GRUPPI_MENU:
         voci = ''.join(
-            f'<a class="sbtn{" on" if k == scheda else ""}" href="{per_chiave[k][2]}" title="{per_chiave[k][1]}">'
-            f'<span class="ms">{per_chiave[k][3]}</span><span class="sl">{per_chiave[k][1]}</span></a>'
+            f'<a class="sbtn{" on" if k == scheda else ""}{" num" if k in NUM_MENU else ""}" href="{per_chiave[k][2]}" title="{per_chiave[k][1]}">'
+            + (f'<span class="n">{NUM_MENU[k]}</span>' if k in NUM_MENU else '')
+            + f'<span class="ms">{per_chiave[k][3]}</span><span class="sl">{per_chiave[k][1]}</span></a>'
             for k in chiavi if k in per_chiave)
         colore = COLORE_MENU.get(titolo, 'var(--mu)')
         gruppi.append(f'<div class="tr" style="--gc:{colore}"><div class="tt">{titolo}</div><div class="rot">{voci}</div></div>')

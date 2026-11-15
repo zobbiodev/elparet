@@ -16,6 +16,10 @@ LANE_H = BOX_H + 2 * PAD    # altezza di una corsia
 FLUSSO = ['scarico', 'carico', 'conv', 'rete', 'vett', 'pul', 'tra', 'ind', 'camp', 'orac', 'corr', 'addes',
           'arch', 'albero', 'interesse', 'stat']
 COL = {f: i for i, f in enumerate(FLUSSO)}
+# voce del menu laterale di ogni fase (stessa numerazione del flowchart)
+MENU_FASE = {'scarico': 'scarico', 'carico': 'upload', 'conv': 'conv', 'rete': 'rete', 'vett': 'vett', 'pul': 'pul',
+             'tra': 'tra', 'ind': 'ind', 'camp': 'campagne', 'orac': 'orac', 'corr': 'verifica', 'addes': 'addestra',
+             'arch': 'archivio', 'albero': 'albero', 'interesse': 'interesse', 'stat': 'statistiche'}
 # corsie: ogni corsia ha un identificativo e un nome. Lo stesso attore può avere più corsie (es. GPU, CPU),
 # così le frecce non si intrecciano: la corsia è il posto in cui si fa la fase.
 LANES = [('antenati', 'Documenti Antenati'), ('gen', 'Genealogista'), ('cpu1', 'CPU'), ('gpu1', 'GPU'),
@@ -155,7 +159,11 @@ def flowchart_svg(medie=None, ordine=None):
         x = X0 + COL[nome] * PASSO
         y = top_corsia(nome) + PAD
         dove = PAGINA_DIRETTA.get(nome, f'/goocr/claude/attivita/{nome}/')
-        e.append(f'<a href="{dove}" style="cursor:pointer">{_box(nome, x, y, titolo, ingr, uscite, tempo, tipo)}</a>')
+        num = FLUSSO.index(nome) + 1
+        colore = COLORE.get(nome, '#888888')
+        badge = (f'<circle cx="{x}" cy="{y}" r="10" fill="{colore}" stroke="#fff" stroke-width="1.5"/>'
+                 f'<text x="{x}" y="{y + 4}" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">{num}</text>')
+        e.append(f'<a href="{dove}" style="cursor:pointer">{_box(nome, x, y, titolo, ingr, uscite, tempo, tipo)}{badge}</a>')
     # frecce: esce dal lato di sotto, entra dal lato di sopra; passa solo negli spazi tra corsie e colonne
     uscite_di, entrate_in = {}, {}
     for i, (a, b, _) in enumerate(EDGES):

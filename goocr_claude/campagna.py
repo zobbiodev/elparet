@@ -148,6 +148,13 @@ def _scegli(user, progetto_id, trascr, quote, max_per_reg, righe_min, registro_i
     return scelte
 
 
+def _comune_di(scheda):
+    """Comune del registro di una pagina della campagna (il progetto del documento)."""
+    from core.models import DocumentPart
+    p = DocumentPart.objects.select_related('document__project').filter(pk=scheda['part']).first()
+    return p.document.project.name if p and p.document.project else ''
+
+
 def _scheda(part, trascr, cat):
     from core.models import LineTranscription
     st = (LineTranscription.objects.filter(line__document_part=part, transcription__name=trascr).exclude(content='')
@@ -385,7 +392,8 @@ def campagna(request, cid):
         pag = '<br>'.join(f'{html.escape(s["doc"].replace("Sale_con_Marasino_", ""))} p.{s["pag"]} '
                           f'<span style="color:#888">({s.get("cat", "")}, {s["conf"]}%, {s["righe"]} righe)</span>' for s in lotto)
         stato = '<b style="color:#1a7f37">importato</b>' if fatte >= tot else (f'{fatte}/{tot} righe' if fatte else 'da fare')
-        righe += (f'<tr><td>{i}</td><td>{pag}</td><td>{tot}</td>'
+        comuni = sorted({_comune_di(s_) for s_ in lotto} - {''})
+        righe += (f'<tr><td>{i}</td><td>{html.escape(", ".join(comuni))}</td><td>{pag}</td><td>{tot}</td>'
                   f'<td><a href="lotto/{i}/">scarica lotto_{i}.zip</a></td><td>{stato}</td></tr>')
     t = Template('<!doctype html><meta charset=utf-8><title>Campagna {{ cid }}</title>' + STILE +
                  '<style>pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;max-height:160px;overflow:auto;font-size:11px}</style>'
@@ -394,7 +402,7 @@ def campagna(request, cid):
                  '<button type="button" onclick="navigator.clipboard.writeText(document.getElementById(\'pr\').textContent);this.textContent=\'copiato\'">copia</button>'
                  '<pre id="pr">{{ prompt }}</pre></div>'
                  '<div class="box"><b>2. Lotti</b>: scarica un lotto, allegalo in chat (per i lotti successivi basta scrivere "stesso lavoro, nuovo lotto").'
-                 '<table><tr><th>N.</th><th>Pagine (confidenza modello)</th><th>Righe</th><th></th><th>Stato</th></tr>' + righe + '</table></div>'
+                 '<table><tr><th>N.</th><th>Comune</th><th>Pagine (confidenza modello)</th><th>Righe</th><th>Scarica</th><th>Stato</th></tr>' + righe + '</table></div>'
                  '<div class="box"><b>3. Incolla qui la risposta di Claude</b> (di qualsiasi lotto, anche un blocco alla volta)'
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><button>Importa</button></form></div>'
                  '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
