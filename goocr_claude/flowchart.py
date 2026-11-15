@@ -31,7 +31,7 @@ FASE_LANE = {'scarico': 'antenati', 'carico': 'gen', 'corr': 'gen',
              'tra': 'gpu2', 'addes': 'gpu2', 'ind': 'cpu2', 'camp': 'cpu2',
              'orac': 'orac', 'arch': 'arch', 'albero': 'disc', 'interesse': 'disc', 'stat': 'disc'}
 # macro-fasi, in ordine: nome, colore, fasi
-MACRO = [('Dal documento all\'indice', '#2e6fbf', ['scarico', 'carico', 'conv']),
+MACRO = [('Caricamento', '#2e6fbf', ['scarico', 'carico', 'conv']),
          ('Elaborazione', '#e67e22', ['rete', 'vett', 'pul', 'tra', 'ind']),
          ('Addestramento', '#8e44ad', ['camp', 'orac', 'corr', 'addes']),
          ('Consultazione', '#27ae60', ['arch', 'albero', 'interesse', 'stat'])]
@@ -76,14 +76,15 @@ def _box(nome, x, y, titolo, ingressi, uscite, tempo, tipo='fase'):
     cx = x + BW / 2
     ingressi = [ingressi] if isinstance(ingressi, str) else list(ingressi)
     uscite = [uscite] if isinstance(uscite, str) else list(uscite)
+    titolo = titolo if len(titolo) <= 14 else titolo[:13] + '…'
     e = [f'<rect x="{x}" y="{y}" width="{BW}" height="{BOX_H}" rx="6" fill="url(#g{_gid(colore)})" stroke="{colore}" stroke-width="2"/>',
-         f'<text x="{cx}" y="{y + 12}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">{html.escape(titolo)}</text>',
+         f'<text x="{cx - 6}" y="{y + 12}" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">{html.escape(titolo)}</text>',
          f'<text x="{x + 6}" y="{y + 23}" font-size="8" font-weight="700" letter-spacing="0.5" fill="var(--mu)">IN</text>']
     for i, t in enumerate(ingressi[:2]):
         e.append(f'<text x="{x + 8}" y="{y + 32 + i * 10}" font-size="10" fill="var(--tx)">· {html.escape(_corto(t))}</text>')
     e.append(f'<line x1="{x + 6}" y1="{y + 44}" x2="{x + BW - 6}" y2="{y + 44}" stroke="var(--ln)" stroke-width="1"/>')
     e.append(f'<text x="{x + 6}" y="{y + 55}" font-size="8" font-weight="700" letter-spacing="0.5" fill="var(--mu)">OUT</text>')
-    e.append(f'<text x="{x + BW - 6}" y="{y + 55}" text-anchor="end" font-size="11" font-weight="700" fill="var(--p)">{html.escape(tempo)}</text>')
+    e.append(f'<text x="{x + BW - 6}" y="{y + BOX_H - 5}" text-anchor="end" font-size="11" font-weight="700" fill="var(--p)">{html.escape(tempo)}</text>')
     for i, t in enumerate(uscite[:2]):
         e.append(f'<text x="{x + 8}" y="{y + 65 + i * 10}" font-size="10" fill="var(--tx)">· {html.escape(_corto(t))}</text>')
     return ''.join(e)
@@ -119,14 +120,18 @@ def flowchart_svg(medie=None, ordine=None):
         x = X0 + c0 * PASSO
         w = X0 + c1 * PASSO - x + BW
         intest.append(f'<rect x="{x}" y="6" width="{w}" height="{HDR_H}" rx="5" fill="{colore}"/>')
-        intest.append(f'<text x="{x + 8}" y="20" font-size="11" font-weight="700" fill="#fff">{html.escape(nome)}</text>')
+        intest.append(f'<text x="{x + 8}" y="20" font-size="11" font-weight="700" fill="#fff" style="font-family:Roboto,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em">{html.escape(nome)}</text>')
     # colonna degli attori (fissa a sinistra), con le stesse coordinate verticali del disegno
     etich = []
     for i, nome in enumerate(ordine):
         y = OFF + i * LANE_H
         etich.append(f'<rect x="0" y="{y}" width="{LW}" height="{LANE_H}" fill="var(--surf)"/>')
-        etich.append(f'<text class="attore" data-attore="{html.escape(nome)}" x="8" y="{y + LANE_H / 2 + 4}" font-size="12" '
-                     f'font-weight="700" fill="var(--mu)" style="cursor:grab">{html.escape(LANE_NOME[nome])} ⇅</text>')
+        parole = LANE_NOME[nome].split(' ')
+        righe = [' '.join(parole[:1]), ' '.join(parole[1:])] if len(parole) > 1 else [LANE_NOME[nome]]
+        righe[-1] = righe[-1] + ' ⇅'
+        tspan = ''.join(f'<tspan x="8" dy="{0 if k == 0 else 14}">{html.escape(t)}</tspan>' for k, t in enumerate(righe))
+        etich.append(f'<text class="attore" data-attore="{html.escape(nome)}" x="8" y="{y + LANE_H / 2 - (7 if len(righe) > 1 else -4)}" font-size="12" '
+                     f'font-weight="700" fill="var(--mu)" style="cursor:grab;font-family:Roboto,system-ui,sans-serif;text-transform:uppercase;letter-spacing:.03em">{tspan}</text>')
     # corpo: corsie, riquadri, frecce
     e = []
     for i, nome in enumerate(ordine):
@@ -161,8 +166,8 @@ def flowchart_svg(medie=None, ordine=None):
         dove = PAGINA_DIRETTA.get(nome, f'/goocr/claude/attivita/{nome}/')
         num = FLUSSO.index(nome) + 1
         colore = COLORE.get(nome, '#888888')
-        badge = (f'<circle cx="{x + 11}" cy="{y + 11}" r="8" fill="{colore}" stroke="#fff" stroke-width="1.2"/>'
-                 f'<text x="{x + 11}" y="{y + 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">{num}</text>')
+        badge = (f'<circle cx="{x + BW - 11}" cy="{y + 11}" r="8" fill="{colore}" stroke="#fff" stroke-width="1.2"/>'
+                 f'<text x="{x + BW - 11}" y="{y + 15}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">{num}</text>')
         e.append(f'<a href="{dove}" style="cursor:pointer">{_box(nome, x, y, titolo, ingr, uscite, tempo, tipo)}{badge}</a>')
     # frecce: esce dal lato di sotto, entra dal lato di sopra; passa solo negli spazi tra corsie e colonne
     uscite_di, entrate_in = {}, {}

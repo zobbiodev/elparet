@@ -1029,7 +1029,7 @@ def flusso(request):
 @login_required
 def lavori(request):
     corpo = (
-        '<div class="col"><h1>Lavori</h1><div data-sez="corso">'
+        '<div class="col"><h1>Lavori</h1><div>'
         '<div class="card flat" id="macchina" style="padding:10px 12px;margin-bottom:12px"><span class="muted small">misura in corso…</span></div>'
         '<div class="card flat"><table><thead><tr><th>In corso</th><th>In coda</th><th>Fatti</th><th>Errori</th><th>Avanzamento</th><th>Fine stimata</th>'
         '</tr></thead><tbody><tr>'
@@ -1042,8 +1042,8 @@ def lavori(request):
         '<div class="card flat" id="tab"></div>'
 
         '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
-        + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
-        + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
+        + '<h2 style="font-size:16px">Per comune</h2><div id="comuni-box"></div>'
+        + '<h2 style="font-size:16px">Storico</h2><div>' + _storico_html(request.user) + '</div></div>')
     js = r"""
 window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
 
@@ -1099,7 +1099,7 @@ function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-or
   segm:c.segmentate+' ('+pct2(c.segmentate,c.pagine)+'%)',tras:c.trascritte+' ('+pct2(c.trascritte,c.pagine)+'%)',fine:fineTxt(c.secondi_restanti)}}))})}
 comuni();setInterval(comuni,10000);
 """
-    return guscio(request, 'Lavori in corso', 'lavori', corpo, js, barra=_sottomenu())
+    return guscio(request, 'Lavori in corso', 'lavori', corpo, js)
 
 
 @login_required
