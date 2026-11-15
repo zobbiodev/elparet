@@ -17,6 +17,13 @@ services:
     restart: unless-stopped
     <<: *app
     command: uwsgi --ini /usr/src/app/uwsgi.ini
+    environment:
+      # solo per mostrare i valori in Impostazioni: i worker li prendono dai propri servizi qui sotto
+      - CELERY_MAIN_CONC=${CELERY_MAIN_CONC:-2}
+      - CELERY_LIVE_CONC=${CELERY_LIVE_CONC:-10}
+      - CELERY_LOW_CONC=${CELERY_LOW_CONC:-10}
+      - OMP_THREADS_MAIN=${OMP_THREADS_MAIN:-4}
+      - OMP_THREADS_LIVE=${OMP_THREADS_LIVE:-2}
     expose:
       - 8000
     healthcheck:

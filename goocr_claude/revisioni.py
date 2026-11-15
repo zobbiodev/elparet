@@ -92,6 +92,34 @@ def _scheda_segmentazioni():
         '</section>')
 
 
+def _scheda_code():
+    """Code di lavoro: i valori attuali (dal file .env) e che cosa cambiano."""
+    import os
+    righe = [
+        ('CELERY_MAIN_CONC', 'Coda default: segmentazione delle pagine',
+         'Quante segmentazioni girano insieme. Più alto = più pagine segmentate in parallelo, ma più memoria e più carico sulla GPU.', '2'),
+        ('CELERY_LIVE_CONC', 'Coda live: trascrizione prioritaria e indicizzazione',
+         'Quante pagine si trascrivono o si indicizzano insieme. Più alto = più veloce a finire, ma più CPU e memoria in uso.', '10'),
+        ('CELERY_LOW_CONC', 'Coda low-priority: lavori di fondo',
+         'Quanti lavori di sottofondo girano insieme. Non blocca il resto: basso è sufficiente.', '10'),
+        ('OMP_THREADS_MAIN', 'Thread di calcolo per processo (segmentazione)',
+         'Quanti thread usa ogni processo per i conti. Basso = meno contesa tra processi; alto = un processo più veloce.', '4'),
+        ('OMP_THREADS_LIVE', 'Thread di calcolo per processo (coda live)',
+         'Come sopra, per la coda live. Con più processi live conviene tenerlo basso per non saturare la CPU.', '2'),
+    ]
+    corpo = ''.join(
+        f'<tr><td><code>{html.escape(n)}</code></td><td>{html.escape(d)}</td>'
+        f'<td><b>{html.escape(os.environ.get(n, v))}</b></td><td class="muted">{html.escape(e)}</td></tr>'
+        for n, d, e, v in righe)
+    return (
+        '<section class="card" style="max-width:1000px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Code di lavoro</h2>'
+        '<p class="small muted">Valori attuali e cosa cambiano. Per cambiarli si modifica il file .env sul server e si esegue '
+        '<code>docker compose up -d</code> (un semplice riavvio non basta: i worker prendono i valori alla creazione).</p>'
+        '<div style="overflow-x:auto"><table><thead><tr><th>Parametro</th><th>Coda / uso</th><th>Valore</th><th>Effetto</th></tr></thead>'
+        f'<tbody>{corpo}</tbody></table></div></section>')
+
+
 def impostazioni(request):
     righe = ''.join(
         f'<tr><td class="muted">{html.escape(d)}</td><td><code>{html.escape(r)}</code></td>'
@@ -103,4 +131,4 @@ def impostazioni(request):
         f'<p class="small muted">{len(REVISIONI)} revisioni di elParet, dalla più recente.</p>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Revisione</th><th>Descrizione</th></tr></thead>'
         f'<tbody>{righe}</tbody></table></div></section>')
-    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_segmentazioni() + _scheda_video() + corpo)
+    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_code() + _scheda_segmentazioni() + _scheda_video() + corpo)
