@@ -56,6 +56,29 @@ Un solo blocco di codice JSON, senza commenti dentro il blocco:
 Dopo il blocco aggiungi al massimo 10 letture incerte: id - testo - motivo."""
 
 
+CONTESTO_STORICO = """## Contesto storico del registro
+- Periodo: Regno d'Italia napoleonico (1806-1814). Gli atti sono redatti in italiano, con formule ripetute (ricognizione del cadavere, «dai Viventi», «moglie di»). I registri dei morti e dei nati seguono lo stesso modulo stampato.
+- Amministrazione: Dipartimento del Mella (capoluogo Brescia), Distretto II di Chiari, Cantone III di Iseo. Il segretario comunale firma come «Zeni, segretario e delegato dell'Ufficiale dello Stato Civile».
+- Area: comuni del sebino bresciano e della Valle Trompia-Franciacorta intorno al lago d'Iseo; le frazioni e le contrade si citano per nome (es. «Contrada di Conche», «Contrada della Rovere»).
+- Nomi di luogo e cognomi ricorrenti nella zona: usali per correggere le letture incerte, ma non forzarli. Se una lettura non corrisponde, lascia la lettura del manoscritto.
+- Se hai già ricevuto questo contesto in una campagna precedente (stesso registro o stessa zona), non ripetere la spiegazione storica: usa solo i cognomi e i nomi della zona."""
+
+
+def contesto_registro(doc):
+    """Periodo, luogo, riferimenti storici e cognomi già indicizzati nel comune del registro (per l'Oracolo)."""
+    from collections import Counter
+    from .models import Persona
+    comune = doc.project.name if doc.project_id else ''
+    nomi = Counter(Persona.objects.filter(evento__fonte__documento__project_id=doc.project_id, evento__origine='Indice')
+                   .exclude(cognome='').values_list('cognome', flat=True)) if doc.project_id else Counter()
+    cognomi = ', '.join([c for c, n in nomi.most_common(200) if c[:1].isupper() and len(c) >= 4 and n >= 2][:60])
+    testo = (f"## Registro\n- Titolo: {doc.name}\n- Comune: {comune or 'non indicato'}\n\n"
+             + CONTESTO_STORICO)
+    if cognomi:
+        testo += f"\n\n## Cognomi già letti nel comune di {comune} (dagli indici di questo comune)\n{cognomi}"
+    return testo
+
+
 def _chiave(user):
     return f'goocr:campagne:{user.pk}'
 
@@ -195,7 +218,7 @@ def crea_da_parti(user, part_pks, trascr):
         raise ValueError('Nessuna pagina scelta.')
     scelte = [_scheda(p, trascr, 'Interesse') for p in parti]
     c = {'id': uuid.uuid4().hex[:8], 'creata': time.strftime('%d/%m %H:%M'), 'trascrizione': trascr or '(nessuna)',
-         'lotti': _dividi(scelte, 150, 6)}
+         'lotti': _dividi(scelte, 150, 6), 'contesto': contesto_registro(parti[0].document)}
     tutte = _campagne(user)
     tutte.insert(0, c)
     _salva(user, tutte[:20])
@@ -407,7 +430,7 @@ def campagna(request, cid):
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><button>Importa</button></form></div>'
                  '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
     return HttpResponse(t.render(RequestContext(request, {'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
-                                                          'prompt': PROMPT})))
+                                                          'prompt': PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else '')})))
 
 
 @login_required
@@ -429,7 +452,7 @@ def lotto(request, cid, n):
                                        'pagina_intera': fogli[0][0], 'fogli': [f for f, _ in fogli[1:]],
                                        'righe': [{'n': k, 'line': lpk} for k, lpk in righe]})
         z.writestr('manifest.json', json.dumps(manifest, ensure_ascii=False, indent=1))
-        z.writestr('PROMPT.txt', PROMPT)
+        z.writestr('PROMPT.txt', PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else ''))
     resp = HttpResponse(buf.getvalue(), content_type='application/zip')
     resp['Content-Disposition'] = f'attachment; filename="campagna_{cid}_lotto_{n}.zip"'
     return resp
