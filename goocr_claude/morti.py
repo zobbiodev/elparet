@@ -1,36 +1,43 @@
 """elParet: estrazione dei morti (atti di morte in prosa) dalla trascrizione migliore di ogni pagina.
 
-Un atto di morte inizia con «Il giorno … Anno mille …» e dice: «… il Cadavere dell'… NOME COGNOME morto/a …
-di anni/mesi … figlio/a di … e di …» (genitori) oppure «… moglie di …». Per ogni atto si ricavano:
+Ogni atto comincia con l'intestazione stampata «Dipartimento del Mella … Comune di Sale …», poi
+«Il giorno <numero in lettere> <mese> Anno mille ottocento <anno in lettere>». Nel corpo: «… riconosciuto il
+Cadavere di NOME COGNOME morta/morto ieri … di anni … di professione … dai Viventi PADRE e di MADRE …» oppure
+«… moglie di …». Per ogni atto si ricavano:
 - nome e cognome del defunto (senza titoli come «Infante»);
-- data della morte (giorno, mese dalla formula; anno e mese dall'intestazione se manca il giorno);
+- data della morte: giorno e mese dalla formula, anno dalla formula o dall'intestazione;
 - età, come scritta nell'atto;
 - genitori (padre e madre), se presenti; altrimenti la moglie, se presente.
+Le numerazioni e i mesi in lettere vengono riconosciuti anche con errori di OCR (corrispondenza approssimata).
 Le letture incerte restano nel campo «avvisi», come per i battesimi (battesimi.py).
-Le righe hanno le stesse chiavi di tabella.righe_indice, così passano da indice.py.
+Le righe hanno le stesse chiavi di tabella.righe_indice.
 """
+import difflib
 import re
+from datetime import date
 
 from .tabella import NOME_MESE, info_registro
 from .battesimi import _testo_con_spans, _linea_a, _confidenza, _nomi_corti, _pulisci, _mese_intestazione, _mese_precedente
 
-RX_ATTO = re.compile(r'\b[il1]\s?giorno\b', re.I)
-RX_DEFUNTO = re.compile(r"cadavere\s+d\w*'?\s*(?:infante|infant|infanta|fanciullo|fanciulla|figlio|figlia|"
-                        r"del|della|dello|dell'|di|de|dei)?\s*(?P<def>[^,;.]{3,60}?)\s+"
-                        r"(?=(?:morto|morta|nato|nata|domiciliat|figlio|figlia|di\s+anni|di\s+mesi|di\s+giorni|d'anni))",
-                        re.I)
-RX_ETA = re.compile(r"\bdi\s+(?P<eta>(?:anni|mesi|giorni)\s+[\w' ]{2,30}?)(?=\s*(?:,|;|\.|di\s+prof|domicil|stat|figli|moglie|dai\s+|$))",
+# intestazione stampata dell'atto: «Dipartimento del Mella», tollerando l'OCR
+RX_ATTO = re.compile(r'\b[Dd]ipartim\w*\s+(?:del|di|dl)\s+[MmNn]\w{2,5}', re.I)
+RX_DEFUNTO = re.compile(r"[Cc]adavere\s+(?:d\w*'?\s*)?(?:infant\w*|infan\w*|fanciull\w*|figli\w*)?\s*"
+                        r"(?P<def>[^,;.]{3,70}?)\s+(?=(?:[Mm]orta|[Mm]orto|[Mm]ort\w|[Jj]eri|[Ii]eri|[Qq]uest\w|[Nn]ata|[Nn]ato|"
+                        r"[Dd]omicil\w*|di\s+an\w*|di\s+mes\w*|di\s+giorn\w*))")
+RX_ETA = re.compile(r"\bdi\s+(?P<eta>(?:anni|mesi|giorni)\s+[\w' ]{2,30}?)(?=\s*(?:,|;|\.|di\s+prof|domicil|stat|figli|moglie|dai\s+|dal+\s|$))",
                     re.I)
 RX_GENITORI = re.compile(r"dal+[aie]*\s+[Vv]iv[eo]nti\s+(?P<padre>[^,;]{3,60}?)\s+e\s+di\s+(?P<madre>[^,;]{3,60}?)"
-                         r"\s*(?=,|;|\.|\s+coniug|\s+iugal|\s+Lavor|\s+di\s+prof)", re.I)
+                         r"\s*(?=,|;|\.|\s+coniug|\s+iugal|\s+Lavor|\s+di\s+prof|\s+di\s+prof)", re.I)
 RX_MOGLIE = re.compile(r"\b(?:moglie|sposa|maritat[oa])\s+(?:di|del|dell'|della|del\s+fu)\s+(?P<m>[^,;.]{3,60})", re.I)
-PAROLE_TITOLO = {'infante', 'infant', 'infanta', 'fifanto', 'fifante', 'infanto', 'fanto', 'fante', 'fanciullo', 'fanciulla', 'figlio', 'figlia', 'fu', 'del', 'della',
-                 'dello', 'di', 'de', 'dei', 'sua', 'suo', 'moglie'}
+PAROLE_TITOLO = {'infante', 'infant', 'infanta', 'infanto', 'fifanto', 'fifante', 'fanto', 'fante', 'fanciullo',
+                 'fanciulla', 'figlio', 'figlia', 'fu', 'del', 'della', 'dello', 'di', 'de', 'dei', 'sua', 'suo', 'moglie'}
 NUMERI = {'uno': 1, 'due': 2, 'tre': 3, 'quattro': 4, 'cinque': 5, 'sei': 6, 'sette': 7, 'otto': 8, 'nove': 9,
           'dieci': 10, 'undici': 11, 'dodici': 12, 'tredici': 13, 'quattordici': 14, 'quindici': 15,
           'sedici': 16, 'diciassette': 17, 'diciotto': 18, 'diciannove': 19, 'venti': 20, 'ventuno': 21,
           'ventidue': 22, 'ventitre': 23, 'ventitré': 23, 'ventiquattro': 24, 'venticinque': 25, 'ventisei': 26,
           'ventisette': 27, 'ventotto': 28, 'ventinove': 29, 'trenta': 30, 'trentuno': 31, 'trentun': 31}
+MESI = {'gennaio': 1, 'febbraio': 2, 'marzo': 3, 'aprile': 4, 'maggio': 5, 'giugno': 6, 'luglio': 7,
+        'agosto': 8, 'settembre': 9, 'ottobre': 10, 'novembre': 11, 'dicembre': 12}
 
 
 def e_morti(nome_registro):
@@ -38,16 +45,50 @@ def e_morti(nome_registro):
     return 'morti' in n and 'indice' not in n
 
 
+def _vicino(parola, dizionario):
+    """La chiave del dizionario più simile alla parola (per gli errori di OCR), o None."""
+    if len(parola) < 4:
+        return None
+    m = difflib.get_close_matches(parola, list(dizionario), n=1, cutoff=0.72)
+    return m[0] if m else None
+
+
+def _parole(atto):
+    return [p.lower() for p in re.findall(r"[A-Za-zÀ-ÿ]+", atto)]
+
+
 def _giorno(atto):
-    """Giorno della morte dalla formula «Il giorno … (numero in lettere) …»."""
-    for parola in re.findall(r"[A-Za-zÀ-ÿ]+", atto[:120].lower()):
-        if parola in NUMERI:
-            return NUMERI[parola]
+    """Giorno della morte: il primo numero in lettere dopo «Il giorno»."""
+    for p in _parole(atto)[:12]:
+        k = _vicino(p, NUMERI)
+        if k:
+            return NUMERI[k]
+    return None
+
+
+def _mese(atto):
+    """Mese della morte: il primo nome di mese nella formula (con errori di OCR tollerati)."""
+    for p in _parole(atto)[:20]:
+        k = _vicino(p, MESI)
+        if k:
+            return MESI[k]
+    return None
+
+
+def _anno(atto):
+    """Anno dalla formula «Anno mille ottocento <anno in lettere>»: 800 + numero."""
+    parole = _parole(atto)[:40]
+    for i, p in enumerate(parole):
+        if _vicino(p, {'ottocento': 0}) and i + 1 < len(parole):
+            for q in parole[i + 1:i + 3]:
+                k = _vicino(q, NUMERI)
+                if k:
+                    return 1800 + NUMERI[k]
     return None
 
 
 def _atti_morti(testo):
-    """Ogni atto come (inizio, fine) nel testo della pagina: comincia con «Il giorno»."""
+    """Ogni atto come (inizio, fine) nel testo della pagina: comincia con l'intestazione stampata."""
     marche = list(RX_ATTO.finditer(testo))
     return [(m.start(), marche[i + 1].start() if i + 1 < len(marche) else len(testo))
             for i, m in enumerate(marche)]
@@ -85,27 +126,31 @@ def righe_morti(part, testi):
         else:
             avvisi.append('età non letta')
         g = _giorno(atto)
-        ms = a = None
-        if pag_intest:
-            ms, a = pag_intest[1], pag_intest[2]
-        else:
-            if not prec_letto:
-                mese_prec, prec_letto = _mese_precedente(part), True
-            if mese_prec:
-                ms, a = mese_prec[1], mese_prec[2]
-                avvisi.append('mese e anno dalla pagina precedente')
-        if ms is None:
+        ms = _mese(atto)
+        a = _anno(atto)
+        if ms is None or a is None:
+            # mese e anno che mancano: dall'intestazione della pagina, poi dalla pagina precedente
+            if pag_intest:
+                ms = ms or pag_intest[1]
+                a = a or pag_intest[2]
+            else:
+                if not prec_letto:
+                    mese_prec, prec_letto = _mese_precedente(part), True
+                if mese_prec:
+                    ms = ms or mese_prec[1]
+                    a = a or mese_prec[2]
+                    avvisi.append('mese o anno dalla pagina precedente')
+        if ms is None or a is None:
             avvisi.append('data non letta')
         elif g is None:
             avvisi.append('giorno non letto')
         iso = ''
         if g and ms and a:
             try:
-                from datetime import date as D
-                iso = D(a, ms, g).isoformat()
+                iso = date(a, ms, g).isoformat()
             except ValueError:
                 avvisi.append('data impossibile')
-        # genitori (se presenti), altrimenti la moglie
+        # genitori se presenti, altrimenti la moglie
         padre = madre = coniuge = ''
         mg = RX_GENITORI.search(atto)
         if mg:
