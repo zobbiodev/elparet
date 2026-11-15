@@ -92,34 +92,41 @@ def _gradienti():
 
 
 def flowchart_svg(medie=None, ordine=None):
+    """HTML del flusso: riga delle macro-fasi e colonna degli attori fisse mentre si scorre (come Excel)."""
     medie = medie or {}
     ordine = ordine_valido(ordine)
-    riga = {a: i for i, a in enumerate(ordine)}                  # attore -> posizione (corsia)
+    riga = {a: i for i, a in enumerate(ordine)}                  # attore -> corsia
     LANE = {f: riga[a] for f, a in ATTORE_DI.items()}             # fase -> corsia
     H = OFF + len(ATTORI) * LANE_H + 46
+    LW = X0                                                      # larghezza della colonna degli attori
 
     def top_corsia(nome):
         return OFF + LANE[nome] * LANE_H
 
-    e = []
-    # macro-fasi in una sola riga, da sinistra a destra
+    # riga delle macro-fasi (fissa in alto)
+    intest = []
     for nome, colore, fasi in MACRO:
         c0 = min(COL[f] for f in fasi)
         c1 = max(COL[f] for f in fasi)
         x = X0 + c0 * PASSO
         w = X0 + c1 * PASSO - x + BW
-        e.append(f'<rect x="{x}" y="6" width="{w}" height="{HDR_H}" rx="5" fill="{colore}"/>')
-        e.append(f'<text x="{x + 8}" y="20" font-size="11" font-weight="700" fill="#fff">{html.escape(nome)}</text>')
-    # corsie, nell'ordine scelto
+        intest.append(f'<rect x="{x}" y="6" width="{w}" height="{HDR_H}" rx="5" fill="{colore}"/>')
+        intest.append(f'<text x="{x + 8}" y="20" font-size="11" font-weight="700" fill="#fff">{html.escape(nome)}</text>')
+    # colonna degli attori (fissa a sinistra), con le stesse coordinate verticali del disegno
+    etich = []
     for i, nome in enumerate(ordine):
         y = OFF + i * LANE_H
-        e.append(f'<rect x="0" y="{y}" width="{W}" height="{LANE_H}" fill="var(--bg2)" opacity="0.5"/>')
-        e.append(f'<text class="attore" data-attore="{html.escape(nome)}" x="8" y="{y + LANE_H / 2 + 4}" font-size="12" '
-                 f'font-weight="700" fill="var(--mu)" style="cursor:grab">{html.escape(nome)} ⇅</text>')
+        etich.append(f'<rect x="0" y="{y}" width="{LW}" height="{LANE_H}" fill="var(--surf)"/>')
+        etich.append(f'<text class="attore" data-attore="{html.escape(nome)}" x="8" y="{y + LANE_H / 2 + 4}" font-size="12" '
+                     f'font-weight="700" fill="var(--mu)" style="cursor:grab">{html.escape(nome)} ⇅</text>')
+    # corpo: corsie, riquadri, frecce
+    e = []
+    for i, nome in enumerate(ordine):
+        y = OFF + i * LANE_H
+        e.append(f'<rect x="{LW}" y="{y}" width="{W - LW}" height="{LANE_H}" fill="var(--bg2)" opacity="0.5"/>')
     for i in range(len(ordine) + 1):
         y = OFF + i * LANE_H
-        e.append(f'<line x1="0" y1="{y}" x2="{W}" y2="{y}" stroke="var(--mu)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="6 5"/>')
-    # riquadri
+        e.append(f'<line x1="{LW}" y1="{y}" x2="{W}" y2="{y}" stroke="var(--mu)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="6 5"/>')
     specs = {
         'carico': ('Caricamento', ['zip Antenati', 'upload'], ['pagine grezze'], 'n.d.', 'umano'),
         'conv': ('Conversione', ['pagine grezze'], ['immagini'], 'n.d.', 'fase'),
@@ -141,10 +148,9 @@ def flowchart_svg(medie=None, ordine=None):
     for nome, (titolo, ingr, uscite, tempo, tipo) in specs.items():
         x = X0 + COL[nome] * PASSO
         y = top_corsia(nome) + PAD
-        s = _box(nome, x, y, titolo, ingr, uscite, tempo, tipo)
         dove = PAGINA_DIRETTA.get(nome, f'/goocr/claude/attivita/{nome}/')
-        e.append(f'<a href="{dove}" style="cursor:pointer">{s}</a>')
-    # frecce: esce dal lato di sotto, entra dal lato di sopra, passa solo negli spazi tra corsie e colonne
+        e.append(f'<a href="{dove}" style="cursor:pointer">{_box(nome, x, y, titolo, ingr, uscite, tempo, tipo)}</a>')
+    # frecce: esce dal lato di sotto, entra dal lato di sopra; passa solo negli spazi tra corsie e colonne
     uscite_di, entrate_in = {}, {}
     for i, (a, b, _) in enumerate(EDGES):
         uscite_di.setdefault(a, []).append(i)
@@ -157,24 +163,56 @@ def flowchart_svg(medie=None, ordine=None):
         y = top_corsia(nome) + PAD + BOX_H if sotto else top_corsia(nome) + PAD
         return x, y
 
+    # un'uscita verso più riquadri della stessa corsia: un solo tronco che si dirama
+    raggruppate = {}
+    for a, lista in uscite_di.items():
+        b_lane = {LANE[EDGES[i][1]] for i in lista}
+        if len(lista) > 1 and len(b_lane) == 1 and len({EDGES[i][2] for i in lista}) == 1:
+            raggruppate[a] = lista
+    gia = set()
+    for a, lista in raggruppate.items():
+        sx = X0 + COL[a] * PASSO + BW / 2
+        sy = top_corsia(a) + PAD + BOX_H
+        yd = top_corsia(a) + LANE_H
+        tratto = EDGES[lista[0]][2]
+        extra = ' stroke-dasharray="5 4"' if tratto else ''
+        tx = [X0 + COL[EDGES[i][1]] * PASSO + BW / 2 for i in lista]
+        e.append(f'<path d="M{sx},{sy} V{yd} H{max(tx)}" fill="none" stroke="currentColor" stroke-width="1.5"{extra}/>')
+        for i, x in zip(lista, tx):
+            b = EDGES[i][1]
+            e.append(f'<path d="M{x},{yd} V{top_corsia(b) + PAD}" fill="none" stroke="currentColor" stroke-width="1.5"{extra} marker-end="url(#fr)"/>')
+        gia.update(lista)
     for i, (a, b, tratto) in enumerate(EDGES):
+        if i in gia:
+            continue
         sx, sy = porta(uscite_di, a, i, True)
         tx, ty = porta(entrate_in, b, i, False)
         la, lb = LANE[a], LANE[b]
         var = (i % 3 - 1) * 3
-        yd = top_corsia(a) + LANE_H + var          # spazio sotto la corsia di partenza
-        yu = top_corsia(b) + var                   # spazio sopra la corsia di arrivo
+        yd = top_corsia(a) + LANE_H + var
+        yu = top_corsia(b) + var
         if lb == la + 1:
             d = f'M{sx},{sy} V{yd} H{tx} V{ty}'
         else:
-            # corridoio verticale nello spazio tra due colonne: a destra della partenza se si torna indietro,
-            # a sinistra dell'arrivo se si va avanti
             xc = X0 + COL[a] * PASSO + BW + 5 if tx < sx else X0 + COL[b] * PASSO - 5
             d = f'M{sx},{sy} V{yd} H{xc} V{yu} H{tx} V{ty}'
         extra = ' stroke-dasharray="5 4"' if tratto else ''
         e.append(f'<path d="{d}" fill="none" stroke="currentColor" stroke-width="1.5"{extra} marker-end="url(#fr)"/>')
-    e.append(f'<text x="8" y="{H - 22}" font-size="11.5" fill="var(--mu)">Frecce continue: passaggio alla fase successiva. Tratteggiate: pagine incerte verso la correzione e l\'Oracolo, correzione verso l\'indice, modello nuovo verso la trascrizione.</text>')
-    e.append(f'<text x="8" y="{H - 6}" font-size="11.5" fill="var(--mu)">Tempi: mediana per pagina dei lavori delle ultime 24 ore. n.d. = non misurato. Trascina il nome di un attore per cambiare l\'ordine delle corsie.</text>')
-    return (f'<svg viewBox="0 0 {W} {H}" width="{W}" height="{H}" data-off="{OFF}" data-lane="{LANE_H}" style="color:var(--tx)" role="img" aria-label="Flusso di lavoro di elParet">'
-            '<defs><marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
-            '<path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>' + _gradienti() + '</defs>' + ''.join(e) + '</svg>')
+    legenda = ('<text x="{x}" y="{y}" font-size="11.5" fill="var(--mu)">{t}</text>')
+    e.append(legenda.format(x=X0 + 8, y=H - 22, t='Frecce continue: passaggio alla fase successiva. Tratteggiate: pagine incerte verso la correzione e l\'Oracolo, correzione verso l\'indice, modello nuovo verso la trascrizione.'))
+    e.append(legenda.format(x=X0 + 8, y=H - 6, t='Tempi: mediana per pagina dei lavori delle ultime 24 ore. n.d. = non misurato. Trascina il nome di un attore per cambiare l\'ordine delle corsie.'))
+    marker = ('<defs><marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">'
+              '<path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>' + _gradienti() + '</defs>')
+    corpo_svg = (f'<svg class="flusso-corpo" viewBox="{LW} {OFF} {W - LW} {H - OFF}" width="{W - LW}" height="{H - OFF}" '
+                 f'data-off="{OFF}" data-lane="{LANE_H}" style="color:var(--tx);display:block">{marker}{"".join(e)}</svg>')
+    intest_svg = (f'<svg viewBox="{LW} 0 {W - LW} {OFF}" width="{W - LW}" height="{OFF}" style="display:block">'
+                  + ''.join(intest) + '</svg>')
+    etich_svg = (f'<svg class="flusso-etich" viewBox="0 {OFF} {LW} {H - OFF}" width="{LW}" height="{H - OFF}" '
+                 f'data-off="{OFF}" data-lane="{LANE_H}" style="display:block">' + ''.join(etich) + '</svg>')
+    return ('<div class="flusso-wrap" style="overflow:auto;max-height:76vh;position:relative">'
+            f'<div style="display:grid;grid-template-columns:{LW}px {W - LW}px;width:{W}px">'
+            f'<div style="position:sticky;top:0;left:0;z-index:6;background:var(--surf);height:{OFF}px"></div>'
+            f'<div style="position:sticky;top:0;z-index:5;background:var(--surf)">{intest_svg}</div>'
+            f'<div style="position:sticky;left:0;z-index:4;background:var(--surf)">{etich_svg}</div>'
+            f'<div>{corpo_svg}</div>'
+            '</div></div>')
