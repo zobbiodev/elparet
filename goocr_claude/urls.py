@@ -47,6 +47,7 @@ urlpatterns = [
     path('addestra/', addestra.addestra, name='goocr-addestra'),
     path('verifica/', verifica.verifica, name='goocr-verifica'),
     path('verifica/dati.json', verifica.dati, name='goocr-verifica-dati'),
+    path('verifica/evento/<int:pk>.json', verifica.evento_dati, name='goocr-verifica-evento'),
     path('attivita/<str:chiave>/', attivita.attivita, name='goocr-attivita'),
     path('campagna/', campagna.campagne, name='goocr-campagne'),
     path('campagna/nuova/', campagna.campagna_nuova, name='goocr-campagna-nuova'),
