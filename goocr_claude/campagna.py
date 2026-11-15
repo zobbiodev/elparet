@@ -281,9 +281,12 @@ def importa_globale(user, testo):
 
 
 @login_required
-def campagne(request):
+def campagne(request, solo_creazione=False):
     from core.models import Transcription
     msg = ''
+    # la voce «Oracolo» del menu apre l'ultima campagna (con l'elenco in alto); la creazione è una pagina a parte
+    if request.method == 'GET' and not solo_creazione and _campagne(request.user):
+        return redirect('/goocr/claude/campagna/' + _campagne(request.user)[0]['id'] + '/')
     if request.method == 'POST' and request.POST.get('azione') == 'cancella':
         # v13: cancella una campagna solo se non è stata eseguita (nessuna risposta importata)
         tutte = _campagne(request.user)
@@ -383,10 +386,15 @@ def campagne(request):
                  '<script>(function(){var c=document.getElementById("comune"),r=document.getElementById("registro");'
                  'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=o.value=="0"||v=="0"||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
                  'if(r.selectedOptions[0]&&r.selectedOptions[0].disabled)r.value="0"}c.onchange=f;f()})()</script>'
-                 '<h2 style="font-size:16px">Campagne precedenti</h2><table><tr><th>Creata</th><th>Trascrizione</th>'
-                 '<th>Lotti</th><th>Pagine</th><th></th></tr>' + elenco + '</table>'
-                 '<p><a href="../">scambio per singolo documento</a> | <a href="/">eScriptorium</a></p>')
+                 + ('' if solo_creazione else '<h2 style="font-size:16px">Campagne precedenti</h2><table><tr><th>Creata</th><th>Trascrizione</th>'
+                 '<th>Lotti</th><th>Pagine</th><th></th></tr>' + elenco + '</table>')
+                 + '<p><a href="../">scambio per singolo documento</a> | <a href="/">eScriptorium</a></p>')
     return HttpResponse(t.render(RequestContext(request)))
+
+
+@login_required
+def campagna_nuova(request):
+    return campagne(request, solo_creazione=True)
 
 
 def _trova(user, cid):

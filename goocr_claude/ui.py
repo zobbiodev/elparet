@@ -13,7 +13,7 @@ from . import logo_dati as LD
 # addestramento sulle letture, indice (Archivio), poi uso dei dati; i lavori in corso restano in fondo
 SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('upload', 'Caricamento', '/goocr/claude/upload/', 'upload_file'),
-          ('campagne', 'Campagna Oracolo', '/goocr/claude/campagna/', 'auto_awesome'),
+          ('campagne', 'Campagna Oracolo', '/goocr/claude/campagna/nuova/', 'auto_awesome'),
           ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
           ('verifica', 'Correzione a mano', '/goocr/claude/verifica/', 'fact_check'),
           ('archivio', 'Archivio', '/', 'search'),
@@ -29,7 +29,7 @@ SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('ind', 'Indicizzazione', '/goocr/claude/attivita/ind/', 'sync'),
           ('scarico', 'Scarico zip', '/goocr/claude/attivita/scarico/', 'download'),
           ('conv', 'Conversione', '/goocr/claude/attivita/conv/', 'transform'),
-          ('orac', 'Oracolo', '/goocr/claude/attivita/orac/', 'smart_toy')]
+          ('orac', 'Oracolo', '/goocr/claude/campagna/', 'smart_toy')]
 
 CSS = r"""
 *{box-sizing:border-box}body{margin:0}
