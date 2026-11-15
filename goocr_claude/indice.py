@@ -120,7 +120,8 @@ def indicizza_parte(part):
     info = info_registro(doc.name)
     etichetta(doc)
     from .battesimi import e_battesimi
-    if info['fonte'] != 'indice' and not e_battesimi(doc.name):
+    from .morti import e_morti
+    if info['fonte'] != 'indice' and not e_battesimi(doc.name) and not e_morti(doc.name):
         assegna(part)                              # atti: per ora solo il tipo di pagina
         segna(part, indicizzata_il=timezone.now())
         return 0, 0, 0
@@ -139,13 +140,18 @@ def indicizza_parte(part):
 
 def aggiorna(documenti, log=print):
     """Ricostruisce gli eventi dagli indici dei documenti dati. Restituisce (creati, saltati_manuali, rimossi)."""
+    from django.utils import timezone
+    from .models import RunIndice
     creati = manuali = 0
     viste = set()
+    # marcatore di inizio per ogni registro: resta «in corso» se il run cade prima della fine
+    runs = [RunIndice.objects.create(documento=d, inizio=timezone.now()) for d in documenti]
     for doc in documenti:
         info = info_registro(doc.name)
         etichetta(doc)
         from .battesimi import e_battesimi
-        if info['fonte'] != 'indice' and not e_battesimi(doc.name):
+        from .morti import e_morti
+        if info['fonte'] != 'indice' and not e_battesimi(doc.name) and not e_morti(doc.name):
             for part in doc.parts.select_related('typology', 'document'):
                 assegna(part)                      # atti: per ora solo il tipo di pagina
             continue
@@ -162,4 +168,10 @@ def aggiorna(documenti, log=print):
     for ev in Evento.objects.filter(origine='Indice', fonte__documento__in=docs, corretto_a_mano=False):
         if ev.chiave not in viste:
             ev.delete(); rimossi += 1
+    # marcatore di fine: solo a run completo (dopo la cancellazione degli eventi non più prodotti)
+    ora = timezone.now()
+    for r in runs:
+        r.fine, r.esito = ora, 'completato'
+        r.creati, r.manuali, r.rimossi = creati, manuali, rimossi
+        r.save(update_fields=['fine', 'esito', 'creati', 'manuali', 'rimossi'])
     return creati, manuali, rimossi

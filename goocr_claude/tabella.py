@@ -197,6 +197,10 @@ def righe_pagina(part):
         from .battesimi import e_battesimi, righe_battesimi
         if e_battesimi(part.document.name):
             return info, righe_battesimi(part, testi_pagina(part))
+        from .morti import e_morti, righe_morti
+        if e_morti(part.document.name):
+            # tutti gli atti: la lettura migliore di ogni pagina; le incertezze restano negli avvisi
+            return info, righe_morti(part, testi_pagina(part))
         return info, []                     # altri atti: estrazione nella fase successiva
     return info, righe_indice(part, info, testi_pagina(part))
 

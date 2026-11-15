@@ -20,7 +20,7 @@ from .tabella import NOME_MESE, info_registro
 from .battesimi import _testo_con_spans, _linea_a, _confidenza, _nomi_corti, _pulisci, _mese_intestazione, _mese_precedente
 
 # intestazione stampata dell'atto: «Dipartimento del Mella», tollerando l'OCR
-RX_ATTO = re.compile(r'\b[Dd]ipartim\w*\s+(?:del|di|dl)\s+[MmNn]\w{2,5}', re.I)
+RX_ATTO = re.compile(r'\b[Dd]ipartim\w*\s+(?:(?:del|di|dl)\s+)?[MmNn]\w{2,5}', re.I)
 RX_DEFUNTO = re.compile(r"[Cc]adavere\s+(?:d\w*'?\s*)?(?:infant\w*|infan\w*|fanciull\w*|figli\w*)?\s*"
                         r"(?P<def>[^;.]{3,70}?)\s*,?\s*(?=(?:[Mm]orta|[Mm]orto|[Mm]ort\w|[Jj]eri|[Ii]eri|[Qq]uest\w|[Nn]ata|[Nn]ato|"
                         r"[Dd]omicil\w*|di\s+an\w*|di\s+mes\w*|di\s+giorn\w*))")
