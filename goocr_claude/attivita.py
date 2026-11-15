@@ -16,7 +16,9 @@ from .ui import guscio
 # attività del flowchart -> lavori (method di TaskReport) che la compongono
 ATTIVITA = {
     'carico': {'titolo': 'Caricamento', 'metodi': [], 'uso': 'upload'},
+    'scarico': {'titolo': 'Scarico zip', 'metodi': [], 'uso': 'upload'},
     'conv': {'titolo': 'Conversione', 'metodi': ['core.tasks.convert'], 'uso': None},
+    'camp': {'titolo': 'Campagna Oracolo', 'metodi': [], 'uso': 'campagne'},
     'rete': {'titolo': '1a Rete neurale', 'metodi': ['core.tasks.segment'], 'uso': None},
     'vett': {'titolo': '1b Vettorizzazione', 'metodi': ['core.tasks.segment'], 'uso': None},
     'pul': {'titolo': '2 Pulizia pagina', 'metodi': ['goocr_claude.pulizia'], 'uso': None},
