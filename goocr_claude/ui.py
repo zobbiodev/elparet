@@ -369,11 +369,12 @@ LATERALE_CSS = r"""
 .side .stog{justify-content:flex-start}
 /* menu a nodi: ogni voce è un punto su una linea verticale; la linea si spezza tra un gruppo e l'altro, come nel flowchart */
 .side .rot{position:relative}
-.side .rot::before{content:"";position:absolute;left:12px;top:18px;bottom:18px;width:2px;background:var(--ln)}
+.side .rot::before{content:"";position:absolute;left:12px;top:18px;bottom:18px;width:2px;background:var(--gc,var(--ln))}
 .side .rot .sbtn{position:relative;padding:1px 10px 1px 26px;line-height:1.35}
 .side .rot .sbtn .ms{font-size:18px;flex-basis:18px}
-.side .rot .sbtn::before{content:"";position:absolute;left:8px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--surf);border:2px solid var(--ln);box-sizing:border-box;z-index:1}
-.side .rot .sbtn.on::before{background:var(--p);border-color:var(--p)}
+.side .rot .sbtn::before{content:"";position:absolute;left:8px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--surf);border:2px solid var(--gc,var(--ln));box-sizing:border-box;z-index:1}
+.side .rot .sbtn.on::before{background:var(--gc,var(--p));border-color:var(--gc,var(--p))}
+.side .tt{color:var(--gc,inherit)}
 .side .tr{margin-bottom:6px}
 .side .tt{font-size:11px;opacity:.6;padding:0 10px 4px 26px;text-transform:uppercase;letter-spacing:.04em;line-height:1.3}
 .side.c .tt{display:none}
@@ -387,11 +388,14 @@ LATERALE_CSS = r"""
 
 # gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
 GRUPPI_MENU = [('Panoramica', ['flowchart']),
-               ('Dal documento all\'indice', ['upload', 'documenti', 'archivio']),
+               ('Dal documento all\'indice', ['upload', 'documenti']),
                ('Elaborazione', ['rete', 'vett', 'pul', 'tra', 'ind']),
                ('Addestramento', ['campagne', 'verifica', 'addestra']),
-               ('Consultazione', ['albero', 'interesse', 'statistiche']),
+               ('Consultazione', ['archivio', 'albero', 'interesse', 'statistiche']),
                ('Controllo', ['lavori'])]
+# colore di ogni macro-fase: lo stesso del flowchart
+COLORE_MENU = {'Dal documento all\'indice': '#2e6fbf', 'Elaborazione': '#e67e22',
+               'Addestramento': '#8e44ad', 'Consultazione': '#27ae60'}
 
 
 def _laterale(scheda):
@@ -402,7 +406,8 @@ def _laterale(scheda):
             f'<a class="sbtn{" on" if k == scheda else ""}" href="{per_chiave[k][2]}" title="{per_chiave[k][1]}">'
             f'<span class="ms">{per_chiave[k][3]}</span><span class="sl">{per_chiave[k][1]}</span></a>'
             for k in chiavi if k in per_chiave)
-        gruppi.append(f'<div class="tr"><div class="tt">{titolo}</div><div class="rot">{voci}</div></div>')
+        colore = COLORE_MENU.get(titolo, 'var(--mu)')
+        gruppi.append(f'<div class="tr" style="--gc:{colore}"><div class="tt">{titolo}</div><div class="rot">{voci}</div></div>')
     voci = ''.join(gruppi)
     return (
         '<aside class="side" id="side" aria-label="Menu">'
