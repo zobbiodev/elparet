@@ -998,11 +998,36 @@ def lavori(request):
         '<div class="small muted" id="caric-lavori" style="text-align:center;padding:8px"></div></div>'
         + '<div data-sez="comuni" style="display:none" id="comuni-box"></div>'
         + '<div data-sez="flowchart" style="display:none"><h2 style="font-size:16px">Flusso di lavoro</h2>'
-        '<div class="card flat" style="padding:10px;overflow-x:auto">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg(_medie_flowchart()) + '</div></div>'
+        '<div class="row small"><span class="muted">Trascina il nome di un attore per spostarlo: le frecce si ricalcolano.</span>'
+        '<span class="grow"></span><button class="btn btn-o btn-s" id="flusso-reset">Ripristina ordine</button></div>'
+        '<div class="card flat" style="padding:10px;overflow-x:auto" id="flusso-box">' + __import__('goocr_claude.flowchart', fromlist=['x']).flowchart_svg(_medie_flowchart(), [x for x in request.GET.get('ordine', '').split(',') if x]) + '</div></div>'
 
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
 window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
+/* flowchart: l'ordine degli attori si cambia trascinando il nome; si salva nel browser e si applica con ?ordine= */
+(function(){var svg=document.querySelector('#flusso-box svg');if(!svg)return;
+ var KEY='elp_ordine_flusso';
+ function leggi(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
+ function salva(o){try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+ function vai(o){var q=new URLSearchParams(location.search);if(o){q.set('ordine',o.join(','))}else{q.delete('ordine')}
+  location.replace(location.pathname+(q.toString()?'?'+q.toString():'')+location.hash)}
+ var salvato=leggi();
+ if(!new URLSearchParams(location.search).get('ordine')&&salvato){vai(salvato);return}
+ var off=+svg.dataset.off,lane=+svg.dataset.lane;
+ var attori=[].slice.call(svg.querySelectorAll('text.attore'));
+ var trascinato=null;
+ attori.forEach(function(t){t.addEventListener('pointerdown',function(ev){trascinato=t.dataset.attore;t.setPointerCapture(ev.pointerId);ev.preventDefault()})});
+ svg.addEventListener('pointerup',function(ev){if(!trascinato)return;
+  var r=svg.getBoundingClientRect(),sc=svg.viewBox.baseVal.height/r.height,yv=(ev.clientY-r.top)*sc;
+  var ordine=attori.slice().sort(function(a,b){return +a.getAttribute('y')-+b.getAttribute('y')}).map(function(t){return t.dataset.attore});
+  var da=ordine.indexOf(trascinato);ordine.splice(da,1);
+  var k=Math.max(0,Math.min(ordine.length,Math.floor((yv-off)/lane)));ordine.splice(k,0,trascinato);
+  trascinato=null;if(ordine.join()===attori.slice().sort(function(a,b){return +a.getAttribute('y')-+b.getAttribute('y')}).map(function(t){return t.dataset.attore}).join())return;
+  salva(ordine);vai(ordine)});
+ var reset=document.getElementById('flusso-reset');
+ if(reset)reset.onclick=function(){try{localStorage.removeItem(KEY)}catch(e){}vai(null)};
+})();
 document.querySelectorAll('[data-scelta]').forEach(function(b){b.onclick=function(){
  document.querySelectorAll('[data-scelta]').forEach(function(x){x.className='btn btn-s '+(x===b?'btn-f':'btn-o')});
  document.querySelectorAll('[data-sez]').forEach(function(s){s.style.display=s.dataset.sez===b.dataset.scelta?'':'none'})}});
