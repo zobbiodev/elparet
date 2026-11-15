@@ -396,7 +396,6 @@ def _trova(user, cid):
     return c
 
 
-@login_required
 def _elenco(user, corrente):
     """Elenco di tutte le campagne, in cima alla pagina della campagna aperta; quella aperta è evidenziata."""
     righe = []
@@ -415,6 +414,7 @@ def _elenco(user, corrente):
             '<th>Lotti</th><th>Pagine</th><th>Righe lette</th></tr>' + ''.join(righe) + '</table>')
 
 
+@login_required
 def campagna(request, cid):
     c = _trova(request.user, cid)
     msg = ''
