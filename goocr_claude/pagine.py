@@ -1005,8 +1005,9 @@ def lavori(request):
         + '<div data-sez="storico" style="display:none">' + _storico_html(request.user) + '</div></div>')
     js = r"""
 window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()});
-/* flowchart: l'ordine degli attori si cambia trascinando il nome; si salva nel browser e si applica con ?ordine= */
-(function(){var svg=document.querySelector('#flusso-box svg');if(!svg)return;
+/* flowchart: l'ordine degli attori si cambia trascinando il nome; mentre trascini compare una linea guida; si salva nel browser e si applica con ?ordine= */
+(function(){var etich=document.querySelector('#flusso-box .flusso-etich');if(!etich)return;
+ var corpo=document.querySelector('#flusso-box .flusso-corpo');
  var KEY='elp_ordine_flusso';
  function leggi(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
  function salva(o){try{localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
@@ -1014,16 +1015,21 @@ window.addEventListener('pageshow',function(e){if(e.persisted)location.reload()}
   location.replace(location.pathname+(q.toString()?'?'+q.toString():'')+location.hash)}
  var salvato=leggi();
  if(!new URLSearchParams(location.search).get('ordine')&&salvato){vai(salvato);return}
- var off=+svg.dataset.off,lane=+svg.dataset.lane;
- var attori=[].slice.call(svg.querySelectorAll('text.attore'));
- var trascinato=null;
- attori.forEach(function(t){t.addEventListener('pointerdown',function(ev){trascinato=t.dataset.attore;t.setPointerCapture(ev.pointerId);ev.preventDefault()})});
- svg.addEventListener('pointerup',function(ev){if(!trascinato)return;
-  var r=svg.getBoundingClientRect(),sc=svg.viewBox.baseVal.height/r.height,yv=(ev.clientY-r.top)*sc;
-  var ordine=attori.slice().sort(function(a,b){return +a.getAttribute('y')-+b.getAttribute('y')}).map(function(t){return t.dataset.attore});
-  var da=ordine.indexOf(trascinato);ordine.splice(da,1);
-  var k=Math.max(0,Math.min(ordine.length,Math.floor((yv-off)/lane)));ordine.splice(k,0,trascinato);
-  trascinato=null;if(ordine.join()===attori.slice().sort(function(a,b){return +a.getAttribute('y')-+b.getAttribute('y')}).map(function(t){return t.dataset.attore}).join())return;
+ var off=+etich.dataset.off,lane=+etich.dataset.lane,H=etich.viewBox.baseVal.height+off;
+ function attori(){return [].slice.call(etich.querySelectorAll('text.attore')).sort(function(a,b){return +a.getAttribute('y')-+b.getAttribute('y')})}
+ var guida=null,trascinato=null,da=null;
+ function scala(){var r=etich.getBoundingClientRect();return {top:r.top,sc:etich.viewBox.baseVal.height/r.height}}
+ function indice(ev){var c=scala(),yv=off+(ev.clientY-c.top)*c.sc;return Math.max(0,Math.min(attori().length-1,Math.floor((yv-off)/lane)))}
+ function mostra(k){if(!guida){guida=document.createElementNS('http://www.w3.org/2000/svg','line');guida.setAttribute('stroke','var(--p)');guida.setAttribute('stroke-width','4');guida.setAttribute('stroke-linecap','round');corpo.appendChild(guida)}
+  var y=off+k*lane;guida.setAttribute('x1',corpo.viewBox.baseVal.x);guida.setAttribute('x2',corpo.viewBox.baseVal.x+corpo.viewBox.baseVal.width);guida.setAttribute('y1',y);guida.setAttribute('y2',y)}
+ attori().forEach(function(t){t.addEventListener('pointerdown',function(ev){trascinato=t.dataset.attore;da=attori().map(function(x){return x.dataset.attore}).indexOf(trascinato);
+  t.setPointerCapture(ev.pointerId);t.setAttribute('fill','var(--p)');ev.preventDefault()})});
+ etich.addEventListener('pointermove',function(ev){if(trascinato)mostra(indice(ev))});
+ document.addEventListener('pointerup',function(ev){if(!trascinato)return;
+  var k=indice(ev),ordine=attori().map(function(t){return t.dataset.attore});
+  ordine.splice(da,1);ordine.splice(k,0,trascinato);
+  trascinato=null;if(guida){guida.remove();guida=null}
+  if(k===da){attori().forEach(function(t){t.setAttribute('fill','var(--mu)')});return}
   salva(ordine);vai(ordine)});
  var reset=document.getElementById('flusso-reset');
  if(reset)reset.onclick=function(){try{localStorage.removeItem(KEY)}catch(e){}vai(null)};
