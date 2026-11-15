@@ -12,30 +12,30 @@ HDR_H, HDR_GAP = 20, 6
 BOX_H = 80                  # altezza del riquadro
 PAD = 14                    # spazio tra il riquadro e le linee della corsia
 LANE_H = BOX_H + 2 * PAD    # altezza di una corsia
-# colonna (0-based) di ogni fase: le colonne di una macro-fase sono contigue, nell'ordine del flusso
-COL = {'carico': 0, 'conv': 1,
-       'rete': 2, 'vett': 3, 'pul': 4, 'tra': 5, 'ind': 6,
-       'orac': 7, 'corr': 8, 'addes': 9,
-       'arch': 10, 'albero': 11, 'interesse': 12, 'stat': 13}
+# ordine di flusso delle fasi: la colonna (0-based) di ciascuna è la sua posizione in questo elenco
+FLUSSO = ['scarico', 'carico', 'conv', 'rete', 'vett', 'pul', 'tra', 'ind', 'camp', 'orac', 'corr', 'addes',
+          'arch', 'albero', 'interesse', 'stat']
+COL = {f: i for i, f in enumerate(FLUSSO)}
 # attore (corsia) di ogni fase
-ATTORE_DI = {'orac': 'Oracolo', 'carico': 'Genealogista', 'corr': 'Genealogista', 'addes': 'Genealogista',
-             'conv': 'CPU', 'vett': 'CPU', 'pul': 'CPU', 'ind': 'CPU',
+ATTORE_DI = {'scarico': 'Antenati', 'carico': 'Genealogista', 'corr': 'Genealogista',
+             'orac': 'Oracolo', 'addes': 'GPU',
+             'conv': 'CPU', 'vett': 'CPU', 'pul': 'CPU', 'ind': 'CPU', 'camp': 'CPU',
              'rete': 'GPU', 'tra': 'GPU',
              'arch': 'Archivio', 'albero': 'Discendente', 'interesse': 'Discendente', 'stat': 'Discendente'}
-ATTORI = ['Oracolo', 'Genealogista', 'CPU', 'GPU', 'Archivio', 'Discendente']
+ATTORI = ['Antenati', 'Genealogista', 'Oracolo', 'CPU', 'GPU', 'Archivio', 'Discendente']
 # macro-fasi, in ordine: nome, colore, fasi
-MACRO = [('Dal documento all\'indice', '#2e6fbf', ['carico', 'conv']),
+MACRO = [('Dal documento all\'indice', '#2e6fbf', ['scarico', 'carico', 'conv']),
          ('Elaborazione', '#e67e22', ['rete', 'vett', 'pul', 'tra', 'ind']),
-         ('Addestramento', '#8e44ad', ['orac', 'corr', 'addes']),
+         ('Addestramento', '#8e44ad', ['camp', 'orac', 'corr', 'addes']),
          ('Consultazione', '#27ae60', ['arch', 'albero', 'interesse', 'stat'])]
 COLORE = {f: c for _, c, fasi in MACRO for f in fasi}
 PAGINA_DIRETTA = {'albero': '/goocr/claude/albero/', 'interesse': '/interesse/', 'stat': '/statistiche/'}
 MAX_CAR = 22
 # frecce: (da, a, tratteggiata). L'ordine conta: le frecce che partono o arrivano allo stesso riquadro si distribuiscono.
-EDGES = [('carico', 'conv', False), ('conv', 'rete', False), ('rete', 'vett', False), ('vett', 'pul', False),
-         ('pul', 'tra', False), ('tra', 'ind', False), ('ind', 'arch', False),
-         ('tra', 'orac', True), ('tra', 'corr', True), ('orac', 'ind', False), ('orac', 'addes', False),
-         ('corr', 'ind', True), ('addes', 'tra', True),
+EDGES = [('scarico', 'carico', False), ('carico', 'conv', False), ('conv', 'rete', False), ('rete', 'vett', False),
+         ('vett', 'pul', False), ('pul', 'tra', False), ('tra', 'ind', False), ('ind', 'arch', False),
+         ('tra', 'camp', True), ('camp', 'orac', True), ('tra', 'corr', True),
+         ('orac', 'ind', False), ('orac', 'addes', False), ('corr', 'ind', True), ('addes', 'tra', True),
          ('arch', 'albero', False), ('arch', 'interesse', False), ('arch', 'stat', False)]
 OFF = HDR_H + HDR_GAP + 12                  # spazio della riga delle macro-fasi sopra le corsie
 NCOL = max(COL.values()) + 1
@@ -128,7 +128,8 @@ def flowchart_svg(medie=None, ordine=None):
         y = OFF + i * LANE_H
         e.append(f'<line x1="{LW}" y1="{y}" x2="{W}" y2="{y}" stroke="var(--mu)" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="6 5"/>')
     specs = {
-        'carico': ('Caricamento', ['zip Antenati', 'upload'], ['pagine grezze'], 'n.d.', 'umano'),
+        'scarico': ('Scarico zip', ['registri scelti'], ['zip'], 'n.d.', 'umano'),
+        'carico': ('Caricamento', ['zip', 'upload'], ['pagine grezze'], 'n.d.', 'umano'),
         'conv': ('Conversione', ['pagine grezze'], ['immagini'], 'n.d.', 'fase'),
         'rete': ('1a Rete neurale', ['immagini'], ['mappa di calore'],
                  _tempo(medie, 'rete', 'GPU') if ('rete', 'GPU') in medie else _tempo(medie, 'rete', 'CPU'), 'fase'),
@@ -137,7 +138,8 @@ def flowchart_svg(medie=None, ordine=None):
         'tra': ('3 Trascrizione', ['linee pulite', 'modello'], ['testo sicuro', 'pagine incerte'],
                 _tempo(medie, 'transcribe', 'GPU') if ('transcribe', 'GPU') in medie else _tempo(medie, 'transcribe', 'CPU'), 'fase'),
         'ind': ('4 Indicizzazione', ['testo sicuro', 'letture verificate'], ['eventi di indice'], _tempo(medie, 'indicizza', 'CPU'), 'fase'),
-        'orac': ('Oracolo', ['pagine incerte'], ['letture verificate'], 'manuale', 'umano'),
+        'camp': ('Campagna Oracolo', ['pagine incerte'], ['lotti'], 'n.d.', 'fase'),
+        'orac': ('Oracolo', ['lotti'], ['letture verificate'], 'manuale', 'umano'),
         'corr': ('Correzione a mano', ['pagine incerte'], ['letture verificate'], 'manuale', 'umano'),
         'addes': ('Addestramento', ['letture verificate'], ['modello'], 'ore (GPU)', 'umano'),
         'arch': ('Archivio', ['eventi di indice'], ['archivio'], 'istantaneo', 'nota'),
