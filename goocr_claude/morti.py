@@ -22,11 +22,12 @@ from .battesimi import _testo_con_spans, _linea_a, _confidenza, _nomi_corti, _pu
 # intestazione stampata dell'atto: «Dipartimento del Mella», tollerando l'OCR
 RX_ATTO = re.compile(r'\b[Dd]ipartim\w*\s+(?:del|di|dl)\s+[MmNn]\w{2,5}', re.I)
 RX_DEFUNTO = re.compile(r"[Cc]adavere\s+(?:d\w*'?\s*)?(?:infant\w*|infan\w*|fanciull\w*|figli\w*)?\s*"
-                        r"(?P<def>[^,;.]{3,70}?)\s+(?=(?:[Mm]orta|[Mm]orto|[Mm]ort\w|[Jj]eri|[Ii]eri|[Qq]uest\w|[Nn]ata|[Nn]ato|"
+                        r"(?P<def>[^;.]{3,70}?)\s*,?\s*(?=(?:[Mm]orta|[Mm]orto|[Mm]ort\w|[Jj]eri|[Ii]eri|[Qq]uest\w|[Nn]ata|[Nn]ato|"
                         r"[Dd]omicil\w*|di\s+an\w*|di\s+mes\w*|di\s+giorn\w*))")
 RX_ETA = re.compile(r"\bdi\s+(?P<eta>(?:anni|mesi|giorni)\s+[\w' ]{2,30}?)(?=\s*(?:,|;|\.|di\s+prof|domicil|stat|figli|moglie|dai\s+|dal+\s|$))",
                     re.I)
-RX_GENITORI = re.compile(r"dal+[aie]*\s+[Vv]iv[eo]nti\s+(?P<padre>[^,;]{3,60}?)\s+e\s+di\s+(?P<madre>[^,;]{3,60}?)"
+RX_GENITORI = re.compile(r"\bd[ai]l*[ie]*\s+(?:ora\s+)?(?:defun\w*\W{0,3}\s*\w*|viv\w*)\s+(?P<padre>[^;]{3,60}?)"
+                         r"\s*,?\s+e\s+(?:di\s+)?(?P<madre>[^,;]{3,60}?)"
                          r"\s*(?=,|;|\.|\s+coniug|\s+iugal|\s+Lavor|\s+di\s+prof|\s+di\s+prof)", re.I)
 RX_MOGLIE = re.compile(r"\b(?:moglie|sposa|maritat[oa])\s+(?:di|del|dell'|della|del\s+fu)\s+(?P<m>[^,;.]{3,60})", re.I)
 PAROLE_TITOLO = {'infante', 'infant', 'infanta', 'infanto', 'fifanto', 'fifante', 'fanto', 'fante', 'fanciullo',
@@ -45,6 +46,10 @@ def e_morti(nome_registro):
     return 'morti' in n and 'indice' not in n
 
 
+def _norm(t):
+    return re.sub(r'\s+', ' ', (t or '').lower()).strip()
+
+
 def _vicino(parola, dizionario):
     """La chiave del dizionario più simile alla parola (per gli errori di OCR), o None."""
     if len(parola) < 4:
@@ -58,11 +63,15 @@ def _parole(atto):
 
 
 def _giorno(atto):
-    """Giorno della morte: il primo numero in lettere dopo «Il giorno»."""
-    for p in _parole(atto)[:12]:
-        k = _vicino(p, NUMERI)
-        if k:
-            return NUMERI[k]
+    """Giorno della morte: il primo numero in lettere subito dopo la parola «giorno» (non l'intestazione)."""
+    parole = _parole(atto)[:60]
+    for i, p in enumerate(parole):
+        if p == 'giorno' or _vicino(p, {'giorno': 0}):
+            for q in parole[i + 1:i + 4]:
+                k = _vicino(q, NUMERI)
+                if k:
+                    return NUMERI[k]
+            return None
     return None
 
 
@@ -160,6 +169,13 @@ def righe_morti(part, testi):
             mm = RX_MOGLIE.search(atto)
             if mm:
                 coniuge = _nomi_corti(_pulisci(mm.group('m')))
+        # un genitore uguale al defunto è una lettura sbagliata: lo scarto e lo segnalo
+        if cognome and nomi and padre and _norm(nomi) in _norm(padre) and _norm(cognome) in _norm(padre):
+            padre = ''
+            avvisi.append('padre incerto')
+        if cognome and nomi and madre and _norm(nomi) in _norm(madre) and _norm(cognome) in _norm(madre):
+            madre = ''
+            avvisi.append('madre incerta')
         if '[' in atto:
             avvisi.append('lettura incerta')
         c = _confidenza(spans, ini, fine)
