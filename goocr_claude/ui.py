@@ -374,7 +374,7 @@ LATERALE_CSS = r"""
 .side .rot .sbtn .ms{font-size:18px;flex-basis:18px}
 .side .rot .sbtn::before{content:"";position:absolute;left:8px;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:var(--surf);border:2px solid var(--gc,var(--ln));box-sizing:border-box;z-index:1}
 .side .rot .sbtn.on::before{background:var(--gc,var(--p));border-color:var(--gc,var(--p))}
-.side .tt{color:var(--gc,inherit)}
+.side .tt{color:var(--gc,inherit);font-weight:700;opacity:1}
 .side .tr{margin-bottom:6px}
 .side .tt{font-size:11px;opacity:.6;padding:0 10px 4px 26px;text-transform:uppercase;letter-spacing:.04em;line-height:1.3}
 .side.c .tt{display:none}
