@@ -166,3 +166,14 @@ class PrioritaRegistro(models.Model):
     """Priorità di un singolo registro: eccezione alla priorità del comune. Vale la più alta delle due."""
     documento = models.OneToOneField('core.Document', on_delete=models.CASCADE, related_name='+')
     priorita = models.CharField(max_length=10, default='normale')   # normale, alta, massima
+
+
+class RunIndice(models.Model):
+    """Un run di indicizzazione su un registro: inizio, fine ed esito. Se resta «in corso», il run è caduto a metà."""
+    documento = models.ForeignKey('core.Document', on_delete=models.CASCADE, related_name='+')
+    inizio = models.DateTimeField()
+    fine = models.DateTimeField(null=True, blank=True)
+    esito = models.CharField(max_length=12, default='in corso')   # in corso, completato
+    creati = models.IntegerField(default=0)
+    manuali = models.IntegerField(default=0)
+    rimossi = models.IntegerField(default=0)
