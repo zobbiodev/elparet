@@ -380,6 +380,9 @@ LATERALE_CSS = r"""
 .side .rot .sbtn.num::before{display:none}
 /* menu compresso: solo icone, niente numeri né linea; il nome del prodotto sparisce e resta il logo */
 .side.c .rot::before{display:none}
+.side.c .sfondo .sbtn,.side.c .rot .sbtn{width:40px;height:40px;padding:0;margin:0 auto;justify-content:center;border-radius:12px}
+.side.c .rot .sbtn .ms,.side.c .sfondo .sbtn .ms{flex-basis:auto;font-size:22px}
+.side.c .rot{display:flex;flex-direction:column;align-items:center;gap:4px}
 .side.c .sbtn .n{display:none}
 .side.c .rot .sbtn::before{display:none}
 html[style*="--sw: 60px"] .logo-btn .tl{display:none}
@@ -399,7 +402,7 @@ html[style*="--sw: 60px"] .logo-btn .tl{display:none}
 
 # gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
 GRUPPI_MENU = [('Panoramica', ['flowchart']),
-               ('Dal documento all\'indice', ['scarico', 'upload', 'conv', 'documenti']),
+               ('Caricamento', ['scarico', 'upload', 'conv', 'documenti']),
                ('Elaborazione', ['rete', 'vett', 'pul', 'tra', 'ind']),
                ('Addestramento', ['campagne', 'orac', 'verifica', 'addestra']),
                ('Consultazione', ['archivio', 'albero', 'interesse', 'statistiche']),
@@ -408,7 +411,8 @@ GRUPPI_MENU = [('Panoramica', ['flowchart']),
 # numero di fase: lo stesso del flowchart, mostrato al posto del puntino
 from .flowchart import FLUSSO, MENU_FASE  # noqa: E402
 NUM_MENU = {MENU_FASE[f]: i + 1 for i, f in enumerate(FLUSSO)}
-COLORE_MENU = {'Dal documento all\'indice': '#2e6fbf', 'Elaborazione': '#e67e22',
+NUM_MENU['flowchart'] = 0          # il flusso è il punto 0
+COLORE_MENU = {'Caricamento': '#2e6fbf', 'Elaborazione': '#e67e22',
                'Addestramento': '#8e44ad', 'Consultazione': '#27ae60'}
 
 
