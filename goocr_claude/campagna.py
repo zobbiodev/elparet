@@ -397,6 +397,24 @@ def _trova(user, cid):
 
 
 @login_required
+def _elenco(user, corrente):
+    """Elenco di tutte le campagne, in cima alla pagina della campagna aperta; quella aperta è evidenziata."""
+    righe = []
+    for c in _campagne(user):
+        comuni = sorted({_comune_di(s_) for l in c['lotti'] for s_ in l} - {''})
+        pagine = sum(len(l) for l in c['lotti'])
+        fatte = sum(_stato_lotto(l)[0] for l in c['lotti'])
+        tot = sum(_stato_lotto(l)[1] for l in c['lotti'])
+        stile = ' style="background:#eef4ff;font-weight:700"' if c['id'] == corrente else ''
+        righe.append(f'<tr{stile}><td><a href="/goocr/claude/campagna/{c["id"]}/">{html.escape(c["creata"])}</a></td>'
+                     f'<td>{html.escape(", ".join(comuni))}</td><td>{html.escape(c["trascrizione"])}</td>'
+                     f'<td>{len(c["lotti"])}</td><td>{pagine}</td><td>{fatte}/{tot} righe</td></tr>')
+    if not righe:
+        return ''
+    return ('<h2 style="font-size:16px">Campagne</h2><table><tr><th>Creata</th><th>Comune</th><th>Trascrizione</th>'
+            '<th>Lotti</th><th>Pagine</th><th>Righe lette</th></tr>' + ''.join(righe) + '</table>')
+
+
 def campagna(request, cid):
     c = _trova(request.user, cid)
     msg = ''
@@ -418,7 +436,7 @@ def campagna(request, cid):
         comuni = sorted({_comune_di(s_) for s_ in lotto} - {''})
         righe += (f'<tr><td>{i}</td><td>{html.escape(", ".join(comuni))}</td><td>{pag}</td><td>{tot}</td>'
                   f'<td><a href="lotto/{i}/">scarica lotto_{i}.zip</a></td><td>{stato}</td></tr>')
-    t = Template('<!doctype html><meta charset=utf-8><title>Campagna {{ cid }}</title>' + STILE +
+    t = Template('<!doctype html><meta charset=utf-8><title>Campagna {{ cid }}</title>' + STILE + '{{ top|safe }}' +
                  '<style>pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;max-height:160px;overflow:auto;font-size:11px}</style>'
                  '<h1>Campagna del {{ creata }} - {{ trascr }}</h1>' + msg +
                  '<div class="box"><b>1. Prompt</b> da incollare la prima volta nella chat dell\'altro account '
@@ -429,7 +447,7 @@ def campagna(request, cid):
                  '<div class="box"><b>3. Incolla qui la risposta di Claude</b> (di qualsiasi lotto, anche un blocco alla volta)'
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><button>Importa</button></form></div>'
                  '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
-    return HttpResponse(t.render(RequestContext(request, {'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
+    return HttpResponse(t.render(RequestContext(request, {'top': _elenco(request.user, cid), 'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
                                                           'prompt': PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else '')})))
 
 
