@@ -17,12 +17,12 @@ FLUSSO = ['scarico', 'carico', 'conv', 'rete', 'vett', 'pul', 'tra', 'ind', 'cam
           'arch', 'albero', 'interesse', 'stat']
 COL = {f: i for i, f in enumerate(FLUSSO)}
 # attore (corsia) di ogni fase
-ATTORE_DI = {'scarico': 'Antenati', 'carico': 'Genealogista', 'corr': 'Genealogista',
+ATTORE_DI = {'scarico': 'Documenti Antenati', 'carico': 'Genealogista', 'corr': 'Genealogista',
              'orac': 'Oracolo', 'addes': 'GPU',
              'conv': 'CPU', 'vett': 'CPU', 'pul': 'CPU', 'ind': 'CPU', 'camp': 'CPU',
              'rete': 'GPU', 'tra': 'GPU',
              'arch': 'Archivio', 'albero': 'Discendente', 'interesse': 'Discendente', 'stat': 'Discendente'}
-ATTORI = ['Antenati', 'Genealogista', 'Oracolo', 'CPU', 'GPU', 'Archivio', 'Discendente']
+ATTORI = ['Documenti Antenati', 'Genealogista', 'Oracolo', 'CPU', 'GPU', 'Archivio', 'Discendente']
 # macro-fasi, in ordine: nome, colore, fasi
 MACRO = [('Dal documento all\'indice', '#2e6fbf', ['scarico', 'carico', 'conv']),
          ('Elaborazione', '#e67e22', ['rete', 'vett', 'pul', 'tra', 'ind']),
@@ -35,7 +35,7 @@ MAX_CAR = 22
 EDGES = [('scarico', 'carico', False), ('carico', 'conv', False), ('conv', 'rete', False), ('rete', 'vett', False),
          ('vett', 'pul', False), ('pul', 'tra', False), ('tra', 'ind', False), ('ind', 'arch', False),
          ('tra', 'camp', True), ('camp', 'orac', True), ('tra', 'corr', True),
-         ('orac', 'ind', False), ('orac', 'addes', False), ('corr', 'ind', True), ('addes', 'tra', True),
+         ('orac', 'addes', False), ('corr', 'addes', True), ('addes', 'tra', True),
          ('arch', 'albero', False), ('arch', 'interesse', False), ('arch', 'stat', False)]
 OFF = HDR_H + HDR_GAP + 12                  # spazio della riga delle macro-fasi sopra le corsie
 NCOL = max(COL.values()) + 1
@@ -137,7 +137,7 @@ def flowchart_svg(medie=None, ordine=None):
         'pul': ('2 Pulizia pagina', ['linee e regioni'], ['linee pulite'], _tempo(medie, 'pulizia', 'CPU'), 'fase'),
         'tra': ('3 Trascrizione', ['linee pulite', 'modello'], ['testo sicuro', 'pagine incerte'],
                 _tempo(medie, 'transcribe', 'GPU') if ('transcribe', 'GPU') in medie else _tempo(medie, 'transcribe', 'CPU'), 'fase'),
-        'ind': ('4 Indicizzazione', ['testo sicuro', 'letture verificate'], ['eventi di indice'], _tempo(medie, 'indicizza', 'CPU'), 'fase'),
+        'ind': ('4 Indicizzazione', ['trascrizione in uso'], ['eventi di indice'], _tempo(medie, 'indicizza', 'CPU'), 'fase'),
         'camp': ('Campagna Oracolo', ['pagine incerte'], ['lotti'], 'n.d.', 'fase'),
         'orac': ('Oracolo', ['lotti'], ['letture verificate'], 'manuale', 'umano'),
         'corr': ('Correzione a mano', ['pagine incerte'], ['letture verificate'], 'manuale', 'umano'),
