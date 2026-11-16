@@ -168,10 +168,12 @@ def _fase_applica(user, s, m):
     todo = list(_da_trascrivere(user, m).values_list('pk', flat=True)[:BLOCCO_TRASCRIZIONE])
     if not todo:
         return None
+    from .accodamento import accoda
     for pk in todo:
         pg = DocumentPart.objects.select_related('document').get(pk=pk)
         t, _ = Transcription.objects.get_or_create(document=pg.document, name=f'kraken:{m.name}', archived=False)
-        transcribe.si(instance_pks=[pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk).apply_async()
+        # coda live, senza doppi: la coda default resta alla segmentazione
+        accoda(transcribe.si(instance_pks=[pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk), 'live')
     s['batch'], s['batch_t'], s['da_indicizzare'] = todo, time.time(), True
     _salva(s)
     return f'{len(todo)} pagine inviate a trascrizione con {m.name}'
@@ -257,11 +259,12 @@ def passo():
         if m is None:
             return f'{nome}: addestramento in corso'
         if not ultima.get('trascritta'):
+            from .accodamento import accoda
             for pk in ultima['parti']:
                 pg = DocumentPart.objects.select_related('document').get(pk=pk)
                 from core.models import Transcription
                 t, _ = Transcription.objects.get_or_create(document=pg.document, name=f'kraken:{m.name}', archived=False)
-                transcribe.si(instance_pks=[pg.pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk).apply_async()
+                accoda(transcribe.si(instance_pks=[pg.pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk), 'live')
             ultima['trascritta'] = True
             cache.set(_chiave(user), prove[:10], timeout=None)
             return f'{nome}: trascrizione delle pagine di prova avviata'
