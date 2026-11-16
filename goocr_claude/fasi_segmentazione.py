@@ -74,6 +74,61 @@ def installa():
             SegmentationTaskModel.predict = predict
     except Exception:
         pass
+    # riconoscimento su GPU: eScriptorium 1.0 fissa accelerator='cpu' anche per la trascrizione (misurato il 16/11:
+    # nvidia-smi a 0 % con quattro trascrizioni in corso). Stessa correzione della segmentazione, fase «tra».
+    try:
+        from kraken.tasks import RecognitionTaskModel
+        if ('predict', 'RecognitionTaskModel') not in _ORIGINALE_PRED:
+            _r = RecognitionTaskModel.predict
+            _ORIGINALE_PRED[('predict', 'RecognitionTaskModel')] = _r
+
+            def predict_r(self, im, segmentation, config, *a, **k):
+                try:
+                    from goocr_claude.gpu import modo, scegli
+                    scelto, _motivo = scegli('tra')
+                    # misurato il 16/11: riga per riga (batch 1, come fa eScriptorium) la GPU è più lenta della CPU
+                    # (mediana 11,6 s contro 8,2 a pagina): si usa solo se scelta esplicitamente («gpu»), non in «auto».
+                    # Con la trascrizione a batch (SPECIFICHE.md, H.3) la scelta automatica potrà tornare sulla GPU.
+                    if modo('tra') == 'gpu' and getattr(config, 'accelerator', None) == 'cpu' and scelto and scelto.startswith('cuda'):
+                        from kraken.configs import RecognitionInferenceConfig
+                        campi = {c: getattr(config, c) for c in ('bidi_reordering', 'num_line_workers', 'padding', 'text_direction',
+                                                                 'no_legacy_polygons', 'temperature') if hasattr(config, c)}
+                        config = RecognitionInferenceConfig(accelerator='gpu', device=[int(scelto.split(':')[1])], **campi)
+                        _INFO['predict_r'] = 'corretta su gpu'
+                except Exception:
+                    log.exception('goocr: correzione del dispositivo (riconoscimento) non riuscita')
+                return _r(self, im, segmentation, config, *a, **k)
+            RecognitionTaskModel.predict = predict_r
+    except Exception:
+        pass
+    # cache dei modelli per processo: eScriptorium ricarica il modello da disco a ogni pagina (0,5-2 s);
+    # qui resta in memoria per (percorso, data del file), al massimo 3 modelli per tipo
+    try:
+        from kraken.tasks import RecognitionTaskModel, SegmentationTaskModel
+        for cls_m in (RecognitionTaskModel, SegmentationTaskModel):
+            if ('load_model', cls_m.__name__) in _ORIG:
+                continue
+            _lm = cls_m.load_model.__func__
+            _ORIG[('load_model', cls_m.__name__)] = _lm
+            _cache = {}
+
+            def load_model(cls, path=None, _lm=_lm, _cache=_cache):
+                k = None
+                try:
+                    k = (str(path), os.path.getmtime(path)) if path else ('predefinito', 0)
+                    if k in _cache:
+                        return _cache[k]
+                except Exception:
+                    k = None
+                m = _lm(cls, path) if path else _lm(cls)
+                if k is not None:
+                    if len(_cache) >= 3:
+                        _cache.pop(next(iter(_cache)))
+                    _cache[k] = m
+                return m
+            cls_m.load_model = classmethod(load_model)
+    except Exception:
+        log.exception('goocr: cache dei modelli non installata')
     _avvolgi(spred, 'vec_regions', 'vettorizzazione')
     _avvolgi(spred, 'vec_lines', 'vettorizzazione')
     cls = spred.VGSLSegmentationInference
