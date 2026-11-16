@@ -24,12 +24,15 @@ services:
       - CELERY_LOW_CONC=${CELERY_LOW_CONC:-10}
       - OMP_THREADS_MAIN=${OMP_THREADS_MAIN:-4}
       - OMP_THREADS_LIVE=${OMP_THREADS_LIVE:-2}
+      # thread nel processo web: una richiesta lenta non blocca le altre (né il controllo di salute di nginx)
+      - UWSGI_THREADS=${UWSGI_THREADS:-4}
     expose:
       - 8000
     healthcheck:
       # entrypoint.sh runs migrate and collectstatic before the command
       # starts, hence the generous start_period
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      # curl non c'è nell'immagine e /health risponde 404: si controlla una pagina pubblica con python
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/login/', timeout=4)"]
       interval: 30s
       timeout: 5s
       retries: 3
