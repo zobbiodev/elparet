@@ -129,6 +129,11 @@ def installa():
             cls_m.load_model = classmethod(load_model)
     except Exception:
         log.exception('goocr: cache dei modelli non installata')
+    try:
+        from . import trascrizione
+        trascrizione.installa()
+    except Exception:
+        log.exception('goocr: trascrizione unica non installata')
     _avvolgi(spred, 'vec_regions', 'vettorizzazione')
     _avvolgi(spred, 'vec_lines', 'vettorizzazione')
     cls = spred.VGSLSegmentationInference
