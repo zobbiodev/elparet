@@ -217,3 +217,59 @@ disponibile dopo un'ora sopra 3 GB.
 - `LAVORI.md` sezione 1 ha la checklist tecnica (voci D-K ancora aperte: cursore «Altri 500», archivio in cache,
   conteggi per comune in SQL, ritenzione di `TaskReport`, script in `strumenti/`, protezione dei mount).
 - `PASSAGGIO.md`: aggiornare «Decisioni prese» e «Prossimi passi» a ogni sezione chiusa.
+
+---
+
+## H. Efficienza di segmentazione e trascrizione (misure del 16/11 e piano)
+
+**Misure (mediane di 48 ore, `storico.confronto_dispositivi`).** Segmentazione su GPU 13,2 s a pagina = rete 0,9 s
+(GPU) + vettorizzazione 7,3 s (CPU, kraken) + ~5 s di resto (apertura immagine, scrittura linee, ordinamento).
+Trascrizione 8,2 s a pagina. **La trascrizione non usa mai la GPU**: `apps/core/models.py` `DocumentPart.transcribe`
+crea `RecognitionInferenceConfig(accelerator='cpu', num_line_workers=0)`; la patch elParet (`fasi_segmentazione.py`)
+corregge solo `SegmentationTaskModel.predict`; `nvidia-smi` durante 4 trascrizioni: 0 %, 0 MiB. L'etichetta
+GPU/CPU nei lavori viene da `gpu.py` (scelta), non dall'esecuzione.
+
+**Dove va il tempo della trascrizione** (per pagina da ~60 righe): `load_model` da disco a ogni pagina (0,5-2 s);
+`predict` chiamato **una volta per riga** con una `Segmentation` di una riga (estrazione del poligono e dewarping
+su CPU per riga, nessun batch anche se kraken 7 ha `batch_size` e `num_line_workers`); `LineTranscription.save()`
+con `new_version()` per riga (60 scritture). Il passaggio dei risultati fra fasi (baseline e poligoni in Postgres)
+è trascurabile: pochi KB. Il trasferimento GPU↔CPU in sé non è il problema.
+
+**Lavori, in ordine di resa per sforzo.** Tutto in `goocr_claude/`, con monkeypatch come già fa
+`fasi_segmentazione.installa()`; niente modifiche a eScriptorium né a kraken.
+1. **Riconoscimento su GPU** (mezza giornata). Patch di `RecognitionTaskModel.predict` identica a quella della
+   segmentazione: se `config.accelerator == 'cpu'` e `gpu.scegli('tra')` dà `cuda:N`, sostituire la config con
+   `RecognitionInferenceConfig(accelerator='gpu', device=[N], **altri campi uguali)`. Verifica: `nvidia-smi` mostra
+   il processo del worker live; mediana della trascrizione scende (atteso: la rete passa da ~3 s a <0,5 s per pagina).
+2. **Cache dei modelli per processo** (mezza giornata). Patch di `RecognitionTaskModel.load_model` e
+   `SegmentationTaskModel.load_model`: dizionario `{(path, mtime): modello}` per processo, massimo 3 voci (LRU),
+   svuotato se la memoria disponibile scende sotto 1,5 GB. Con `--max-tasks-per-child=10` la cache vive 10 pagine.
+   Verifica: nei log `load_models` compare una volta ogni 10 pagine, non a ogni pagina.
+3. **Trascrizione a batch** (2-3 giorni). Sostituire `DocumentPart.transcribe` (assegnando il metodo sulla classe
+   all'avvio) con una versione elParet: una sola `Segmentation` con tutte le righe della pagina; `predict` una volta
+   con `batch_size=32`, `num_line_workers=2`, `no_legacy_polygons=True` (da provare: estrazione dei poligoni più
+   rapida); poi scritture in blocco (`bulk_create` per le righe nuove, `bulk_update` per `content`, `graphs`,
+   `avg_confidence`; `new_version()` solo se il testo cambia). Mantenere identici: `version_source`,
+   `max_avg_confidence`, `transcription.avg_confidence`, `workflow_state`, `calculate_progress()`. Atteso: 8 s →
+   2-3 s a pagina su GPU.
+4. **Segmentazione: più pagine in parallelo, non più GPU.** La vettorizzazione (7,3 s) è un algoritmo CPU di
+   kraken (scheletrizzazione e poligonizzazione con scikit-image/shapely) e non si porta sulla GPU senza riscriverlo:
+   non vale la pena. La leva è la concorrenza del worker `default` (oggi 1 per memoria: fino a 6 GB per figlio).
+   Prima misurare da dove vengono i 6 GB (`tracemalloc` o `/proc/<pid>/status` durante una segmentazione; sospetti:
+   immagine a piena risoluzione in float64 e contesto CUDA), poi `OMP_NUM_THREADS=1` e `-c 2` o `-c 3` se la memoria
+   regge (vedi `LAVORI.md` voce C, interruttore di memoria).
+5. **Da non fare.** Pipeline «tutta su GPU» fra segmentazione e riconoscimento: le parti CPU (vettorizzazione,
+   estrazione dei poligoni, dewarping) sono algoritmi, non trasferimenti; dopo 1-3 la GPU è già una frazione
+   piccola del tempo. Il punto 3 riusa quello che kraken 7 offre già (batch e worker per riga).
+
+**Esito del 16/11 (ore 16:30, Fable).** Fatti e committati i punti H.1 e H.2 in `fasi_segmentazione.installa()`:
+patch di `RecognitionTaskModel.predict` e cache dei modelli (`load_model`) per processo. **Misura del punto 1,
+riga per riga**: con la GPU la trascrizione è andata **peggio** (mediana 11,6 s contro 8,2; ritmo 9/min contro 19;
+scheda al 14-56 % con tre processi): a batch 1 ogni riga paga trasferimento e lancio dei kernel più del calcolo
+su CPU. Quindi la correzione GPU del riconoscimento si attiva **solo** con la scelta esplicita «gpu» per la fase
+«tra» in Impostazioni (`gpu.modo('tra') == 'gpu'`); in «auto» la trascrizione resta su CPU. **La GPU per la
+trascrizione ha senso solo dopo H.3 (batch)**: farlo per primo, poi rimettere «auto» sulla GPU e rimisurare.
+Metrica da usare: **righe al secondo** (righe trascritte / durata del lavoro, da `LineTranscription` e
+`TaskReport`), non secondi a pagina: i registri cambiano numero di righe per pagina (Sale ~2-10, Lumezzane ~60).
+`storico.confronto_dispositivi` va esteso con questa metrica. Dopo il cambio (CPU + cache) la prima misura è
+11,2 s mediana su 26 pagine di registri diversi da prima: non confrontabile; aspettare 24 ore di `confronto_dispositivi`.

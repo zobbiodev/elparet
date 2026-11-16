@@ -50,6 +50,10 @@ output/sorgente); D menù e flowchart a 20 voci da `fase.FASI`; E guscio elParet
 F 502 sporadici (uWSGI a processo unico: master + 2 processi + lazy-apps); G promemoria. Il proprietario ha
 approvato lo schema della fase 9 con queste tre richieste (striscia, parametri, colori) dopo lo screenshot.
 
+## Efficienza (16/11 ore 16:30)
+Vedi `SPECIFICHE.md` sezione H: trascrizione mai su GPU in eScriptorium 1.0; patch fatta ma attiva solo con scelta
+esplicita «gpu» (riga per riga la GPU è più lenta); cache dei modelli attiva; il batch (H.3) è il lavoro con più resa.
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
