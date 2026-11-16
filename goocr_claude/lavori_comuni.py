@@ -44,8 +44,9 @@ def comuni_dati(request):
     registri = dict(docs.order_by().values_list('project_id').annotate(n=Count('pk')))
     pagine = dict(DocumentPart.objects.filter(document__in=docs).order_by()
                   .values_list('document__project_id').annotate(n=Count('pk')))
-    conta = conteggi_comuni(request.user)
     from django.core.cache import cache
+    # i conteggi scorrono tutte le righe trascritte (1-2 secondi): restano in cache 30 secondi per utente
+    conta = cache.get_or_set(f'elparet:conteggi_comuni:{request.user.pk}', lambda: conteggi_comuni(request.user), 30)
     from .indice_auto import da_indicizzare
     progetto_di = dict(DocumentPart.objects.filter(document__in=docs).order_by().values_list('pk', 'document__project_id'))
     da_ind = collections.Counter(progetto_di.get(pk) for pk in cache.get_or_set('elparet:indice:pk_da_fare', da_indicizzare, 120)
