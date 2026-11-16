@@ -273,3 +273,12 @@ Metrica da usare: **righe al secondo** (righe trascritte / durata del lavoro, da
 `TaskReport`), non secondi a pagina: i registri cambiano numero di righe per pagina (Sale ~2-10, Lumezzane ~60).
 `storico.confronto_dispositivi` va esteso con questa metrica. Dopo il cambio (CPU + cache) la prima misura è
 11,2 s mediana su 26 pagine di registri diversi da prima: non confrontabile; aspettare 24 ore di `confronto_dispositivi`.
+
+**Fatto il 16/11 ore 17:10 (Fable): H.3 in forma minima, `goocr_claude/trascrizione.py`.** `DocumentPart.transcribe`
+sostituito (da `fasi_segmentazione.installa()`, all'avvio del worker) con la stessa logica ma UNA `Segmentation` con
+tutte le righe e UNA chiamata a `predict` (batch 1, zero worker: batch > 1 cambiava 8 testi su 42 e non era più
+veloce su CPU). Fallback al metodo originale se i record non coincidono con le righe. Prova isolata su una pagina
+da 42 righe: 36,6 s → 12,8 s, 42/42 testi uguali. In produzione (CPU, 3 processi): **righe al secondo da 2,9-3,1 a
+4,6** a regime (i primi 5 minuti dopo il riavvio sono più lenti: carico dei modelli nei figli). Si spegne con
+`ELPARET_TRASCRIZIONE_UNICA=0`. Prossimo passo per chi continua: rimisurare la GPU («gpu» esplicito per la fase
+«tra») ora che la chiamata è unica, poi provare `batch_size` > 1 solo con GPU e confrontare i testi su 200 righe.
