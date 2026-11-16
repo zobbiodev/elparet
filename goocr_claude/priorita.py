@@ -33,6 +33,7 @@ def accoda(limite=LIMITE):
     from core.models import DocumentPart, LineTranscription, Transcription
     from core.tasks import transcribe
     from reporting.models import TaskReport
+    from .accodamento import accoda
     from .autopilota import _utente
     user = _utente()
     m = modello_buono()
@@ -49,7 +50,7 @@ def accoda(limite=LIMITE):
     for pk in da_fare:
         pg = DocumentPart.objects.select_related('document').get(pk=pk)
         t, _ = Transcription.objects.get_or_create(document=pg.document, name=nome, archived=False)
-        transcribe.si(instance_pks=[pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk).apply_async(queue='live')
+        accoda(transcribe.si(instance_pks=[pk], model_pk=m.pk, user_pk=user.pk, transcription_pk=t.pk), 'live')
     if da_fare:
         log.info('goocr: %s pagine segmentate messe in trascrizione prioritaria con %s', len(da_fare), m.name)
     return len(da_fare)

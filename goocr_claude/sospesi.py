@@ -23,13 +23,14 @@ def riprendi(limite=200):
     """Chiude i sospesi e li rimette in coda «live». Restituisce quanti ne ha ripresi."""
     from core.tasks import segment
     from reporting.models import TaskReport
+    from .accodamento import accoda
     n = 0
     for r in sospesi_qs()[:limite]:
         r.workflow_state = TaskReport.WORKFLOW_STATE_ERROR
         r.messages = (r.messages or '') + '\ngoocr: sospeso da oltre un\'ora, ripreso in priorità'
         r.save(update_fields=['workflow_state', 'messages'])
-        segment.si(instance_pks=[r.document_part_id], user_pk=r.user_id, model_pk=r.ocr_model_id,
-                   steps='lines', override=True).apply_async(queue='live')
+        accoda(segment.si(instance_pks=[r.document_part_id], user_pk=r.user_id, model_pk=r.ocr_model_id,
+                          steps='lines', override=True), 'live')
         n += 1
     if n:
         log.info('goocr: ripresi %s lavori sospesi sulla coda live', n)

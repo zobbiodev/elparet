@@ -14,11 +14,23 @@ class GoocrClaudeConfig(AppConfig):
         try:
             from escriptorium.celery import app as celery_app
             celery_app.conf.beat_schedule = dict(celery_app.conf.beat_schedule or {})
-            celery_app.conf.beat_schedule['elparet-autopilota'] = {'task': 'goocr_claude.autopilota', 'schedule': 600.0}
-            celery_app.conf.beat_schedule['elparet-sospesi'] = {'task': 'goocr_claude.sospesi', 'schedule': 300.0}
-            celery_app.conf.beat_schedule['elparet-priorita'] = {'task': 'goocr_claude.priorita', 'schedule': 300.0}
-            celery_app.conf.beat_schedule['elparet-indice'] = {'task': 'goocr_claude.indice', 'schedule': 300.0, 'options': {'queue': 'low-priority'}}
-            celery_app.conf.beat_schedule['elparet-macchina'] = {'task': 'goocr_claude.macchina', 'schedule': 30.0, 'options': {'queue': 'gpu'}}
+            # tick su low-priority (worker sempre libero): non restano in coda dietro alle segmentazioni; expires scarta i ritardatari
+            celery_app.conf.beat_schedule['elparet-autopilota'] = {'task': 'goocr_claude.autopilota', 'schedule': 600.0, 'options': {'queue': 'low-priority', 'expires': 500}}
+            celery_app.conf.beat_schedule['elparet-sospesi'] = {'task': 'goocr_claude.sospesi', 'schedule': 300.0, 'options': {'queue': 'low-priority', 'expires': 240}}
+            celery_app.conf.beat_schedule['elparet-priorita'] = {'task': 'goocr_claude.priorita', 'schedule': 300.0, 'options': {'queue': 'low-priority', 'expires': 240}}
+            celery_app.conf.beat_schedule['elparet-indice'] = {'task': 'goocr_claude.indice', 'schedule': 300.0, 'options': {'queue': 'low-priority', 'expires': 240}}
+            celery_app.conf.beat_schedule['elparet-orfani'] = {'task': 'goocr_claude.orfani', 'schedule': 1800.0, 'options': {'queue': 'low-priority', 'expires': 1500}}
+            celery_app.conf.beat_schedule['elparet-macchina'] = {'task': 'goocr_claude.macchina', 'schedule': 30.0, 'options': {'queue': 'gpu', 'expires': 25}}
+        except Exception:
+            pass
+        # un lavoro che inizia non è più in coda: si toglie la sua chiave di accodamento (accodamento.py)
+        try:
+            from celery.signals import task_prerun
+            from .accodamento import libera
+
+            def _inizia(sender=None, task=None, kwargs=None, **_):
+                libera(getattr(task, 'name', ''), kwargs)
+            task_prerun.connect(_inizia, weak=False, dispatch_uid='elparet-accodamento')
         except Exception:
             pass
         from django.urls import include, path

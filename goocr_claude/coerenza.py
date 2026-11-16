@@ -72,20 +72,21 @@ def pianifica(limite=LIMITE):
     from core.models import DocumentPart, Transcription
     from core.tasks import transcribe
     from .tasks import indicizza_pagina, pulizia_pagina
+    from .accodamento import accoda
     fare = da_fare()
     utente, modello = utente_e_modello()
     uid = utente.pk if utente else None
     for pk in fare['pulizia'][:limite]:
-        pulizia_pagina.si(instance_pks=[pk], user_pk=uid).apply_async(queue='low-priority')
+        accoda(pulizia_pagina.si(instance_pks=[pk], user_pk=uid), 'low-priority')
     tr = 0
     if modello is not None and uid is not None:
         for pk in fare['trascrizione'][:limite]:
             pg = DocumentPart.objects.select_related('document').get(pk=pk)
             t, _ = Transcription.objects.get_or_create(document=pg.document, name=f'kraken:{modello.name}', archived=False)
-            transcribe.si(instance_pks=[pk], model_pk=modello.pk, user_pk=uid, transcription_pk=t.pk).apply_async(queue='live')
+            accoda(transcribe.si(instance_pks=[pk], model_pk=modello.pk, user_pk=uid, transcription_pk=t.pk), 'live')
             tr += 1
     for pk in fare['indice'][:limite]:
-        indicizza_pagina.si(instance_pks=[pk], user_pk=uid).apply_async(queue='low-priority')
+        accoda(indicizza_pagina.si(instance_pks=[pk], user_pk=uid), 'low-priority')
     n = {'pulizia': min(len(fare['pulizia']), limite), 'trascrizione': tr, 'indice': min(len(fare['indice']), limite)}
     if any(n.values()):
         log.info('goocr: coerenza, rimesse in coda %s', n)
