@@ -1,0 +1,322 @@
+"""elParet: cruscotto dei lavori (pagina Lavori e piè di pagina).
+
+Risponde a tre domande del tecnico: che cosa sta facendo il sistema adesso, che cosa ha fatto (ultima ora, ultime
+24 ore, errori), quanto manca (per tipo di lavoro e per comune), con il ritmo misurato e non stimato.
+
+Il calcolo (`calcola`) gira nel worker low-priority ogni 2 minuti (`goocr_claude.cruscotto` in apps.py) e finisce
+in cache; la pagina e il piè di pagina leggono solo la cache (`cruscotto_json`). Così le statistiche non pesano sul
+web né sul database mentre i worker lavorano: un dato di due minuti fa, non uno che costa una scansione a richiesta.
+Tutte le query stanno sugli indici della migrazione 0011 (stati attivi, metodo+stato+done_at).
+"""
+import collections
+import logging
+import time
+from datetime import timedelta
+
+from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.http import JsonResponse
+from django.utils import timezone
+
+log = logging.getLogger('goocr')
+CHIAVE = 'elparet:cruscotto'
+OGNI = 120                        # secondi fra un calcolo e l'altro (beat)
+TIPI = {'core.tasks.segment': 'Segmentazione', 'core.tasks.transcribe': 'Trascrizione',
+        'goocr_claude.pulizia': 'Pulizia', 'goocr_claude.indicizza': 'Indicizzazione'}
+FASE = {'core.tasks.segment': 'segm', 'core.tasks.transcribe': 'tras', 'goocr_claude.pulizia': 'pul',
+        'goocr_claude.indicizza': 'indice'}
+CODE = ('default', 'live', 'low-priority', 'gpu', 'intensive-inference')
+
+
+def _code_redis():
+    try:
+        import redis
+        from django.conf import settings
+        r = redis.Redis(host=settings.REDIS_HOST, port=settings.REDIS_PORT, db=0, socket_timeout=2)
+        return {q: r.llen(q) for q in CODE}
+    except Exception:
+        return {}
+
+
+def _ultima_riga(testo):
+    righe = [x.strip() for x in (testo or '').strip().splitlines() if x.strip()]
+    return righe[-1][:160] if righe else ''
+
+
+def _conteggio(qs, campo):
+    from django.db.models import Count
+    return {x[campo]: x['n'] for x in qs.order_by().values(campo).annotate(n=Count('pk'))}
+
+
+def calcola():
+    """Il cruscotto come dizionario serializzabile. Costo misurato: poche centinaia di millisecondi sugli indici,
+    più lavori_comuni._comuni (1-3 s) per i registri; va bene ogni 2 minuti nel worker, non a ogni richiesta."""
+    from django.db.models import Max
+    from reporting.models import TaskReport
+    from .autopilota import _utente
+    from .lavori_comuni import _comuni, _concorrenza
+    from .tempi import tempi_stima
+    t0 = time.time()
+    ora = timezone.now()
+    user = _utente()
+    lav = TaskReport.objects.filter(method__in=list(TIPI))
+    if user is not None:
+        lav = lav.filter(user=user)
+
+    # --- adesso: i lavori in corso (pochi), con comune, registro, pagina e da quanto
+    corso = []
+    for r in (lav.filter(workflow_state=1).order_by('started_at')
+              .values('pk', 'method', 'started_at', 'document__name', 'document__project__name',
+                      'document_part__order', 'messages')[:60]):
+        da = int((ora - r['started_at']).total_seconds()) if r['started_at'] else 0
+        corso.append({'id': r['pk'], 'tipo': TIPI.get(r['method'], r['method']), 'comune': r['document__project__name'] or '',
+                      'registro': r['document__name'] or '', 'pagina': (r['document_part__order'] or 0) + 1,
+                      'da_secondi': da, 'sospeso': da > 3600, 'messaggio': _ultima_riga(r['messages'])})
+
+    # --- coda: per tipo e per comune (stato 0: solo l'indice parziale degli attivi)
+    in_coda = lav.filter(workflow_state=0)
+    coda_tipo = _conteggio(in_coda, 'method')
+    coda_comune = {}
+    for x in in_coda.order_by().values('document__project__name').annotate(n=Max('pk'), ultimo=Max('queued_at')):
+        coda_comune[x['document__project__name'] or 'Senza comune'] = {'ultimo': x['ultimo']}
+    for nome, n in _conteggio(in_coda, 'document__project__name').items():
+        coda_comune.setdefault(nome or 'Senza comune', {})['n'] = n
+
+    # --- fatto: ultimi 10 minuti, ultima ora, 24 ore, per tipo; errori 24 ore
+    def fatti_da(minuti, stato=3):
+        return _conteggio(lav.filter(workflow_state=stato, done_at__gte=ora - timedelta(minutes=minuti)), 'method')
+    f10, f60, f24 = fatti_da(10), fatti_da(60), fatti_da(24 * 60)
+    e24 = fatti_da(24 * 60, stato=2)
+    fatti_comune_24 = _conteggio(lav.filter(workflow_state=3, done_at__gte=ora - timedelta(hours=24)),
+                                 'document__project__name')
+
+    # --- ritmo per tipo (pagine al minuto): ultimi 30 minuti, poi 24 ore, poi la stima di tempi.py
+    f30 = fatti_da(30)
+    stime = tempi_stima()
+    conc = _concorrenza()
+    ritmo, fonte_ritmo = {}, {}
+    for m in TIPI:
+        if f30.get(m, 0) >= 5:
+            ritmo[m], fonte_ritmo[m] = f30[m] / 30.0, '30 min'
+        elif f24.get(m, 0) >= 5:
+            ritmo[m], fonte_ritmo[m] = f24[m] / (24 * 60.0), '24 ore'
+        else:
+            s = stime.get(FASE[m], 60) or 60
+            ritmo[m], fonte_ritmo[m] = 60.0 / s * conc, 'stima'
+
+    # --- durata media per tipo (ultime 100 fatte), per dire quanto dura un lavoro
+    durata = {}
+    for m in TIPI:
+        d = [(f - i).total_seconds() for i, f in lav.filter(method=m, workflow_state=3, started_at__isnull=False,
+                                                            done_at__isnull=False).order_by('-done_at')
+             .values_list('started_at', 'done_at')[:100]]
+        d = [x for x in d if 0 < x < 7200]
+        durata[m] = round(sum(d) / len(d), 1) if d else None
+
+    # --- quanto manca: per tipo (coda / ritmo) e in totale (i tipi girano in parallelo su worker diversi)
+    tipi = []
+    for m, nome in TIPI.items():
+        n = coda_tipo.get(m, 0)
+        eta = int(n / ritmo[m] * 60) if ritmo[m] and n else 0
+        tipi.append({'metodo': m, 'tipo': nome, 'in_corso': sum(1 for c in corso if c['tipo'] == nome), 'in_coda': n,
+                     'fatti_10': f10.get(m, 0), 'fatti_60': f60.get(m, 0), 'fatti_24': f24.get(m, 0), 'errori_24': e24.get(m, 0),
+                     'al_minuto': round(ritmo[m], 2), 'fonte_ritmo': fonte_ritmo[m], 'durata_media': durata[m],
+                     'eta_secondi': eta})
+    eta_tot = max([t['eta_secondi'] for t in tipi] or [0])
+
+    # --- per comune: registri e pagine (lavori_comuni), più coda, fatti 24 ore, posizione in coda e fine stimata
+    comuni = []
+    try:
+        base = _comuni(user)['comuni'] if user is not None else []
+    except Exception:
+        log.exception('goocr: cruscotto, conteggi per comune non disponibili')
+        base = []
+    ritmo_tras = ritmo.get('core.tasks.transcribe') or 0
+    for c in base:
+        q = coda_comune.get(c['nome'], {})
+        n_coda = q.get('n', 0)
+        posizione = None
+        if q.get('ultimo') is not None:
+            # i lavori sono serviti in ordine di accodamento: la posizione dell'ultimo lavoro del comune dice quando finisce
+            posizione = in_coda.filter(queued_at__lte=q['ultimo']).count()
+        eta = int(posizione / ritmo_tras * 60) if posizione and ritmo_tras else None
+        in_corso_c = sum(1 for x in corso if x['comune'] == c['nome'])
+        if in_corso_c:
+            stato = 'al lavoro'
+        elif n_coda:
+            stato = 'in attesa'
+        elif c['pagine'] and c['trascritte'] >= c['pagine'] and c['indicizzate'] >= c['pagine']:
+            stato = 'completo'
+        else:
+            stato = 'fermo'
+        comuni.append({'id': c['id'], 'comune': c['nome'], 'registri': c['registri'], 'pagine': c['pagine'],
+                       'segmentate': c['segmentate'], 'trascritte': c['trascritte'], 'indicizzate': c['indicizzate'],
+                       'corrette': c.get('corrette', 0), 'in_corso': in_corso_c, 'in_coda': n_coda,
+                       'fatti_24': fatti_comune_24.get(c['nome'], 0), 'posizione': posizione, 'eta_secondi': eta,
+                       'stato': stato})
+
+    # --- errori delle ultime 24 ore raggruppati per messaggio
+    gruppi = {}
+    for m, msg, com, doc, quando in (lav.filter(workflow_state=2, done_at__gte=ora - timedelta(hours=24))
+                                     .order_by('-done_at')
+                                     .values_list('method', 'messages', 'document__project__name', 'document__name', 'done_at')[:500]):
+        testo = _ultima_riga(msg) or '(senza messaggio)'
+        k = (TIPI.get(m, m), testo[:100])
+        g = gruppi.setdefault(k, {'tipo': k[0], 'messaggio': testo, 'n': 0, 'comuni': collections.Counter(), 'ultimo': None, 'registro': doc or ''})
+        g['n'] += 1
+        g['comuni'][com or 'Senza comune'] += 1
+        if g['ultimo'] is None or quando > g['ultimo']:
+            g['ultimo'] = quando
+    errori = sorted(({'tipo': g['tipo'], 'messaggio': g['messaggio'], 'n': g['n'], 'registro': g['registro'],
+                      'comuni': ', '.join(f'{c} ({n})' for c, n in g['comuni'].most_common(4)),
+                      'ultimo': g['ultimo'].isoformat() if g['ultimo'] else ''} for g in gruppi.values()),
+                    key=lambda g: -g['n'])
+
+    # --- ultimi lavori finiti (fatti o in errore)
+    ultimi = []
+    for r in (lav.filter(workflow_state__in=(2, 3), done_at__isnull=False).order_by('-done_at')
+              .values('pk', 'method', 'workflow_state', 'started_at', 'done_at', 'document__name',
+                      'document__project__name', 'document_part__order', 'messages')[:40]):
+        d = (r['done_at'] - r['started_at']).total_seconds() if r['started_at'] else None
+        ultimi.append({'id': r['pk'], 'quando': r['done_at'].isoformat(), 'tipo': TIPI.get(r['method'], r['method']),
+                       'esito': 'errore' if r['workflow_state'] == 2 else 'fatto', 'comune': r['document__project__name'] or '',
+                       'registro': r['document__name'] or '', 'pagina': (r['document_part__order'] or 0) + 1,
+                       'durata': round(d) if d is not None else None, 'messaggio': _ultima_riga(r['messages'])})
+
+    # --- indice: ultimi run
+    runs = []
+    try:
+        from .models import RunIndice
+        for x in RunIndice.objects.select_related('documento').order_by('-inizio')[:8]:
+            runs.append({'registro': x.documento.name, 'inizio': x.inizio.isoformat(), 'fine': x.fine.isoformat() if x.fine else '',
+                         'esito': x.esito, 'creati': x.creati, 'manuali': x.manuali, 'rimossi': x.rimossi})
+    except Exception:
+        pass
+
+    n_corso, n_coda = len(corso), sum(coda_tipo.values())
+    return {
+        'quando': time.time(), 'calcolo_secondi': round(time.time() - t0, 2), 'ogni_secondi': OGNI,
+        'in_corso': n_corso, 'in_coda': n_coda, 'eta_secondi': eta_tot if (n_corso or n_coda) else None,
+        'fatti_60': sum(f60.values()), 'fatti_24': sum(f24.values()), 'errori_24': sum(e24.values()),
+        'adesso': corso, 'tipi': tipi, 'comuni': comuni, 'errori': errori, 'ultimi': ultimi, 'indice': runs,
+        'code': _code_redis(), 'concorrenza': conc, 'macchina': cache.get('elparet:macchina') or {},
+    }
+
+
+def aggiorna():
+    """Calcola e salva in cache (chiamata dal task periodico). Restituisce i secondi impiegati."""
+    dati = calcola()
+    cache.set(CHIAVE, dati, OGNI * 5)      # resta leggibile anche se il worker si ferma per qualche minuto
+    return dati['calcolo_secondi']
+
+
+def _richiedi():
+    """Nessun dato in cache (primo avvio o worker fermo): chiede un calcolo, una volta ogni due minuti."""
+    if cache.add(CHIAVE + ':richiesto', 1, OGNI):
+        try:
+            from .tasks import cruscotto as task
+            task.apply_async(queue='low-priority', expires=OGNI)
+        except Exception:
+            log.exception('goocr: impossibile accodare il calcolo del cruscotto')
+
+
+@login_required
+def cruscotto_json(request):
+    """Solo cache: nessuna query. Il piè di pagina e la pagina Lavori leggono qui."""
+    dati = cache.get(CHIAVE)
+    if dati is None:
+        _richiedi()
+        return JsonResponse({'quando': None, 'in_corso': 0, 'in_coda': 0, 'eta_secondi': None})
+    return JsonResponse(dati)
+
+
+@login_required
+def pagina(request):
+    from .pagine import _storico_html
+    from .ui import guscio
+    corpo = (
+        '<div class="col">'
+        '<div class="row wrap"><h1 style="margin:0">Lavori</h1><span class="grow"></span>'
+        '<span class="small muted" id="cr-quando">in attesa del primo calcolo…</span></div>'
+        # che cosa sta facendo il sistema, in una frase
+        '<div class="card flat" id="cr-frase" style="padding:12px 14px;font-size:15px">Il cruscotto si calcola ogni 2 minuti nel worker: la prima volta può volerci un attimo.</div>'
+        '<div class="row wrap small" id="cr-macchina" style="gap:16px"></div>'
+        # tre riquadri: adesso, in coda (quanto manca), fatto
+        '<div class="row wrap" style="align-items:stretch;gap:12px">'
+        '<div class="card flat" style="flex:1 1 320px;padding:10px 12px"><h2 class="cr-h">Adesso</h2><div id="cr-adesso"></div></div>'
+        '<div class="card flat" style="flex:1 1 320px;padding:10px 12px"><h2 class="cr-h">Quanto manca</h2><div id="cr-coda"></div></div>'
+        '<div class="card flat" style="flex:1 1 320px;padding:10px 12px"><h2 class="cr-h">Fatto</h2><div id="cr-fatto"></div></div>'
+        '</div>'
+        '<h2 class="cr-h">Per comune</h2><div class="small muted">Fine stimata: posizione dell\'ultimo lavoro del comune nella coda, al ritmo misurato di trascrizione.</div>'
+        '<div class="card flat" id="cr-comuni"></div>'
+        '<div id="cr-errori-box" style="display:none"><h2 class="cr-h">Errori delle ultime 24 ore</h2><div class="card flat" id="cr-errori"></div></div>'
+        '<h2 class="cr-h">Ultimi lavori finiti</h2><div class="card flat" id="cr-ultimi"></div>'
+        '<div id="cr-indice-box" style="display:none"><h2 class="cr-h">Indice: ultimi aggiornamenti</h2><div class="card flat" id="cr-indice"></div></div>'
+        '<details><summary class="cr-h" style="cursor:pointer">Storico</summary><div>' + _storico_html(request.user) + '</div></details>'
+        '<div class="row wrap small muted" style="margin-top:8px"><span>Manutenzione:</span>'
+        '<button class="btn btn-o btn-s" id="riav"><span class="ms">restart_alt</span>Riavvio totale</button><span id="riav-s"></span></div>'
+        '</div>'
+        '<style>.cr-h{font-size:15px;margin:6px 0 4px}.cr-k{display:inline-block;min-width:70px;color:var(--mu)}'
+        '.cr-riga{display:flex;gap:10px;align-items:center;padding:3px 0;border-top:1px solid var(--sel)}.cr-riga:first-child{border-top:0}'
+        '.cr-st{display:inline-block;min-width:8px;height:8px;border-radius:4px;background:var(--p)}.cr-st.sosp{background:#d93025}'
+        '.cr-bar{height:8px;background:var(--sel);border-radius:4px;overflow:hidden;flex:1 1 80px}.cr-bar div{height:8px;background:var(--p)}'
+        '.cr-ok{color:#1e8e3e}.cr-err{color:#d93025}</style>')
+    return guscio(request, 'Lavori', 'lavori', corpo, JS)
+
+
+JS = r"""
+(function(){
+function el(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function durata(s){if(s==null)return '—';s=Math.round(s);if(s<60)return s+' s';var m=Math.floor(s/60);if(m<60)return m+' min';var h=Math.floor(m/60);if(h<48)return h+' h '+(m%60)+' min';return Math.floor(h/24)+' g '+(h%24)+' h'}
+function quando(iso){if(!iso)return '';var d=new Date(iso);return d.toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
+function fine(s){if(s==null)return '';var d=new Date(Date.now()+s*1000);return d.toLocaleString('it-IT',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
+function pct(a,b){return b?Math.round(100*a/b):0}
+function num(n){return (n==null?0:n).toLocaleString('it-IT')}
+var COMUNI=[{k:'comune',n:'Comune',cls:'b'},{k:'stato',n:'Stato'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},
+ {k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'ind',n:'Indicizzate',cls:'num'},{k:'corr',n:'Corrette a mano',cls:'num'},
+ {k:'in_corso',n:'In corso',cls:'num'},{k:'in_coda',n:'In coda',cls:'num'},{k:'fatti_24',n:'Fatte 24 h',cls:'num'},{k:'posizione',n:'Posizione in coda',cls:'num'},{k:'fine',n:'Fine stimata'}];
+var ERRORI=[{k:'tipo',n:'Lavoro'},{k:'n',n:'Quanti',cls:'num'},{k:'messaggio',n:'Messaggio',cls:'b'},{k:'comuni',n:'Comuni'},{k:'ultimo',n:'Ultimo',tipo:'data'}];
+var ULTIMI=[{k:'quando',n:'Quando',tipo:'data'},{k:'tipo',n:'Lavoro'},{k:'esito',n:'Esito'},{k:'comune',n:'Comune'},{k:'registro',n:'Registro'},{k:'pagina',n:'Pag.',cls:'num'},{k:'durata',n:'Durata',cls:'num'},{k:'messaggio',n:'Messaggio',cls:'muted'}];
+var INDICE=[{k:'inizio',n:'Inizio',tipo:'data'},{k:'registro',n:'Registro',cls:'b'},{k:'esito',n:'Esito'},{k:'creati',n:'Eventi',cls:'num'},{k:'manuali',n:'A mano',cls:'num'},{k:'rimossi',n:'Rimossi',cls:'num'},{k:'fine',n:'Fine',tipo:'data'}];
+var tComuni=new ElTab(el('cr-comuni'),{cols:COMUNI,ordina:'comune',clic:function(){},pie:function(r){var s=function(k){return r.reduce(function(a,x){return a+(x[k]||0)},0)};var pg=s('pagine');
+ return {comune:'<b>Totale</b>',registri:'<b>'+num(s('registri'))+'</b>',pagine:'<b>'+num(pg)+'</b>',segm:'<b>'+pct(s('_s'),pg)+'%</b>',tras:'<b>'+pct(s('_t'),pg)+'%</b>',ind:'<b>'+pct(s('_i'),pg)+'%</b>',corr:'<b>'+num(s('_c'))+'</b>',in_corso:'<b>'+num(s('in_corso'))+'</b>',in_coda:'<b>'+num(s('in_coda'))+'</b>',fatti_24:'<b>'+num(s('fatti_24'))+'</b>'}}});
+var tErrori=new ElTab(el('cr-errori'),{cols:ERRORI,ordina:'n',dir:-1,clic:function(){}});
+var tUltimi=new ElTab(el('cr-ultimi'),{cols:ULTIMI,ordina:'quando',dir:-1,clic:function(){}});
+var tIndice=new ElTab(el('cr-indice'),{cols:INDICE,ordina:'inizio',dir:-1,clic:function(){}});
+function frase(d){
+ var t=(d.tipi||[]).filter(function(x){return x.in_corso||x.in_coda});
+ if(!d.in_corso&&!d.in_coda)return 'Nessun lavoro in corso né in coda: il sistema è fermo. Nelle ultime 24 ore: '+num(d.fatti_24)+' lavori fatti'+(d.errori_24?', '+num(d.errori_24)+' errori':'')+'.';
+ var att=(d.adesso||[]);var comuni={};att.forEach(function(a){comuni[a.comune]=1});var lc=Object.keys(comuni).filter(Boolean);
+ var pezzi=t.map(function(x){return x.tipo.toLowerCase()+': '+num(x.in_coda)+' in coda'+(x.al_minuto?' a '+x.al_minuto.toLocaleString('it-IT',{maximumFractionDigits:1})+'/min ('+x.fonte_ritmo+')':'')+(x.eta_secondi?' → '+durata(x.eta_secondi):'')});
+ return 'Sta facendo <b>'+att.length+' lavori</b>'+(lc.length?' su '+lc.join(', '):'')+' con '+d.concorrenza+' processo/i principali. '+pezzi.join(' · ')+'. <b>Fine stimata '+fine(d.eta_secondi)+' (~'+durata(d.eta_secondi)+')</b>, al ritmo attuale.'}
+function macchina(m){if(!m||!m.quando){el('cr-macchina').innerHTML='';return}var r=function(k,v){return '<span><span class="muted">'+k+'</span> <b>'+v+'</b></span>'};
+ var g=m.gpu?r('GPU',m.gpu.utilizzo+'%')+r('VRAM',m.gpu.vram_usata+'/'+m.gpu.vram_totale+' MB')+r('temp.',m.gpu.temperatura+' °C'):r('GPU','—');
+ var ram=Math.round(m.ram_percento),col=ram>88?'cr-err':'';
+ el('cr-macchina').innerHTML=r('CPU',Math.round(m.cpu)+'% di '+m.core)+r('carico',m.carico.join(' · '))+'<span class="'+col+'">'+r('RAM',m.ram_usata_mb+'/'+m.ram_totale_mb+' MB ('+ram+'%)')+'</span>'+r('swap',m.swap_usata_mb+' MB')+g}
+function adesso(d){var a=d.adesso||[];if(!a.length){el('cr-adesso').innerHTML='<div class="muted">niente in corso</div>';return}
+ el('cr-adesso').innerHTML=a.map(function(x){return '<div class="cr-riga"><span class="cr-st'+(x.sospeso?' sosp':'')+'" title="'+(x.sospeso?'in corso da oltre un\'ora: sospeso?':'')+'"></span><span style="min-width:92px">'+esc(x.tipo)+'</span><span class="b" style="min-width:90px">'+esc(x.comune)+'</span><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.registro)+'">'+esc(x.registro)+' · p. '+x.pagina+'</span><span class="num muted small">'+durata(x.da_secondi)+'</span></div>'}).join('')}
+function coda(d){var t=d.tipi||[];var mx=Math.max.apply(null,t.map(function(x){return x.in_coda}).concat([1]));
+ var h=t.map(function(x){return '<div class="cr-riga"><span style="min-width:92px">'+esc(x.tipo)+'</span><div class="cr-bar"><div style="width:'+pct(x.in_coda,mx)+'%"></div></div><span class="num" style="min-width:60px"><b>'+num(x.in_coda)+'</b></span><span class="muted small" style="min-width:150px">'+(x.in_coda?(x.al_minuto?x.al_minuto.toLocaleString('it-IT',{maximumFractionDigits:1})+'/min · fine '+fine(x.eta_secondi):'ritmo ignoto'):'—')+'</span></div>'}).join('');
+ var c=d.code||{};h+='<div class="small muted" style="margin-top:6px">Code Redis: '+Object.keys(c).map(function(k){return k+' '+num(c[k])}).join(' · ')+'</div>';
+ el('cr-coda').innerHTML=h}
+function fatto(d){var t=d.tipi||[];
+ var h='<div class="cr-riga small muted"><span style="min-width:92px"></span><span class="num" style="min-width:56px">10 min</span><span class="num" style="min-width:56px">1 ora</span><span class="num" style="min-width:60px">24 ore</span><span class="num" style="min-width:60px">errori</span><span class="num grow">durata media</span></div>';
+ h+=t.map(function(x){return '<div class="cr-riga"><span style="min-width:92px">'+esc(x.tipo)+'</span><span class="num" style="min-width:56px">'+num(x.fatti_10)+'</span><span class="num" style="min-width:56px">'+num(x.fatti_60)+'</span><span class="num" style="min-width:60px"><b>'+num(x.fatti_24)+'</b></span><span class="num '+(x.errori_24?'cr-err':'')+'" style="min-width:60px">'+num(x.errori_24)+'</span><span class="num grow muted">'+(x.durata_media!=null?durata(x.durata_media):'—')+'</span></div>'}).join('');
+ el('cr-fatto').innerHTML=h}
+function comuni(d){tComuni.dati((d.comuni||[]).map(function(c){return {id:c.id,comune:c.comune,stato:c.stato,registri:c.registri,pagine:c.pagine,
+ segm:num(c.segmentate)+' ('+pct(c.segmentate,c.pagine)+'%)',tras:num(c.trascritte)+' ('+pct(c.trascritte,c.pagine)+'%)',ind:num(c.indicizzate)+' ('+pct(c.indicizzate,c.pagine)+'%)',corr:c.corrette,
+ _s:c.segmentate,_t:c.trascritte,_i:c.indicizzate,_c:c.corrette,in_corso:c.in_corso,in_coda:c.in_coda,fatti_24:c.fatti_24,posizione:c.posizione==null?'':c.posizione,fine:c.eta_secondi!=null?fine(c.eta_secondi)+' (~'+durata(c.eta_secondi)+')':(c.in_coda?'':'—')}}))}
+function errori(d){var e=d.errori||[];el('cr-errori-box').style.display=e.length?'':'none';tErrori.dati(e.map(function(x,i){return {id:i,tipo:x.tipo,n:x.n,messaggio:x.messaggio,comuni:x.comuni,ultimo:quando(x.ultimo)}}))}
+function ultimi(d){tUltimi.dati((d.ultimi||[]).map(function(x){return {id:x.id,quando:quando(x.quando),tipo:x.tipo,esito:x.esito==='errore'?'<span class="cr-err">errore</span>':'<span class="cr-ok">fatto</span>',comune:x.comune,registro:x.registro,pagina:x.pagina,durata:durata(x.durata),messaggio:x.messaggio}}))}
+function indice(d){var r=d.indice||[];el('cr-indice-box').style.display=r.length?'':'none';tIndice.dati(r.map(function(x,i){return {id:i,inizio:quando(x.inizio),registro:x.registro,esito:x.esito,creati:x.creati,manuali:x.manuali,rimossi:x.rimossi,fine:quando(x.fine)}}))}
+function mostra(d){
+ if(!d.quando){el('cr-quando').textContent='primo calcolo richiesto al worker: ricarico fra 20 s';setTimeout(carica,20000);return}
+ var eta=Math.round((Date.now()/1000-d.quando)/60);el('cr-quando').textContent='dati di '+(eta<1?'meno di un minuto':eta+' min')+' fa · calcolati in '+d.calcolo_secondi+' s · ogni '+Math.round(d.ogni_secondi/60)+' min';
+ el('cr-frase').innerHTML=frase(d);macchina(d.macchina);adesso(d);coda(d);fatto(d);comuni(d);errori(d);ultimi(d);indice(d)}
+function carica(){fetch('/goocr/claude/cruscotto.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(mostra).catch(function(){})}
+carica();setInterval(carica,60000);
+el('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
+ ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){el('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
+})();
+"""

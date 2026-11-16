@@ -20,6 +20,7 @@ class GoocrClaudeConfig(AppConfig):
             celery_app.conf.beat_schedule['elparet-priorita'] = {'task': 'goocr_claude.priorita', 'schedule': 300.0, 'options': {'queue': 'low-priority', 'expires': 240}}
             celery_app.conf.beat_schedule['elparet-indice'] = {'task': 'goocr_claude.indice', 'schedule': 300.0, 'options': {'queue': 'low-priority', 'expires': 240}}
             celery_app.conf.beat_schedule['elparet-orfani'] = {'task': 'goocr_claude.orfani', 'schedule': 1800.0, 'options': {'queue': 'low-priority', 'expires': 1500}}
+            celery_app.conf.beat_schedule['elparet-cruscotto'] = {'task': 'goocr_claude.cruscotto', 'schedule': 120.0, 'options': {'queue': 'low-priority', 'expires': 100}}
             celery_app.conf.beat_schedule['elparet-macchina'] = {'task': 'goocr_claude.macchina', 'schedule': 30.0, 'options': {'queue': 'gpu', 'expires': 25}}
         except Exception:
             pass
@@ -41,7 +42,7 @@ class GoocrClaudeConfig(AppConfig):
         try:
             urls = import_module(settings.ROOT_URLCONF)
             if not getattr(urls, '_goocr_claude', False):
-                from . import archivio, interesse, lotto, pagine, statistiche, trascritto
+                from . import archivio, cruscotto, interesse, lotto, pagine, statistiche, trascritto
                 urls.urlpatterns[0:0] = [
                     path('', pagine.archivio, name='elparet-home'),        # la home diventa l'archivio
                     path('archivio/dati.json', pagine.archivio_dati),
@@ -79,7 +80,8 @@ class GoocrClaudeConfig(AppConfig):
                     path('documenti/<int:pk>/pagina/<int:part_pk>/ritaglia/', pagine.ritaglia),
                     path('documenti/<int:pk>/pagina/<int:part_pk>/ritaglia/dati.json', pagine.ritaglia_dati),
                     path('anteprima/<int:part_pk>.jpg', pagine.anteprima),
-                    path('lavori/', pagine.lavori, name='elparet-lavori'),
+                    path('lavori/', cruscotto.pagina, name='elparet-lavori'),      # cruscotto dai dati in cache (cruscotto.py)
+                    path('lavori/vecchia/', pagine.lavori, name='elparet-lavori-vecchia'),
                     path('flusso/', pagine.flusso, name='elparet-flusso'),
                     path('archivio/excel/', archivio.excel, name='elparet-excel'),
                     path('goocr/claude/', include('goocr_claude.urls')),
