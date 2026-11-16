@@ -35,9 +35,15 @@ def _concorrenza():
 
 @login_required
 def comuni_dati(request):
+    """Risposta in cache 15 s per utente, calcolata da un solo thread alla volta (cachelock.py)."""
+    from .cachelock import una_volta
+    return JsonResponse(una_volta(f'elparet:comuni:{request.user.pk}', lambda: _comuni(request.user), 15))
+
+
+def _comuni(user):
     from core.models import DocumentPart
     from reporting.models import TaskReport
-    docs = _documenti(request.user)
+    docs = _documenti(user)
     nomi = {}
     for pk, nome in docs.order_by().values_list('project_id', 'project__name').distinct():
         nomi[pk] = nome or 'Senza comune'
@@ -46,7 +52,7 @@ def comuni_dati(request):
                   .values_list('document__project_id').annotate(n=Count('pk')))
     from django.core.cache import cache
     # i conteggi scorrono tutte le righe trascritte (1-2 secondi): restano in cache 30 secondi per utente
-    conta = cache.get_or_set(f'elparet:conteggi_comuni:{request.user.pk}', lambda: conteggi_comuni(request.user), 30)
+    conta = cache.get_or_set(f'elparet:conteggi_comuni:{user.pk}', lambda: conteggi_comuni(user), 30)
     from .indice_auto import da_indicizzare
     progetto_di = dict(DocumentPart.objects.filter(document__in=docs).order_by().values_list('pk', 'document__project_id'))
     da_ind = collections.Counter(progetto_di.get(pk) for pk in cache.get_or_set('elparet:indice:pk_da_fare', da_indicizzare, 120)
@@ -92,4 +98,4 @@ def comuni_dati(request):
         c['secondi_restanti'] = round((da_seg * tempi['segm'] + da_tra * tempi['tras'] + c['da_indicizzare'] * tempi['indice']) / conc)
     totale = {k: sum(c[k] for c in comuni) for k in ('registri', 'pagine', 'segmentate', 'trascritte', 'coda_segm', 'coda_tras', 'in_corso')}
     totale['secondi_restanti'] = sum(c['secondi_restanti'] for c in comuni)
-    return JsonResponse({'comuni': comuni, 'totale': totale, 'tempi': tempi, 'concorrenza': conc})
+    return {'comuni': comuni, 'totale': totale, 'tempi': tempi, 'concorrenza': conc}

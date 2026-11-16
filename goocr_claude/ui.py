@@ -192,7 +192,7 @@ function badge(){var b=document.getElementById('foot-lavori');if(!b)return;
   var at=Date.now();try{localStorage.setItem(K,JSON.stringify({t:t,at:at}))}catch(x){}
   mostra(t,at)
  }).catch(function(){var c2=leggi();if(c2)mostra(c2.t,c2.at)}).then(function(){clearTimeout(tm);badge.occupato=false})}
-badge();setInterval(badge,10000);
+badge();setInterval(badge,30000);
 })();
 
 /* Tabella con ordinamento e filtri come Excel. cols: [{k,n,tipo:'data'|'',cls}] */

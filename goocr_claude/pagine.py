@@ -801,6 +801,7 @@ def trascrivi_documenti(user, modello_pk, doc_pks):
     """Una trascrizione per documento (tutte le pagine segmentate), con il modello dato. Restituisce (registri, pagine)."""
     from core.models import DocumentPart, OcrModel, Transcription
     from core.tasks import transcribe
+    from .accodamento import accoda
     m = OcrModel.objects.filter(job=OcrModel.MODEL_JOB_RECOGNIZE).for_user_read(user).get(pk=modello_pk)
     nd = npg = 0
     for doc in _documenti(user).filter(pk__in=doc_pks).distinct():
@@ -809,7 +810,8 @@ def trascrivi_documenti(user, modello_pk, doc_pks):
         if not parti:
             continue
         tr, _ = Transcription.objects.get_or_create(document=doc, name=f'kraken:{m.name}', archived=False)
-        transcribe.si(instance_pks=parti, model_pk=m.pk, user_pk=user.pk, transcription_pk=tr.pk).apply_async()
+        # coda live (la default resta alla segmentazione), senza doppi
+        accoda(transcribe.si(instance_pks=parti, model_pk=m.pk, user_pk=user.pk, transcription_pk=tr.pk), 'live')
         nd += 1
         npg += len(parti)
     return m, nd, npg
@@ -1062,7 +1064,7 @@ function pieLavori(){var x=SOMME,fine=x.stima_secondi?new Date(Date.now()+x.stim
   stima:fine?'fine '+fine:'',lavorato:'<b>'+tempo(x.lavorato)+'</b>',stimato:'<b>'+tempo(x.stimato)+'</b>',log:'<b>restano '+tempo(x.stima_secondi)+'</b> (tempo di calendario)'}}
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'n',pie:pieLavori,conta:document.getElementById('conta'),clic:function(){}});
 function mmss(s){if(s==null)return '';s=Math.round(s);var m=Math.floor(s/60);return m>=60?Math.floor(m/60)+' h '+(m%60)+' min':m?m+' min '+(s%60)+' s':s+' s'}
-var N_LAVORI=100000,TOT_LAVORI=0;
+var N_LAVORI=500,TOT_LAVORI=0;   /* elenco limitato: il server non carica più l'intero lotto */
 function tempo(s){s=Math.round(s||0);var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':m+' min'}
 function giro(){fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  TOT_LAVORI=d.totale_lavori||0;SOMME=d.somme||{};
@@ -1072,10 +1074,11 @@ function giro(){fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin'}
 /* la lista completa è pesante: si aggiorna ogni 15 secondi, non ogni 3 */
 function lista(){fetch('/goocr/claude/stato.json?n='+N_LAVORI,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
  SOMME=d.somme||{};
- document.getElementById('caric-lavori').textContent=(d.lavori||[]).length?'In alto il primo lavoro in coda, in fondo l\'ultimo: la colonna «Fine tra» dice quando finisce ciascuno.':'';
+ var ms=d.mostrati||{};
+ document.getElementById('caric-lavori').textContent=(d.lavori||[]).length?'In alto i lavori in corso, poi i primi '+(ms.in_coda||0)+' in coda su '+(d.in_coda||0)+', gli errori e i finiti negli ultimi 10 minuti. La colonna «Fine tra» dice quando finisce ciascuno.':'';
  var righe=(d.lavori||[]).map(function(l,i){return{id:l.id,n:i,stato:l.stato,nome:l.nome,comune:l.comune||'',documento:l.documento,stima:l.stima_secondi!=null?tempo(l.stima_secondi):'',avanzamento:l.avanzamento||'',pc:l.percento!=null?l.percento+'%':'',lavorato:l.lavorato==null?'—':mmss(l.lavorato),stimato:mmss(l.stimato),log:l.log}});
  tab.dati(righe)})}
-giro();lista();setInterval(giro,3000);setInterval(lista,15000);
+giro();lista();setInterval(giro,5000);setInterval(lista,30000);
 function macchina(){fetch('/goocr/claude/macchina.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(m){
  var el=document.getElementById('macchina'); if(!m||!m.quando){el.innerHTML='<span class="muted small">nessuna misura ancora: il worker GPU la aggiorna ogni 30 secondi</span>';return}
  var riga=function(k,v){return '<span><span class="muted small">'+k+'</span> <b>'+v+'</b></span>'};
@@ -1084,7 +1087,7 @@ function macchina(){fetch('/goocr/claude/macchina.json',{credentials:'same-origi
  el.innerHTML='<div class="row wrap" style="gap:18px">'+riga('CPU',Math.round(m.cpu)+'% di '+m.core+' core')+riga('carico',m.carico.join(' · '))+
   riga('RAM',m.ram_usata_mb+' / '+m.ram_totale_mb+' MB ('+Math.round(m.ram_percento)+'%)')+riga('swap',m.swap_usata_mb+' / '+m.swap_totale_mb+' MB ('+Math.round(m.swap_percento)+'%)')+
   g+'<span class="muted small">misurato '+ago+' s fa</span></div>'})}
-macchina(); setInterval(macchina,10000);
+macchina(); setInterval(macchina,15000);
 var COLONNE_COMUNI=[{k:'nome',n:'Comune',cls:'b'},{k:'registri',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'pulite',n:'Pulite',cls:'num'},{k:'ind',n:'Indicizzate',cls:'num'},{k:'coda_segm',n:'Coda segm.',cls:'num'},{k:'coda_tras',n:'Coda trasc.',cls:'num'},{k:'coda_ind',n:'Coda indice',cls:'num'},{k:'da_ind',n:'Da indicizzare',cls:'num'},{k:'in_corso',n:'In corso',cls:'num'},{k:'fine',n:'Fine stimata',cls:'num'}];
 function pct2(a,b){return b?Math.round(100*a/b):0}
 function fineTxt(s){return s?'~'+Math.round(s/3600)+' h ('+new Date(Date.now()+s*1000).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+')':'—'}
@@ -1097,7 +1100,7 @@ function comuni(){fetch('/goocr/claude/lavori/comuni.json',{credentials:'same-or
  tabComuni.dati(d.comuni.map(function(c){return {id:c.id,nome:c.nome,registri:c.registri,pagine:c.pagine,segmentate:c.segmentate,trascritte:c.trascritte,
   coda_segm:c.coda_segm,coda_tras:c.coda_tras,coda_indice:c.coda_indice,da_indicizzare:c.da_indicizzare,indicizzate:c.indicizzate,in_corso:c.in_corso,secondi_restanti:c.secondi_restanti,ind:c.indicizzate+' ('+pct2(c.indicizzate,c.pagine)+'%)',coda_ind:c.coda_indice,da_ind:c.da_indicizzare,pulite:c.pulite,
   segm:c.segmentate+' ('+pct2(c.segmentate,c.pagine)+'%)',tras:c.trascritte+' ('+pct2(c.trascritte,c.pagine)+'%)',fine:fineTxt(c.secondi_restanti)}}))})}
-comuni();setInterval(comuni,10000);
+comuni();setInterval(comuni,30000);
 """
     return guscio(request, 'Lavori in corso', 'lavori', corpo, js)
 

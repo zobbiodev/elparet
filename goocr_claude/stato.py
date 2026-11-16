@@ -74,8 +74,8 @@ def _indice(user):
     return situazione(user)
 
 
-def _riepilogo_leggero(request, tutti, base, inizio, ora):
-    """Il riepilogo del piè di pagina (stato.json?n=1) con conteggi e somme fatti dal database.
+def _numeri(request, tutti, base, inizio, ora):
+    """I numeri del riepilogo (piè di pagina e pagina Lavori) con conteggi e somme fatti dal database.
     Stessi numeri di _stato, ma senza caricare i lavori: il lotto può contare centinaia di migliaia di righe."""
     from datetime import timedelta as td
     from django.db.models import Count, DateTimeField, DurationField, ExpressionWrapper, F, Sum, Value
@@ -139,13 +139,13 @@ def _riepilogo_leggero(request, tutti, base, inizio, ora):
     lavorato = lav.aggregate(s=Sum(Greatest(durata, Value(td(0), output_field=DurationField()))))['s']
     stimato = sum(n * media_di(m) for (s, m), n in per_metodo.items())
 
-    return JsonResponse({
+    return {
         'totale': totale, 'fatti': fatti, 'in_corso': in_corso_n, 'in_coda': in_coda_n,
         'errori': errori,
         'percento': round(100 * fatti / totale) if totale else 0,
         'eta_secondi': stima_tot if (in_coda_n or vivi) else None,
         'trascorso_secondi': int((ora - inizio).total_seconds()) if inizio else None,
-        'lavori': [],   # il piè di pagina non usa l'elenco: quello è in stato.json?n=...
+        'lavori': [],   # l'elenco (limitato) lo aggiunge _stato per n > 1
         'totale_lavori': totale,
         'somme': {'lavori': totale, 'in_corso': in_corso_n, 'in_coda': in_coda_n, 'fatti': fatti,
                   'errori': errori, 'stima_secondi': stima_tot,
@@ -153,77 +153,61 @@ def _riepilogo_leggero(request, tutti, base, inizio, ora):
                   'stimato': int(stimato)},
         'addestramenti': _addestramenti(request.user),
         'indice': _indice(request.user),
-    })
+        'sospesi': sorted(sospesi),
+    }
 
 
 @login_required
 def stato(request):
     """Riepilogo per il piè di pagina (n=1) tenuto 20 s in cache per utente: il calcolo completo costa, il contatore non ha bisogno di essere al secondo."""
     import json
-    from django.core.cache import cache
+    from .cachelock import una_volta
     if request.GET.get('n') != '1':
         return _stato(request)
-    chiave = f'elparet:stato1:{request.user.pk}'
-    dati = cache.get(chiave)
-    if dati is None:
-        dati = json.loads(_stato(request).content)
-        cache.set(chiave, dati, 20)
+    # un solo thread calcola; gli altri aspettano il risultato (cachelock.py)
+    dati = una_volta(f'elparet:stato1:{request.user.pk}', lambda: json.loads(_stato(request).content), 20)
     return JsonResponse(dati)
 
 
 def _stato(request):
+    """Numeri dal database (_numeri) più, per n > 1, un elenco limitato: in corso, primi n in coda, errori,
+    finiti negli ultimi 10 minuti. Prima si caricava l'intero lotto in oggetti Python: il 16/11 erano 765.000
+    righe, 78 secondi e 3,6 GB per una richiesta."""
     from reporting.models import TaskReport
     try:
-        n = max(1, min(100000, int(request.GET.get('n', 100000))))
+        n = max(1, min(2000, int(request.GET.get('n', 500))))
     except ValueError:
-        n = 100000
+        n = 500
     ora = timezone.now()
     tutti = TaskReport.objects.filter(user=request.user)
     # gli addestramenti hanno la loro pagina (Addestramento): qui solo segmentazione, trascrizione, indice, ecc.
     tutti_lavori = tutti.exclude(method__in=ADDESTRAMENTI)
     attivi = tutti_lavori.filter(workflow_state__in=(0, 1))
     if attivi.exists():
-        inizio = attivi.aggregate(m=Min('queued_at'))['m']
+        # il lotto comincia al più vecchio lavoro ancora attivo, ma non oltre 24 ore fa: altrimenti con una coda
+        # lunga abbraccia giorni e centinaia di migliaia di lavori finiti (ogni conteggio era una scansione completa)
+        inizio = max(attivi.aggregate(m=Min('queued_at'))['m'], ora - timedelta(hours=24))
         base = tutti_lavori.filter(queued_at__gte=inizio)
     else:
         inizio = None
         base = tutti_lavori.filter(done_at__gte=ora - timedelta(minutes=10))
-    if n == 1:   # piè di pagina: solo conteggi e somme, nel database (il lotto può avere centinaia di migliaia di lavori)
-        return _riepilogo_leggero(request, tutti, base, inizio, ora)
-    lotto = list(base.select_related('document__project').order_by('queued_at'))
-    fatti = [r for r in lotto if r.workflow_state in FINALI]
-    in_corso = [r for r in lotto if r.workflow_state == 1]
-    in_coda = [r for r in lotto if r.workflow_state == 0]
-    sospesi = {r.pk for r in in_corso if r.started_at and (ora - r.started_at).total_seconds() > 3600}
+    numeri = _numeri(request, tutti, base, inizio, ora)
+    if n == 1:
+        return JsonResponse(numeri)
+
+    sel = base.select_related('document__project')
+    in_corso = list(sel.filter(workflow_state=1).order_by('started_at'))
+    in_coda = list(sel.filter(workflow_state=0).order_by('queued_at')[:n])
+    errori = list(sel.filter(workflow_state=2).order_by('-done_at')[:n])
+    fatti = list(sel.filter(workflow_state__in=(3, 4), done_at__gte=ora - timedelta(minutes=10)).order_by('-done_at')[:200])
+    sospesi = set(numeri.pop('sospesi'))
     in_corso_vivi = [r for r in in_corso if r.pk not in sospesi]
-    errori = [r for r in lotto if r.workflow_state == 2]
-    totale = len(lotto)
-    rimanenti = len(in_corso) + len(in_coda)
+    addestr = numeri['addestramenti']
 
-    eta = None
-    if rimanenti:
-        trascorso = (ora - inizio).total_seconds()
-        if fatti:
-            eta = trascorso / len(fatti) * rimanenti
-        else:  # nessun lavoro finito nel lotto: media storica per tipo di lavoro
-            stime = []
-            medie = {}   # la media storica dipende solo dal tipo di lavoro: una query per tipo
-            for r in in_corso + in_coda:
-                if r.method not in medie:
-                    medie[r.method] = _durata_media(tutti.filter(method=r.method, workflow_state=3)
-                                                    .exclude(started_at=None).order_by('-done_at')[:20])
-                media = medie[r.method]
-                if media is not None:
-                    gia = (ora - r.started_at).total_seconds() if r.started_at else 0
-                    stime.append(max(media - gia, 5))
-            if stime:
-                eta = sum(stime) / max(1, len(in_corso) or 1)
-
-    addestr = _addestramenti(request.user)
-
-    # stima per lavoro: secondi medi per pagina (ultimi 14 giorni) e posizione in coda; conta i lavori in parallelo
+    # stima per lavoro: secondi medi per pagina e posizione in coda; conta i lavori in parallelo
     from .lavori_comuni import TIPO, _concorrenza, _tempi
     tempi, conc = _tempi(), _concorrenza()
+
     def media_di(r):
         return tempi.get(TIPO.get(r.method), 60)
     stima = {}
@@ -232,7 +216,6 @@ def _stato(request):
     for r in in_corso_vivi:
         gia = (ora - r.started_at).total_seconds() if r.started_at else 0
         stima[r.pk] = max(media_di(r) - gia, 5)
-    stima_tot = int((sum(media_di(r) for r in in_coda) + sum(stima[r.pk] for r in in_corso_vivi)) / conc)
 
     def voce(r):
         extra = {}
@@ -247,22 +230,9 @@ def _stato(request):
                 'comune': (r.document.project.name if r.document_id and r.document.project_id else ''),
                 'lavorato': None if r.pk in sospesi else int(max(lavorato, 0)), 'stimato': int(media_di(r)), 'log': _ultima_riga(r.messages), 'avanzamento': '', 'percento': None, **extra}
 
-    return JsonResponse({
-        'totale': totale, 'fatti': len(fatti), 'in_corso': len(in_corso), 'in_coda': len(in_coda),
-        'errori': len(errori),
-        'percento': round(100 * len(fatti) / totale) if totale else 0,
-        'eta_secondi': stima_tot if (in_coda or in_corso_vivi) else None,
-        'trascorso_secondi': int((ora - inizio).total_seconds()) if inizio else None,
-        'lavori': [voce(r) for r in lotto[:n]],   # dal primo in coda (in alto) all'ultimo (in fondo)
-        'totale_lavori': totale,
-        'somme': {'lavori': totale, 'in_corso': len(in_corso), 'in_coda': len(in_coda), 'fatti': len(fatti),
-                  'errori': len(errori), 'stima_secondi': stima_tot,
-                  'lavorato': int(sum(max(((r.done_at or ora) - r.started_at).total_seconds(), 0) for r in lotto if r.started_at and r.pk not in sospesi)),
-                  'stimato': int(sum(media_di(r) for r in lotto)),},
-
-        'addestramenti': addestr,
-        'indice': _indice(request.user),
-    })
+    numeri['lavori'] = [voce(r) for r in in_corso + in_coda + errori + fatti]
+    numeri['mostrati'] = {'in_corso': len(in_corso), 'in_coda': len(in_coda), 'errori': len(errori), 'fatti': len(fatti)}
+    return JsonResponse(numeri)
 
 
 @login_required

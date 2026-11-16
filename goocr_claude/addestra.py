@@ -277,11 +277,12 @@ def addestra(request):
             prova = prove[int(p['prova'])]
             m = OcrModel.objects.get(pk=int(p['modello']))
             from core.models import DocumentPart
+            from .accodamento import accoda
             n = 0
             for pg in DocumentPart.objects.filter(pk__in=prova['parti']).select_related('document'):
                 t, _ = Transcription.objects.get_or_create(document=pg.document, name=f'kraken:{m.name}', archived=False)
-                transcribe.si(instance_pks=[pg.pk], model_pk=m.pk, user_pk=request.user.pk,
-                              transcription_pk=t.pk).apply_async()
+                accoda(transcribe.si(instance_pks=[pg.pk], model_pk=m.pk, user_pk=request.user.pk,
+                                     transcription_pk=t.pk), 'live')
                 n += 1
             msg = f'<p class="ok">Trascrizione delle {n} pagine di prova con {html.escape(m.name)} avviata.</p>'
     except Exception as e:

@@ -24,8 +24,11 @@ services:
       - CELERY_LOW_CONC=${CELERY_LOW_CONC:-10}
       - OMP_THREADS_MAIN=${OMP_THREADS_MAIN:-4}
       - OMP_THREADS_LIVE=${OMP_THREADS_LIVE:-2}
-      # thread nel processo web: una richiesta lenta non blocca le altre (né il controllo di salute di nginx)
-      - UWSGI_THREADS=${UWSGI_THREADS:-4}
+      # thread nel processo web: una richiesta lenta non blocca le altre (né il controllo di salute di nginx).
+      # Riciclo del processo: l'heap Python delle risposte grandi non torna al sistema (misurati 7,5 GB in 30 minuti).
+      - UWSGI_THREADS=${UWSGI_THREADS:-2}
+      - UWSGI_MAX_REQUESTS=${UWSGI_MAX_REQUESTS:-300}
+      - UWSGI_RELOAD_ON_RSS=${UWSGI_RELOAD_ON_RSS:-1500}
     expose:
       - 8000
     healthcheck:
@@ -51,6 +54,11 @@ services:
     volumes:
       - postgres:/var/lib/postgresql/data/
     env_file: variables.env
+    # misurato il 16/11/2026: con i valori predefiniti (128 MB di buffer, 4 MB di work_mem) cache hit 80 % e 169 GB
+    # di file temporanei; i 2 worker paralleli per query triplicavano i processi in competizione con kraken.
+    command: >
+      postgres -c shared_buffers=512MB -c work_mem=32MB -c effective_cache_size=2GB
+               -c max_parallel_workers_per_gather=1 -c jit=off -c random_page_cost=1.1
 
   redis:
     restart: unless-stopped
