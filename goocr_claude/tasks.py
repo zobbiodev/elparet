@@ -86,3 +86,13 @@ def chiudi_orfani():
         return f'chiusi {chiudi()}'
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.cruscotto')
+def cruscotto():
+    """Ogni 2 minuti: calcola il cruscotto dei lavori e lo mette in cache (cruscotto.py). La pagina legge solo la cache."""
+    from .cruscotto import aggiorna
+    try:
+        return f'cruscotto in {aggiorna()} s'
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'

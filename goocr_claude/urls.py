@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import addestra, campagna, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
+from . import addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
 
 def views_macchina(request):
     from django.core.cache import cache
@@ -12,6 +12,10 @@ urlpatterns = [
     path('', views.elenco, name='goocr-claude-elenco'),
     path('gpu.json', gpu.gpu, name='goocr-gpu'),
     path('macchina.json', views_macchina, name='goocr-macchina'),
+    path('cruscotto.json', cruscotto.cruscotto_json, name='goocr-cruscotto'),
+    path('fase/<str:chiave>/', fase.pagina, name='goocr-fase'),
+    path('fase/<str:chiave>/registri.json', fase.registri_json, name='goocr-fase-registri'),
+    path('fase/<str:chiave>/righe.json', fase.righe_json, name='goocr-fase-righe'),
     path('tempi.json', tempi_fasi.tempi, name='goocr-tempi'),
     path('segmentazioni.json', segmentazioni.segmentazioni, name='goocr-segmentazioni'),
     path('prova/', prova_onnx.pagina, name='goocr-prova'),

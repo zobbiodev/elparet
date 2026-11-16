@@ -25,7 +25,7 @@ SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
           ('rete', 'Rete neurale', '/goocr/claude/attivita/rete/', 'crop_free'),
           ('vett', 'Vettorizzazione', '/goocr/claude/attivita/vett/', 'polyline'),
           ('pul', 'Pulizia pagina', '/goocr/claude/attivita/pul/', 'cleaning_services'),
-          ('tra', 'Trascrizione', '/goocr/claude/attivita/tra/', 'edit_note'),
+          ('tra', 'Trascrizione', '/goocr/claude/fase/tra/', 'edit_note'),
           ('ind', 'Indicizzazione', '/goocr/claude/attivita/ind/', 'sync'),
           ('scarico', 'Scarico zip', '/goocr/claude/attivita/scarico/', 'download'),
           ('conv', 'Conversione', '/goocr/claude/attivita/conv/', 'transform'),
@@ -185,11 +185,13 @@ function badge(){var b=document.getElementById('foot-lavori');if(!b)return;
  if(badge.occupato)return;badge.occupato=true;
  var ctl=typeof AbortController!=='undefined'?new AbortController():null;
  var tm=setTimeout(function(){if(ctl)ctl.abort()},4000);
- fetch('/goocr/claude/stato.json?n=1',{credentials:'same-origin',signal:ctl?ctl.signal:undefined}).then(function(r){return r.json()}).then(function(d){
+ /* cruscotto.json è solo cache (calcolato ogni 2 minuti dal worker): nessuna query dal piè di pagina */
+ fetch('/goocr/claude/cruscotto.json',{credentials:'same-origin',signal:ctl?ctl.signal:undefined}).then(function(r){return r.json()}).then(function(d){
+  if(!d.quando)return;
   var t;if(!(d.in_corso||d.in_coda))t='nessun lavoro in coda';
-  else{var e=d.eta_secondi,f=e==null?'':(e>=3600?' · fine tra ~'+Math.floor(e/3600)+' h '+Math.round(e%3600/60)+' min':' · fine tra ~'+Math.max(1,Math.round(e/60))+' min');
-   t=d.in_corso+' in corso · '+d.in_coda+' in coda'+f}
-  var at=Date.now();try{localStorage.setItem(K,JSON.stringify({t:t,at:at}))}catch(x){}
+  else{var e=d.eta_secondi,f=e==null?'':(e>=172800?' · fine tra ~'+Math.floor(e/86400)+' g '+Math.round(e%86400/3600)+' h':e>=3600?' · fine tra ~'+Math.floor(e/3600)+' h '+Math.round(e%3600/60)+' min':' · fine tra ~'+Math.max(1,Math.round(e/60))+' min');
+   t='in corso '+d.in_corso+' · in coda '+d.in_coda.toLocaleString('it-IT')+f}
+  var at=Math.round(d.quando*1000);try{localStorage.setItem(K,JSON.stringify({t:t,at:at}))}catch(x){}
   mostra(t,at)
  }).catch(function(){var c2=leggi();if(c2)mostra(c2.t,c2.at)}).then(function(){clearTimeout(tm);badge.occupato=false})}
 badge();setInterval(badge,30000);

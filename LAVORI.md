@@ -345,7 +345,16 @@ In ordine di guadagno atteso per ora di lavoro. Le lettere rimandano alla checkl
 
 ## 5. Cose già fatte (per non rifarle)
 
-- 16/11 (non ancora committato): indici su `reporting_taskreport` (migrazione 0011), parametri Postgres nel compose
+- 16/11 `26eb7286`: tutto il blocco prestazioni (indici, Postgres, uWSGI, trascrizioni su live, cachelock, _stato
+  limitato, polling). Vedi 6.5.
+- 16/11 (non ancora committato): **pagina Lavori nuova** (`cruscotto.py`): il worker low-priority calcola ogni 2 minuti
+  un'istantanea (adesso, quanto manca per tipo con ritmo misurato, fatto in 10 min/1 h/24 h, per comune con
+  posizione in coda e fine stimata, errori raggruppati, ultimi 40 finiti, run dell'indice, code Redis, macchina) e
+  la mette in cache; pagina e piè di pagina leggono solo `cruscotto.json` (28 ms, zero query). Costo del calcolo:
+  2 s ogni 2 minuti. La pagina vecchia resta su `/lavori/vecchia/`. Voce 3.1 (allarme memoria: RAM in rosso sopra
+  88 %), 3.2 (errori raggruppati), 3.3 (run dell'indice), 3.4 (lista limitata, riavvio in fondo) e 3.5
+  (contatore leggibile) sono coperte.
+- 16/11 `26eb7286` (dettaglio): indici su `reporting_taskreport` (migrazione 0011), parametri Postgres nel compose
   (servizio `db`, `command:`), uWSGI 2 thread con riciclo (`UWSGI_MAX_REQUESTS`, `UWSGI_RELOAD_ON_RSS`),
   trascrizioni sempre su `live` via `accoda` (autopilota, addestra, pagine), `cachelock.una_volta` su
   `comuni.json` e piè di pagina, `_stato` con elenco limitato (`n` max 2000, default 500), polling del browser
@@ -510,9 +519,11 @@ modifiche, con la trascrizione in corso su due worker e la pagina Lavori aperta 
 Postgres: `shared_buffers` 512 MB, `work_mem` 32 MB, `effective_cache_size` 2 GB, 1 worker parallelo, JIT spento,
 `random_page_cost` 1,1. `VACUUM ANALYZE` su `reporting_taskreport`, `core_line`, `core_linetranscription`.
 
-**Trovato durante il lavoro.** La coda `default` (23.000 messaggi) conteneva solo `core.tasks.transcribe`: erano i
-quattro `apply_async()` senza coda. Nessuna segmentazione in attesa. Il worker `main` è di fatto un terzo slot di
-trascrizione finché non svuota quei 23.000; i nuovi vanno su `live`.
+**Trovato durante il lavoro.** La coda `default` (23.000 messaggi) è per la gran parte `core.tasks.transcribe`
+(i quattro `apply_async()` senza coda), con 4.641 `core.tasks.segment` nel mezzo (accodate il 15/11 alle 20; un
+campione di testa e coda non le mostrava). Il worker `main` fa quindi trascrizioni finché non arriva a quelle
+segmentazioni; i nuovi accodamenti di trascrizione vanno su `live`. Il cruscotto (`cruscotto.py`) conta dal database,
+non dai campioni, e le mostra.
 
 **Ancora aperto.**
 - Circa 20 scansioni sequenziali al minuto restano, una per trascrizione: c'è ancora una query per task su
@@ -525,3 +536,27 @@ trascrizione finché non svuota quei 23.000; i nuovi vanno su `live`.
   `in_coda` con `tr_attivi` (già index scan), `percento` calcolato sull'ultima ora. Le ~20 scansioni al minuto
   residue sono queste, non query per task.
 - Il piè di pagina ora riceve anche `sospesi` (elenco di pk): usato da `_stato`, innocuo per il JS.
+
+### 6.6 Pagina Lavori nuova (cruscotto), 16 novembre ore 04:40-05:00
+
+- `goocr_claude/cruscotto.py`: `calcola()` (istantanea), `aggiorna()` (in cache, TTL 10 min), `cruscotto_json`
+  (solo cache), `pagina` (HTML + JS). Task `goocr_claude.cruscotto` ogni 120 s su `low-priority` (`apps.py`),
+  rotta `/lavori/` → `cruscotto.pagina`; la pagina precedente resta su `/lavori/vecchia/`. Il piè di pagina legge
+  `cruscotto.json` (`ui.py`): nessuna query del browser verso il database, né dal piè di pagina né dalla pagina.
+- Costo: 2,0 s a worker libero, 4,8 s con il worker che indicizza in parallelo; 21 KB di JSON; pagina 23 ms,
+  JSON 28 ms. Se la cache è vuota (primo avvio, worker fermo) la vista accoda un calcolo (una volta ogni 2 min).
+- Contenuto: frase di sintesi ("sta facendo N lavori su …, trascrizione X in coda a Y/min → fine …"), macchina
+  (RAM in rosso sopra 88 %), riquadri Adesso / Quanto manca (per tipo, ritmo misurato su 30 min, poi 24 h, poi
+  stima) / Fatto (10 min, 1 h, 24 h, errori, durata media), tabella per comune (stato: al lavoro, in attesa,
+  completo, fermo; posizione dell'ultimo lavoro in coda e fine stimata), errori 24 h raggruppati per messaggio,
+  ultimi 40 finiti, run dell'indice (`RunIndice`), storico chiuso in un `details`, riavvio in fondo.
+- Da sapere: la fine stimata per comune è la posizione del suo **ultimo** lavoro in coda al ritmo di trascrizione:
+  con i comuni interfogliati in coda risultano tutti simili (~30 h). Se serve "quando finisce il grosso", usare la
+  mediana delle posizioni (da fare, 5 righe in `calcola`).
+- Cosmetico, preesistente: a ogni tick il beat scrive `ERROR Couldn't create a TaskReport ... user attribute is
+  mandatory` (eScriptorium vuole `user_pk` nei kwargs). Si può zittire passando `kwargs={'user_pk': <pk>}` nelle
+  voci di `beat_schedule` e accettando `**kw` nei task elParet.
+- Il cruscotto ha mostrato subito due cose che la pagina vecchia nascondeva: 4.641 segmentazioni in mezzo alla coda
+  `default` (dietro ~15.000 trascrizioni, al ritmo del solo worker `main`) e 1.432 trascrizioni in coda per Caino
+  con le pagine già trascritte al 100 % (ri-passaggio con un altro modello o lavoro ridondante: da verificare con
+  `transcription_pk` dei messaggi).
