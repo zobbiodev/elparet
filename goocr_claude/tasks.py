@@ -76,3 +76,13 @@ def misura_macchina():
         return 'stato macchina aggiornato'
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.orfani')
+def chiudi_orfani():
+    """Ogni 30 minuti: chiude i record «in coda» che non hanno più un messaggio in Redis (accodamento.py)."""
+    from .accodamento import chiudi_orfani as chiudi
+    try:
+        return f'chiusi {chiudi()}'
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'
