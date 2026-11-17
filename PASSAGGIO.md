@@ -131,8 +131,10 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
   con il DHCP: fissarlo nel router o usare `http://eos.local:8080/` (mDNS) dai telefoni e tablet.
 - Pagina per gli aiutanti: `/goocr/claude/lavora/` (trascrizione nel browser con ONNX): mostra il dispositivo usato
   (WebGPU se c'è, altrimenti processore), casella «solo processore», righe al secondo; corretto il salvataggio
-  (`ELP.csrf` non esisteva in quella pagina: ora `csrf()` dal cookie o dal server). Serve un account per
-  dispositivo o uno condiviso: oggi esiste solo «admin» (scelta del proprietario, chiesta il 17/11).
+  (`ELP.csrf` non esisteva in quella pagina: ora `csrf()` dal cookie o dal server). Account per persona (scelta del proprietario): `strumenti/aiutanti.py` crea il gruppo «aiutanti» con
+  tutti i progetti e registri condivisi, e gli utenti `tablet`, `elsyca`, `bruno`, `iphone13` (password provvisoria =
+  nome, da cambiare in `/profile/`). Altri: `NOMI="nome" docker compose exec -T -e NOMI web python manage.py shell
+  < strumenti/aiutanti.py`. Decisione: WebGPU con ripiego sul processore.
 
 ## Dispositivo reale: regola blindata (Fable, 17/11/2026 sera) — fatto
 **Una sola verità**: la riga `goocr: eseguito su gpu|cpu (tensore cuda:0|cpu)` nel `TaskReport`, scritta da `gpu.dopo`
