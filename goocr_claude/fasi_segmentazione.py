@@ -137,6 +137,11 @@ def installa():
         trascrizione.installa()
     except Exception:
         log.exception('goocr: trascrizione unica non installata')
+    try:                                  # annullati nel database: non eseguiti anche se il messaggio è in coda
+        from . import annullati
+        annullati.installa()
+    except Exception:
+        log.exception('goocr: controllo degli annullati non installato')
     _avvolgi(spred, 'vec_regions', 'vettorizzazione')
     _avvolgi(spred, 'vec_lines', 'vettorizzazione')
     cls = spred.VGSLSegmentationInference

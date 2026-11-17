@@ -183,3 +183,11 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - Dedicare una coda `segment` servita da `celery-main` (concorrenza da decidere con la memoria, vedi sopra), e
   instradare le segmentazioni nuove lì (`CELERY_TASK_ROUTES` o `apply_async(queue='segment')` in `goocr_claude/`).
   Così le segmentazioni non finiscono più dietro le trascrizioni in `default`. Le 4.736 già accodate sono ora in testa.
+
+## H: annullati non eseguiti (17/11/2026) — fatto
+- `goocr_claude/annullati.py`, installato da `fasi_segmentazione.installa()`: `TaskReport.start()` non riporta a
+  «in lavorazione» un record annullato (altrimenti a fine lavoro diventava «completato»); i task `transcribe` e
+  `segment` escono subito se il loro record è annullato. Si spegne con `ELPARET_ANNULLATI=0`.
+- Verificato con un record di prova annullato, poi rimosso: `start()` lascia lo stato 4; il task non esegue.
+- Riavviati `celery-main` e `celery-live` in modo ordinato (`docker stop -t 600`): nessun errore nei log.
+- Causa: 5.633 messaggi annullati erano ancora in coda (vedi sopra); l'annullamento cambia il record, non il messaggio.
