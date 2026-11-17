@@ -29,6 +29,14 @@ services:
       - UWSGI_THREADS=${UWSGI_THREADS:-2}
       - UWSGI_MAX_REQUESTS=${UWSGI_MAX_REQUESTS:-300}
       - UWSGI_RELOAD_ON_RSS=${UWSGI_RELOAD_ON_RSS:-1500}
+      # master + 2 processi + lazy-apps: il riciclo e il reload (docker kill -s HUP goocr-web-1) avvengono un
+      # processo alla volta mentre l'altro serve: niente 502 di nginx (SPECIFICHE.md, F). Costo: ~600 MB in più.
+      - UWSGI_MASTER=1
+      - UWSGI_PROCESSES=${UWSGI_PROCESSES:-2}
+      - UWSGI_LAZY_APPS=1
+      # deploy del codice Python senza 502: `touch goocr_claude/.ricarica` dal repo (la cartella è montata) ricarica
+      # un processo alla volta (chain reload); l'altro continua a servire. HUP invece li riavvia tutti insieme.
+      - UWSGI_TOUCH_CHAIN_RELOAD=/usr/src/app/apps/goocr_claude/.ricarica
     expose:
       - 8000
     healthcheck:

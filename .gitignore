@@ -34,3 +34,4 @@ schema.yaml
 
 # elParet (R4): libreria HEIC copiata dal contenitore, non versionata (26 MB)
 goocr_claude/vendor/_heif/
+goocr_claude/.ricarica
