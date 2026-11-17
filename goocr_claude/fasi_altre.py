@@ -514,3 +514,73 @@ def _righe_class(user, docs, opz):
 
 FORNITORI['class'] = _righe_class
 CONTEGGI['class'] = _conteggi_class
+
+
+# ---------------------------------------------------------------- 3 Conversione (conv)
+# Unità: la pagina. INPUT: registro, pagina, file originale (nome, MB). PARAMETRI: passo della conversione (conversione,
+# compressione, miniatura: quello più recente), dispositivo (CPU), durata. OUTPUT: esito, quando.
+_METODI_CONV = ['convert', 'lossless_compression', 'generate_part_thumbnails']
+_NOME_CONV = {'convert': 'conversione', 'lossless_compression': 'compressione', 'generate_part_thumbnails': 'miniatura'}
+
+
+def _conteggi_conv(docs):
+    """Per registro: pagine con una conversione riuscita / pagine totali."""
+    from core.models import DocumentPart
+    from reporting.models import TaskReport
+    tot = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id')
+               .annotate(n=Count('pk')).values_list('document_id', 'n'))
+    fatte = {}
+    for d, part in (TaskReport.objects.filter(document__in=docs, method__in=_METODI_CONV, workflow_state=3,
+                                              document_part__isnull=False).order_by()
+                    .values_list('document_id', 'document_part_id').distinct()):
+        fatte[d] = fatte.get(d, 0) + 1
+    return {d: (min(fatte.get(d, 0), n), n) for d, n in tot.items()}
+
+
+def _righe_conv(user, docs, opz):
+    from core.models import DocumentPart
+    from reporting.models import TaskReport
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = (DocumentPart.objects.filter(document__in=docs).order_by('document__name', 'order')
+          .values('pk', 'order', 'document_id', 'document__name', 'original_filename', 'image_file_size'))
+    parti = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(parti) > limite
+    parti = parti[:limite] if limite else parti
+    ultimo = {}
+    for r in (TaskReport.objects.filter(document__in=docs, method__in=_METODI_CONV, document_part__isnull=False)
+              .order_by('queued_at').values('document_part_id', 'method', 'workflow_state', 'queued_at',
+                                            'started_at', 'done_at', 'messages')):
+        ultimo[r['document_part_id']] = r          # l'ultimo in ordine di accodamento
+    from .fase import _parametri_lavoro
+    righe = []
+    for p in parti:
+        r = ultimo.get(p['pk'])
+        par = _parametri_lavoro(r)
+        if r is None:
+            esito = 'nessun lavoro registrato'   # i record vecchi possono essere stati ripuliti
+        elif r['workflow_state'] == 3:
+            esito = 'fatta'
+        elif r['workflow_state'] == 2:
+            esito = 'errore'
+        else:
+            esito = STATI.get(r['workflow_state'], '?')
+        righe.append({
+            'id': str(p['pk']), 'parte': p['pk'], 'documento': p['document_id'],
+            'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1,
+            'file': p['original_filename'] or '',
+            'mb': round(p['image_file_size'] / 1e6, 1) if p['image_file_size'] else '',
+            'passo': _NOME_CONV.get(r['method'].rsplit('.', 1)[-1], '') if r else '',
+            'dispositivo': 'CPU', 'durata': par['durata'], 'esito': esito, 'quando': par['quando_lavoro'],
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                          {'k': 'file', 'n': 'File originale'}, {'k': 'mb', 'n': 'MB', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'passo', 'n': 'Passo', 'cls': 'b'}, {'k': 'dispositivo', 'n': 'Disp.'},
+                              {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
+        'colonne_output': [{'k': 'esito', 'n': 'Esito'}, {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+FORNITORI['conv'] = _righe_conv
+CONTEGGI['conv'] = _conteggi_conv
