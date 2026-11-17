@@ -5,6 +5,9 @@
  Pagine vuoto = tutte, oppure es. 12-20. «Scarica tutti» mette in coda i registri visibili non ancora scaricati.
  Gli ZIP finiscono nei Download: caricali nella scheda Caricamento di elParet.
  «Importa» accetta anche il file «coda_scarico_antenati_….json» preparato nel Catalogo di elParet.
+ «Collega elParet» (se il preferito è stato trascinato dalla scheda Antenati di elParet): apre la finestra «Ricevo da Antenati» di elParet, ne prende la
+ coda messa dal Catalogo e, da quel momento, i registri non finiscono più come zip nei Download ma vanno direttamente a elParet, una pagina alla volta
+ (messaggio tra finestre: il server dei file del portale accetta solo richieste che partono da questo sito, quindi è questo preferito a scaricare).
 */
 (() => {
   const vecchio = document.getElementById('azd');
@@ -50,10 +53,25 @@
     '<input id="azd-flt" placeholder="filtra" style="flex:1"><label><input type="checkbox" id="azd-nasc"> nascondi fatti</label></div>' +
     '<div class="f"><span id="azd-stima" class="stima"></span><span id="azd-info" class="m" style="flex:1"></span>' +
     '<span id="azd-cont" class="m"></span><button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button>' +
-    '<input type="file" id="azd-file" accept=".json" hidden><button id="azd-tutti">Scarica tutti</button></div>' +
+    '<input type="file" id="azd-file" accept=".json" hidden><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-tutti">Scarica tutti</button></div>' +
     '<div class="l"><table id="azd-tab"><thead><tr><th>Registro</th><th>Fondo</th><th>Segnatura</th><th>Pagine</th><th>Stato</th><th></th><th></th></tr></thead><tbody id="azd-corpo-tab"></tbody></table></div></div>';
   document.body.appendChild(box);
 
+  const ELP = '__ELPARET__';       // indirizzo di elParet, scritto dal server quando il preferito è trascinato dalla sua scheda Antenati
+  let fin = null, invio = false, seq = 0, attPronto = null;
+  const att = {};
+  window.addEventListener('message', e => {
+    if (!ELP || e.origin !== ELP) return;
+    const d = e.data || {};
+    if (d.tipo === 'pronto' && attPronto) { attPronto(); attPronto = null; return; }
+    if (d.tipo === 'ack' && att[d.id]) { att[d.id](d); delete att[d.id]; }
+  });
+  const chiedi = (msg, trasf, ms) => new Promise((ok, ko) => {
+    const id = ++seq;
+    att[id] = ok;
+    try { fin.postMessage({ ...msg, id }, ELP, trasf || []); } catch (e) { delete att[id]; ko(e); return; }
+    setTimeout(() => { if (att[id]) { delete att[id]; ko(new Error('elParet non risponde: la finestra «Ricevo da Antenati» è ancora aperta?')); } }, ms || 120000);
+  });
   let fatti = {};
   try { fatti = JSON.parse(localStorage.getItem('azd-fatti') || '{}'); } catch (e) {}
   const salva = () => { try { localStorage.setItem('azd-fatti', JSON.stringify(fatti)); } catch (e) {} };
@@ -238,8 +256,25 @@
       if (voglio) { [da, a] = voglio.split('-').map(Number); a = a || da; } else { da = 1; a = tele.length; }
       da = Math.max(1, da || 1);
       a = Math.min(tele.length, a);
+      const ho = {};
+      let zipElp = '';
+      if (invio) {          // a elParet va sempre il registro intero: lo zip si compone quando ci sono tutte le pagine
+        da = 1; a = tele.length;
+        r.msg.textContent = 'chiedo a elParet cosa ha già…';
+        const st = await chiedi({ tipo: 'stato', ark: r.ark, nome, tot: tele.length }, null, 30000);
+        if (!st.ok) throw new Error(st.errore || 'elParet non risponde');
+        if (st.pronto) {
+          fatti[r.ark] = { data: oggi(), pagine: '1-' + tele.length, file: st.pronto, registro: r.tit, fondo: r.fondo, segnatura: r.seg };
+          salva(); conta();
+          r.stato = 'fatto';
+          r.msg.textContent = 'già in elParet: ' + st.pronto;
+          return;
+        }
+        (st.presenti || []).forEach(k => { ho[k] = 1; });
+      }
       let tPrec = Date.now();
       for (let n = da; n <= a; n++) {
+        if (invio && ho[n]) { r.fatte = n - da + 1; continue; }
         const svc = tele[n - 1].images[0].resource.service['@id'];
         let img = null;
         for (let t = 1; t <= 3 && !img; t++) {
@@ -256,7 +291,15 @@
             await pausa(5000);
           }
         }
-        pagine.push({ n: nome + '_pag' + String(n).padStart(3, '0') + '.jpg', d: img });
+        if (invio) {
+          const meta = JSON.stringify(r.meta || { archivio: '', fondo: r.fondo, segnatura: r.seg, comune: r.localita || '', ark: r.ark, link: location.origin + '/ark:/12657/' + r.ark });
+          const copia = img.slice().buffer;      // copia: il buffer trasferito non è più utilizzabile qui
+          const ack = await chiedi({ tipo: 'pagina', ark: r.ark, nome, tot: tele.length, n, meta, buffer: copia }, [copia]);
+          if (!ack.ok) throw new Error(ack.errore || 'elParet ha rifiutato la pagina');
+          if (ack.zip) zipElp = ack.zip;
+        } else {
+          pagine.push({ n: nome + '_pag' + String(n).padStart(3, '0') + '.jpg', d: img });
+        }
         byte += img.length;
         r.fatte = n - da + 1;
         const fatte = r.fatte, tot = a - da + 1;
@@ -271,12 +314,12 @@
         tPrec = ora;
         aggiornaStima();
       }
-      const file = nome + '_pag' + da + '-' + a + '.zip';
-      salvaZip(pagine, file);
+      const file = invio ? (zipElp || nome + '_pag1-' + a + '.zip') : nome + '_pag' + da + '-' + a + '.zip';
+      if (!invio) salvaZip(pagine, file);
       fatti[r.ark] = { data: oggi(), pagine: da + '-' + a, file, registro: r.tit, fondo: r.fondo, segnatura: r.seg };
       salva(); conta();
       r.stato = 'fatto';
-      r.msg.textContent = 'fatto: ' + pagine.length + ' pag, ' + (byte / 1048576).toFixed(1) + ' MB';
+      r.msg.textContent = invio ? 'in elParet: ' + file + ' · ' + (byte / 1048576).toFixed(1) + ' MB' : 'fatto: ' + pagine.length + ' pag, ' + (byte / 1048576).toFixed(1) + ' MB';
     } catch (err) {
       r.msg.className = 'e';
       if (pagine.length) {
@@ -287,7 +330,7 @@
         salva(); conta();
         r.msg.textContent = 'interrotto (' + err.message + '): salvate ' + da + '-' + fine + ', per riprendere scrivi ' + (fine + 1) + '-' + a;
       } else {
-        r.msg.textContent = 'non riuscito: ' + err.message;
+        r.msg.textContent = 'non riuscito: ' + err.message + (invio ? ' (le pagine già inviate restano in elParet: riprova per continuare)' : '');
       }
       r.stato = '';
     } finally {
@@ -303,6 +346,29 @@
     if (!da.length) { $('azd-info').textContent = 'Nessun registro da scaricare.'; return; }
     if (!confirm('Mettere in coda ' + da.length + ' registri? Uno alla volta, con pausa tra le pagine.')) return;
     da.forEach(metti);
+  };
+  $('azd-elp').style.display = ELP ? '' : 'none';
+  $('azd-elp').onclick = async () => {
+    $('azd-info').textContent = 'Apro elParet…';
+    fin = window.open(ELP + '/goocr/claude/antenati/ricevi/', 'elparet_ricevi');
+    if (!fin) { $('azd-info').textContent = 'Il browser ha bloccato la finestra: consenti i popup per Antenati e riprova.'; return; }
+    try {
+      await new Promise((ok, ko) => {
+        const t0 = setTimeout(() => ko(new Error('elParet non risponde: sei collegato a elParet in questo browser?')), 25000);
+        attPronto = () => { clearTimeout(t0); ok(); };
+      });
+      const c = await chiedi({ tipo: 'coda' }, null, 20000);
+      invio = true;
+      let n = 0;
+      (c.coda || []).forEach(x => {
+        if (!x.ark || registri.some(r => r.ark === x.ark)) return;
+        const r = { ark: x.ark, tit: x.tit || x.ark, seg: x.seg || '', fondo: x.fondo || '', localita: x.localita || '', stato: '', tot: 0, fatte: 0,
+          meta: { archivio: x.conservato || '', fondo: x.fondo || '', segnatura: x.seg || '', comune: x.localita || '', ark: x.ark, link: location.origin + '/ark:/12657/' + x.ark } };
+        registri.push(r); aggiungi(r); n++;
+      });
+      $('azd-info').textContent = 'Collegato a elParet: ' + n + ' registri dalla coda. Premi «Scarica tutti»: le pagine vanno a elParet, non nei Download.';
+      aggiornaStima();
+    } catch (err) { $('azd-info').textContent = err.message; }
   };
   $('azd-x').onclick = () => { box.style.display = 'none'; };
   $('azd-min').onclick = () => { const c = $('azd-corpo'); c.style.display = c.style.display === 'none' ? 'contents' : 'none'; };

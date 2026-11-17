@@ -1,8 +1,9 @@
 """elParet: riceve le pagine di un registro di Antenati scaricate DAL BROWSER dell'utente e le mette nel lotto.
 
-Perché così: il server non può scaricare le immagini (il server dei file, dam-antenati, è dietro Cloudflare e dà 403 al server). Il browser
-dell'utente sì: la pagina del Catalogo (scarica_nel_server.js) legge manifest e immagini dal portale e le invia qui una pagina alla volta
-(POST autenticato, stessa origine di elParet). Qui le pagine si accumulano in una cartella temporanea del lotto; quando ci sono tutte si
+Perché così: né il server né una pagina di elParet possono leggere le immagini (il server dei file, dam-antenati, è dietro Cloudflare e dà 403
+a chi non arriva dal sito Antenati). Lo può fare solo il preferito «Scarica registri», che gira sul sito Antenati: manda le pagine alla finestra
+«Ricevo da Antenati» di elParet (ricevi_da_antenati.js, messaggio tra finestre), che le invia qui una alla volta (POST autenticato con la sessione
+dell'utente). Qui le pagine si accumulano in una cartella temporanea del lotto; quando ci sono tutte si
 compone lo zip con il nome che il lotto riconosce (<registro>_pag1-N.zip) e si scrive accanto un file .json con archivio, fondo,
 segnatura e link del registro (il lotto lo legge per i metadati). Si riprende da dove si era arrivati: stato_registro dice quali pagine ci sono già.
 Nessun dato lascia elParet: le immagini vanno dal portale al browser e dal browser al server dell'utente."""

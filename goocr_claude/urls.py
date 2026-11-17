@@ -52,6 +52,7 @@ urlpatterns = [
     path('antenati/comuni.json', antenati_catalogo.comuni_json),
     path('antenati/rianalizza.json', antenati_catalogo.rianalizza_json),
     path('antenati/manifest.json', antenati_catalogo.manifest_json),
+    path('antenati/ricevi/', antenati_catalogo.ricevi),
     path('antenati/registro/stato.json', antenati_scarico.stato_registro),
     path('antenati/registro/pagina.json', antenati_scarico.pagina),
     path('antenati/raccolta/stato.json', antenati_catalogo.raccolta_stato),
