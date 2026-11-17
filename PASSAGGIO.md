@@ -236,6 +236,15 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   funzionare. Provato: due finestre simulate (jsdom) con portale e server finti; server con pagine finte. **NON provato sul portale vero.**
   Se i popup sono bloccati, consentirli per Antenati. Resta l'alternativa senza finestra: «Prepara la coda di scarico» (file) + zip nei Download +
   Caricamento. `scarica_lista.py` e «Metti tutti in coda» di Caricamento sono inutilizzabili.
+- **Verifica** (scheda «Verifica», `antenati_verifica.py`, `verifica_antenati.js`): per ogni comune di elParet confronta catalogo e documenti: nuovo / completo /
+  mancano pagine / più pagine / da verificare / solo in elParet. Abbinamento per comune (forma principale della località del catalogo contro il prefisso del nome del
+  documento: distingue «Lumezzane Pieve» da «Lumezzane Sant'Apollonio»), tipo, variante (indice, processetti, allegati, **seconda copia**) e anni; dai nuovi import anche per
+  ark (metadato «Link Antenati»). Pagine attese: da Antenati se note (`tot_pagine`: le conta il preferito con «Conta pagine», che le manda alla finestra «Ricevo da Antenati»
+  -> `registro/conteggio.json`; si aggiornano anche al completamento di uno scarico), altrimenti dal nome dello zip importato (`_pag1-N`): in quel caso si vedono solo importazioni
+  incomplete, non pagine aggiunte dopo da Antenati. Il confronto è sul catalogo salvato, senza richieste al portale: «Aggiorna il catalogo di questo comune» rilancia la raccolta.
+  Trappola corretta: `_documenti(user)` unisce le tabelle di condivisione, serve `Count('parts', distinct=True)` (senza, le pagine risultavano ×16).
+  Risultato al 17/11 (catalogo Lombardia 234.950 registri): Gardone 18 nuovi, Nave 34 nuovi (12 su 55 importati), Marone 1 (1814 Nati, «con Vello»), Caino/Lumezzane/Polaveno
+  solo seconde copie e allegati, Sale con Marasino «1814 Nati, indice» con 10 pagine contro 9 dello zip, Carcina/Sarezzo/Sulzano/Villa a posto.
 - «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
