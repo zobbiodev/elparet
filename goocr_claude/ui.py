@@ -212,9 +212,13 @@ function ElTab(box,o){
  function altezza(){if(box.dataset.alt==='no')return;if(!box.dataset.alt){if(getComputedStyle(box).maxHeight!=='none'){box.dataset.alt='no';return}box.dataset.alt='auto'}
   var f=document.querySelector('#elp .foot'),fh=f?f.offsetHeight:0,top=box.getBoundingClientRect().top+scrollY;
   box.style.maxHeight=Math.max(260,innerHeight-top-fh-10)+'px'}
- function fissa(){if(!nfz)return;var hr=box.querySelector('thead tr');if(!hr)return;var x=0,ths=hr.children,lefts=[];
+ /* gruppi di colonne (INPUT · PARAMETRI · OUTPUT): sovra-intestazione colorata e celle tinte; le celle fisse restano opache */
+ if(o.gruppi)o.gruppi.forEach(function(g){var id='eltab-g-'+g.k;if(document.getElementById(id))return;var st=document.createElement('style');st.id=id;
+  st.textContent='.eltab td.g-'+g.k+':not(.fz){background:color-mix(in srgb,'+g.colore+' 8%,transparent)}.eltab tbody>tr:nth-child(even)>td.g-'+g.k+':not(.fz){background:color-mix(in srgb,'+g.colore+' 8%,var(--zb))}.eltab tr.sel>td.g-'+g.k+':not(.fz){background:var(--pc)}';document.head.appendChild(st)});
+ function gcol(c){var g=c.g&&o.gruppi&&o.gruppi.find(function(x){return x.k===c.g});return g?g.colore:''}
+ function fissa(){if(!nfz)return;var hr=box.querySelector('thead tr:last-child');if(!hr)return;var x=0,ths=hr.children,lefts=[];
   for(var i=0;i<nfz&&i<ths.length;i++){lefts.push(Math.floor(x));x+=ths[i].getBoundingClientRect().width}
-  [].forEach.call(box.querySelectorAll(':scope>table>thead>tr,:scope>table>tbody>tr'),function(tr){var c=tr.children;if(c.length<nfz||(c[0].colSpan||1)>1)return;
+  [].forEach.call(box.querySelectorAll(':scope>table>thead>tr,:scope>table>tbody>tr'),function(tr){var c=tr.children;if(tr.classList.contains('gr')||c.length<nfz||(c[0].colSpan||1)>1)return;
    for(var i=0;i<lefts.length;i++){c[i].classList.add('fz');c[i].style.left=lefts[i]+'px';c[i].classList.toggle('fzl',i===lefts.length-1)}})}
  addEventListener('resize',function(){altezza();fissa()});
  var val=function(r,k){return r[k]==null?'':String(r[k])};
@@ -244,8 +248,12 @@ function ElTab(box,o){
   var vis=this.righe.filter(function(r){return passa(r,null)}).sort(function(a,b){return cmp(chiave(s.col,val(a,s.col)),chiave(s.col,val(b,s.col)))*s.dir});
   this.visibili=vis;
   var nc=o.cols.length+(o.scelta?1:0)+(o.azioni?1:0);
-  var h='<table><thead><tr>'+(o.scelta?'<th style="width:1%"><input type="checkbox" data-selall title="Seleziona tutte le righe visibili"></th>':'')+o.cols.map(function(c){return '<th><button class="thb" data-ord="'+c.k+'">'+ELP.esc(c.n)+(s.col===c.k?(s.dir>0?' ▲':' ▼'):'')+'</button><button class="fbtn'+((fl[c.k]||[]).length?' on':'')+'" data-fil="'+c.k+'" title="Filtro">▾</button></th>'}).join('')+(o.azioni?'<th style="width:1%"></th>':'')+'</tr></thead><tbody>';
-  vis.slice(0,limite).forEach(function(r,i){h+='<tr class="click'+(self.aperta===r.id?' sel':'')+'" data-i="'+r._i+'">'+(o.scelta?'<td style="width:1%"><input type="checkbox" data-sel'+(self.scelti[r.id]?' checked':'')+'></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+(c.html?c.html(r):ELP.esc(val(r,c.k)))+'</td>'}).join('')+(o.azioni?'<td style="width:1%;white-space:nowrap">'+o.azioni(r)+'</td>':'')+'</tr>';
+  var gr='';if(o.gruppi&&o.gruppi.length){var segs=[];if(o.scelta)segs.push({n:'',c:1});
+   o.cols.forEach(function(c){var g=c.g&&o.gruppi.find(function(x){return x.k===c.g}),u=segs[segs.length-1];if(g&&u&&u.k===c.g)u.c++;else segs.push({k:g?c.g:null,n:g?g.n:'',col:g?g.colore:'',c:1})});
+   if(o.azioni)segs.push({n:'',c:1});
+   gr='<tr class="gr">'+segs.map(function(x){return '<th colspan="'+x.c+'" style="text-align:center;padding:2px 6px!important;font-weight:600;letter-spacing:.05em;'+(x.col?'background:'+x.col+';color:#fff':'')+'">'+ELP.esc(x.n)+'</th>'}).join('')+'</tr>'}
+  var h='<table><thead>'+gr+'<tr>'+(o.scelta?'<th style="width:1%"><input type="checkbox" data-selall title="Seleziona tutte le righe visibili"></th>':'')+o.cols.map(function(c){var gc=gcol(c);return '<th'+(gc?' style="border-top:3px solid '+gc+'"':'')+'><button class="thb" data-ord="'+c.k+'">'+ELP.esc(c.n)+(s.col===c.k?(s.dir>0?' ▲':' ▼'):'')+'</button><button class="fbtn'+((fl[c.k]||[]).length?' on':'')+'" data-fil="'+c.k+'" title="Filtro">▾</button></th>'}).join('')+(o.azioni?'<th style="width:1%"></th>':'')+'</tr></thead><tbody>';
+  vis.slice(0,limite).forEach(function(r,i){h+='<tr class="click'+(self.aperta===r.id?' sel':'')+'" data-i="'+r._i+'">'+(o.scelta?'<td style="width:1%"><input type="checkbox" data-sel'+(self.scelti[r.id]?' checked':'')+'></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+(c.g?' g-'+c.g:'')+'">'+(c.html?c.html(r):ELP.esc(val(r,c.k)))+'</td>'}).join('')+(o.azioni?'<td style="width:1%;white-space:nowrap">'+o.azioni(r)+'</td>':'')+'</tr>';
    if(self.aperta===r.id&&o.dettaglio)h+='<tr><td class="sub" colspan="'+nc+'" data-det="'+r.id+'"></td></tr>'});
   var pie='';if(o.pie){var pt=o.pie(this.righe,vis)||{};pie='<tfoot><tr>'+(o.scelta?'<td></td>':'')+o.cols.map(function(c){return '<td class="'+(c.cls||'')+'">'+(pt[c.k]||'')+'</td>'}).join('')+(o.azioni?'<td></td>':'')+'</tr></tfoot>'}
   box.innerHTML=h+'</tbody>'+pie+'</table>';
@@ -254,6 +262,7 @@ function ElTab(box,o){
    o.conta.innerHTML='<b>'+vis.length+' righe</b>'+(at.length?' <span class="muted">filtri: '+ELP.esc(at.join(', '))+'</span> <button class="btn btn-o btn-s" data-pulisci>Cancella filtri</button>':'');
    var pb=o.conta.querySelector('[data-pulisci]');if(pb)pb.onclick=function(){fl={};self.disegna()}}
   if(self.aperta!=null&&o.dettaglio){var td=box.querySelector('[data-det]');if(td)o.dettaglio(self.righe.find(function(r){return r.id===self.aperta}),td)}
+  var trg=box.querySelector('thead tr.gr');if(trg){var hg=trg.getBoundingClientRect().height;[].forEach.call(box.querySelectorAll('thead tr:last-child>th'),function(th){th.style.top=hg+'px'})}
   altezza();fissa();
   if(o.dopo)o.dopo(box)};
  box.addEventListener('click',function(e){

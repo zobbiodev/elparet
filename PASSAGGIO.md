@@ -111,6 +111,16 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
   «gpu» per la fase «tra» in Impostazioni, lasciarlo per un tempo misurabile, riportare su «auto»,
   `storico.confronto_dispositivi(ore=…)`. Manca ancora la metrica in righe/s (non estesa in `storico.py`).
 
+## Fase 9 Trascrizione completata (17/11/2026): tre gruppi di colonne e registro per riga — fatto
+- `ui.py` ElTab: opzione `gruppi` (sovra-intestazione INPUT · PARAMETRI · OUTPUT colorata, celle tinte, colonne fisse
+  che funzionano con due righe di intestazione). Tabelle senza `gruppi`: invariate.
+- `fase.py`: fornitori con firma `(user, docs, opz)` e `colonne_parametri`; Trascrizione a due livelli (riga, con la
+  striscia `/archivio/riga/<pk>.png` come input, e pagina), limite 5.000 righe con «Tutte», pannello con il confronto
+  dei modelli sulla stessa riga. Misure: 5.000 righe 2 s, 144.270 righe 10 s, livello pagina 5,7 s.
+- Prova senza browser: `docker compose exec -T web python manage.py shell < strumenti/test_fase.py`.
+- **Per le altre 19 fasi**: `SPECIFICHE.md` sezione C, «La ricetta, fase per fase» (7 passi) + tabella delle
+  colonne per fase; la fase 9 è il modello da copiare. Verifica visiva del proprietario ancora da fare.
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

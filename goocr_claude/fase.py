@@ -1,20 +1,24 @@
 """elParet: registro di fase. Ogni fase del flowchart ha una voce numerata nel menù e un registro tabellare:
-una riga per unità di lavoro della fase, con l'INPUT a sinistra e l'OUTPUT a destra, per navigare il dato e tenere
-sotto controllo il processo. Il registro si sceglie per comune e registro (con «tutti» per vedere tutto, anche se
-lento); all'apertura è proposto il registro al lavoro in quel momento, o l'ultimo fatto.
+una riga per unità di lavoro della fase, con le colonne in tre gruppi, INPUT · PARAMETRI · OUTPUT (ciò che entra,
+ciò che trasforma, ciò che esce), per navigare il dato e tenere sotto controllo il processo. Il registro si sceglie
+per comune e registro (con «tutti» per vedere tutto, anche se lento); all'apertura è proposto il registro al lavoro in
+quel momento, o l'ultimo fatto.
 
 Struttura:
 - FASI: catalogo delle 20 fasi (numero, chiave, gruppo, titolo, automatica o umana, input → output, metodi Celery).
 - pagina(request, chiave): guscio elParet con intestazione, riepilogo (dalla cache del cruscotto, zero query),
-  filtri, tabella ElTab, pannello di dettaglio, anteprima della pagina al passaggio del mouse.
+  filtri, tabella ElTab a tre gruppi, pannello di dettaglio, anteprima al passaggio del mouse.
 - registri_json: i registri di un comune con (fatte/totali) per la fase. righe_json: le righe della fase.
-- Fornitori: FORNITORI[chiave] = funzione(user, docs) -> {'colonne_input', 'colonne_output', 'righe'};
-  CONTEGGI[chiave] = funzione(docs) -> {doc_id: (fatte, totali)}. Scritti: 'tra' (Trascrizione).
+- Fornitori: FORNITORI[chiave] = funzione(user, docs, opz) -> {'colonne_input', 'colonne_parametri',
+  'colonne_output', 'righe', 'altre' (True se troncato), 'hover' ('pagina'|'riga')}; opz = {'livello', 'limite'}.
+  LIVELLI[chiave] = [(valore, etichetta)] se la fase ha più livelli di dettaglio (es. riga / pagina).
+  CONTEGGI[chiave] = funzione(docs) -> {doc_id: (fatte, totali)}. Scritti: 'tra' (Trascrizione), modello per le altre.
 """
 import collections
 import html
 import json
 import logging
+import math
 import re
 
 from django.contrib.auth.decorators import login_required
@@ -25,6 +29,10 @@ log = logging.getLogger('goocr')
 
 GRUPPI = [('Caricamento', '#2e6fbf'), ('Elaborazione', '#e67e22'), ('Addestramento', '#8e44ad'),
           ('Consultazione', '#27ae60')]
+# i tre gruppi di colonne di ogni registro (ElTab opzione `gruppi`): INPUT grigio-blu, PARAMETRI viola, OUTPUT primario
+GRUPPI_COLONNE = [{'k': 'in', 'n': 'INPUT', 'colore': '#5f6368'}, {'k': 'par', 'n': 'PARAMETRI', 'colore': '#8e44ad'},
+                  {'k': 'out', 'n': 'OUTPUT', 'colore': 'var(--p)'}]
+LIMITE_RIGHE = 5000
 
 # numero, chiave, gruppo, titolo, automatica, unità della riga, input, output, metodi Celery (per il riepilogo)
 FASI = [
@@ -36,7 +44,7 @@ FASI = [
     (6, 'vett', 'Elaborazione', 'Vettorizzazione', True, 'segmentazione', 'baseline', 'linee e poligoni, tempo', ['core.tasks.segment']),
     (7, 'pul', 'Elaborazione', 'Pulizia pagina', True, 'pulizia', 'linee', 'linee tolte (strisce, ritagli), opzioni', ['goocr_claude.pulizia']),
     (8, 'ctrl', 'Elaborazione', 'Controllo segmentazione', False, 'pagina', 'anteprima con le linee', 'esito umano: ok, risegmenta, nota', []),
-    (9, 'tra', 'Elaborazione', 'Trascrizione', True, 'trascrizione', 'pagina e modello', 'righe trascritte, confidenza, estratto', ['core.tasks.transcribe']),
+    (9, 'tra', 'Elaborazione', 'Trascrizione', True, 'riga', 'striscia della riga e modello', 'testo, confidenza', ['core.tasks.transcribe']),
     (10, 'ind', 'Elaborazione', 'Indicizzazione', True, 'pagina', 'testo della pagina', 'eventi estratti, avvisi, run', ['goocr_claude.indicizza']),
     (11, 'corr', 'Addestramento', 'Correzione a mano', False, 'correzione', 'lettura automatica', 'testo corretto, chi, quando', []),
     (12, 'camp', 'Addestramento', 'Campagna Oracolo', False, 'lotto', 'pagine incerte', 'pacchetto per Oracolo', []),
@@ -54,8 +62,9 @@ COLORE = dict(GRUPPI)
 NOME_TIPO = {'core.tasks.transcribe': 'Trascrizione', 'core.tasks.segment': 'Segmentazione',
              'goocr_claude.pulizia': 'Pulizia', 'goocr_claude.indicizza': 'Indicizzazione'}
 
-FORNITORI = {}    # chiave -> funzione(user, docs)
+FORNITORI = {}    # chiave -> funzione(user, docs, opz)
 CONTEGGI = {}     # chiave -> funzione(docs) -> {doc_id: (fatte, totali)}
+LIVELLI = {}      # chiave -> [(valore, etichetta)], il primo è il predefinito
 STATI = {0: 'in coda', 1: 'in corso', 2: 'errore', 3: 'fatto', 4: 'annullato'}
 
 
@@ -109,12 +118,57 @@ def _predefinito(user, fase):
     return (d['project_id'], d['pk']) if d else (None, None)
 
 
-# ---------------------------------------------------------------- fornitori di righe
+# ---------------------------------------------------------------- strumenti comuni ai fornitori
 
 def _dispositivo(messaggi):
+    """Dispositivo REALE della trascrizione («tra eseguita su gpu|cpu», scritto da gpu.dopo); prima del 17/11 c'era
+    solo il tag della scelta («dispositivo cuda:0»), che in automatico non dice dove è girata."""
+    m = re.search(r'tra eseguita su (gpu|cpu)', messaggi or '')
+    if m:
+        return m.group(1).upper()
     m = re.search(r'dispositivo (cuda:\d|cpu)', messaggi or '')
-    return ('GPU' if m and m.group(1).startswith('cuda') else 'CPU') if m else ''
+    return ('GPU?' if m.group(1).startswith('cuda') else 'CPU') if m else ''
 
+
+def _nome_modello(nome):
+    """(modello, origine) dal nome di una Transcription di eScriptorium."""
+    from .pagine import PREFISSO_MANUALE
+    if nome.startswith('kraken:'):
+        return nome[7:], 'modello'
+    if nome.startswith(PREFISSO_MANUALE):
+        return nome[len(PREFISSO_MANUALE):] or 'a mano', 'a mano'
+    if nome == 'Claude':
+        return 'Oracolo', 'Oracolo'
+    if nome == 'elParet addestramento':
+        return nome, 'addestramento'
+    return nome, ''
+
+
+def _lavori(docs, metodo):
+    """Ultimo TaskReport per (pagina, nome del modello) di un metodo: stato, tempi, messaggi."""
+    from reporting.models import TaskReport
+    lavori = {}
+    for r in (TaskReport.objects.filter(document__in=docs, method=metodo).order_by('queued_at')
+              .values('document_part_id', 'ocr_model__name', 'workflow_state', 'queued_at', 'started_at', 'done_at', 'messages')
+              .iterator(chunk_size=5000)):
+        lavori[(r['document_part_id'], r['ocr_model__name'] or '')] = r
+    return lavori
+
+
+def _parametri_lavoro(lav):
+    durata = round((lav['done_at'] - lav['started_at']).total_seconds()) if lav and lav['started_at'] and lav['done_at'] else ''
+    return {'durata': durata, 'dispositivo': _dispositivo(lav['messages']) if lav else '',
+            'quando_lavoro': f"{(lav['done_at'] or lav['queued_at']):%d/%m %H:%M}" if lav else ''}
+
+
+def _lunghezza(baseline):
+    try:
+        return round(sum(math.hypot(x2 - x1, y2 - y1) for (x1, y1), (x2, y2) in zip(baseline, baseline[1:])))
+    except Exception:
+        return ''
+
+
+# ---------------------------------------------------------------- 9 Trascrizione
 
 def _conteggi_tra(docs):
     """Per registro: pagine con almeno una riga trascritta non vuota / pagine totali."""
@@ -126,12 +180,56 @@ def _conteggi_tra(docs):
     return {x['document_id']: (x['fatte'], x['tot']) for x in qs}
 
 
-def _righe_tra(user, docs):
-    """Trascrizione: una riga per (pagina, modello). Input: registro, pagina, righe segmentate, modello, origine.
-    Output: esito, righe trascritte, vuote, confidenza media, estratto, durata, dispositivo, quando, messaggio."""
-    from core.models import DocumentPart, Line, LineTranscription, Transcription
-    from reporting.models import TaskReport
+def _righe_tra(user, docs, opz):
+    return _righe_tra_riga(docs, opz.get('limite', LIMITE_RIGHE)) if opz.get('livello', 'riga') == 'riga' else _righe_tra_pagina(docs)
+
+
+def _righe_tra_riga(docs, limite):
+    """Livello riga: una riga per (riga eScriptorium, trascrizione). INPUT la striscia; PARAMETRI modello e lavoro
+    della pagina; OUTPUT il testo. Al massimo `limite` righe (0 = tutte), in ordine registro, pagina, riga, modello."""
+    from core.models import LineTranscription, Transcription
     from .pagine import PREFISSO_MANUALE
+    trascr = {t.pk: t.name for t in Transcription.objects.filter(document__in=docs, archived=False)}
+    manuali = [pk for pk, n in trascr.items() if n.startswith(PREFISSO_MANUALE)]
+    corrette = set(LineTranscription.objects.filter(transcription__in=manuali).exclude(content='')
+                   .values_list('line_id', flat=True).iterator(chunk_size=5000)) if manuali else set()
+    lavori = _lavori(docs, 'core.tasks.transcribe')
+    qs = (LineTranscription.objects.filter(line__document_part__document__in=docs, transcription__in=list(trascr))
+          .order_by('line__document_part__document__name', 'line__document_part__order', 'line__order', 'transcription_id')
+          .values_list('line_id', 'line__document_part_id', 'line__document_part__document_id', 'line__document_part__document__name',
+                       'line__document_part__order', 'line__order', 'line__baseline', 'transcription_id', 'content', 'avg_confidence',
+                       'version_updated_at'))
+    if limite:
+        qs = qs[:limite + 1]
+    righe = []
+    for riga, parte, doc, nome_doc, ordine, n_riga, baseline, tr_id, testo, conf, quando in qs.iterator(chunk_size=5000):
+        modello, origine = _nome_modello(trascr.get(tr_id, ''))
+        lav = lavori.get((parte, modello)) if origine == 'modello' else None
+        p = _parametri_lavoro(lav)
+        testo = (testo or '').strip()
+        righe.append({
+            'id': f'{riga}-{tr_id}', 'riga': riga, 'parte': parte, 'documento': doc,
+            'registro': nome_doc, 'pagina': ordine + 1, 'n_riga': (n_riga or 0) + 1, 'lung': _lunghezza(baseline),
+            'modello': modello, 'origine': origine, 'dispositivo': p['dispositivo'], 'durata': p['durata'],
+            'testo': testo, 'conf': round(100 * conf) if conf is not None else '', 'vuota': 'sì' if not testo else '',
+            'corretta': 'sì' if riga in corrette else '',
+            'quando': f'{quando:%d/%m %H:%M}' if quando else p['quando_lavoro'],
+        })
+    altre = bool(limite) and len(righe) > limite
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'}, {'k': 'n_riga', 'n': 'Riga', 'cls': 'num'},
+                          {'k': 'lung', 'n': 'Baseline px', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'origine', 'n': 'Origine'},
+                              {'k': 'dispositivo', 'n': 'Disp.'}, {'k': 'durata', 'n': 'Durata pag. s', 'cls': 'num'}],
+        'colonne_output': [{'k': 'testo', 'n': 'Testo', 'cls': 'wr'}, {'k': 'conf', 'n': 'Conf. %', 'cls': 'num'}, {'k': 'vuota', 'n': 'Vuota'},
+                           {'k': 'corretta', 'n': 'Corretta a mano'}, {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe[:limite] if altre else righe, 'altre': altre, 'hover': 'riga', 'immagine': 'striscia',
+    }
+
+
+def _righe_tra_pagina(docs):
+    """Livello pagina: una riga per (pagina, modello), riepilogo delle righe."""
+    from core.models import DocumentPart, Line, LineTranscription, Transcription
     parti = list(DocumentPart.objects.filter(document__in=docs).order_by('document__name', 'order')
                  .values('pk', 'order', 'document_id', 'document__name'))
     linee = collections.Counter(Line.objects.filter(document_part__document__in=docs).values_list('document_part_id', flat=True).iterator(chunk_size=5000))
@@ -149,29 +247,16 @@ def _righe_tra(user, docs):
         if conf is not None:
             a['conf'] += conf
             a['nconf'] += 1
-    lavori = {}
-    for r in (TaskReport.objects.filter(document__in=docs, method='core.tasks.transcribe').order_by('queued_at')
-              .values('document_part_id', 'ocr_model__name', 'workflow_state', 'queued_at', 'started_at', 'done_at', 'messages')
-              .iterator(chunk_size=5000)):
-        lavori[(r['document_part_id'], r['ocr_model__name'] or '')] = r
+    lavori = _lavori(docs, 'core.tasks.transcribe')
     righe = []
     for p in parti:
         pk = p['pk']
         voci = [(tr_id, nome) for tr_id, nome in trascr.items() if (pk, tr_id) in agg] or [(None, '')]
         for tr_id, nome in voci:
             a = agg.get((pk, tr_id))
-            if nome.startswith('kraken:'):
-                modello, origine = nome[7:], 'modello'
-            elif nome.startswith(PREFISSO_MANUALE):
-                modello, origine = nome[len(PREFISSO_MANUALE):] or 'a mano', 'a mano'
-            elif nome == 'Claude':
-                modello, origine = 'Oracolo', 'Oracolo'
-            elif nome == 'elParet addestramento':
-                modello, origine = nome, 'addestramento'
-            else:
-                modello, origine = nome, ''
+            modello, origine = _nome_modello(nome)
             lav = lavori.get((pk, modello)) or (lavori.get((pk, '')) if not nome else None)
-            durata = round((lav['done_at'] - lav['started_at']).total_seconds()) if lav and lav['started_at'] and lav['done_at'] else None
+            par = _parametri_lavoro(lav)
             conf = round(100 * a['conf'] / a['nconf']) if a and a['nconf'] else None
             if a:
                 extra = {0: ' · nuovo in coda', 1: ' · nuovo in corso', 2: ' · ultimo lavoro in errore'}.get(lav['workflow_state'], '') if lav else ''
@@ -182,25 +267,26 @@ def _righe_tra(user, docs):
                 esito = 'da fare' if linee.get(pk) else 'non segmentata'
             righe.append({
                 'id': f'{pk}-{tr_id or 0}', 'parte': pk, 'documento': p['document_id'],
-                'registro': p['document__name'], 'pagina': p['order'] + 1, 'segmentate': linee.get(pk, 0), 'modello': modello, 'origine': origine,
+                'registro': p['document__name'], 'pagina': p['order'] + 1, 'segmentate': linee.get(pk, 0),
+                'modello': modello, 'origine': origine, 'dispositivo': par['dispositivo'], 'durata': par['durata'],
                 'esito': esito, 'righe': a['n'] if a else '', 'vuote': (a['n'] - a['piene']) if a else '', 'conf': conf if conf is not None else '',
-                'estratto': ' ⏎ '.join(a['estratto']) if a else '', 'durata': durata if durata is not None else '',
-                'dispositivo': _dispositivo(lav['messages']) if lav else '',
-                'quando': f"{(lav['done_at'] or lav['queued_at']):%d/%m %H:%M}" if lav else '',
+                'estratto': ' ⏎ '.join(a['estratto']) if a else '', 'quando': par['quando_lavoro'],
                 'messaggio': ((lav['messages'] or '').strip().splitlines() or [''])[-1][:160] if lav else '',
             })
     return {
-        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'}, {'k': 'segmentate', 'n': 'Righe segm.', 'cls': 'num'},
-                          {'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'origine', 'n': 'Origine'}],
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'}, {'k': 'segmentate', 'n': 'Righe segm.', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'origine', 'n': 'Origine'},
+                              {'k': 'dispositivo', 'n': 'Disp.'}, {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
         'colonne_output': [{'k': 'esito', 'n': 'Esito'}, {'k': 'righe', 'n': 'Righe', 'cls': 'num'}, {'k': 'vuote', 'n': 'Vuote', 'cls': 'num'},
-                           {'k': 'conf', 'n': 'Conf. %', 'cls': 'num'}, {'k': 'estratto', 'n': 'Estratto'}, {'k': 'durata', 'n': 'Durata s', 'cls': 'num'},
-                           {'k': 'dispositivo', 'n': 'Disp.'}, {'k': 'quando', 'n': 'Quando'}, {'k': 'messaggio', 'n': 'Messaggio', 'cls': 'muted'}],
-        'righe': righe,
+                           {'k': 'conf', 'n': 'Conf. %', 'cls': 'num'}, {'k': 'estratto', 'n': 'Estratto'},
+                           {'k': 'quando', 'n': 'Quando'}, {'k': 'messaggio', 'n': 'Messaggio', 'cls': 'muted'}],
+        'righe': righe, 'altre': False, 'hover': 'pagina', 'immagine': 'anteprima',
     }
 
 
 FORNITORI['tra'] = _righe_tra
 CONTEGGI['tra'] = _conteggi_tra
+LIVELLI['tra'] = [('riga', 'Riga'), ('pagina', 'Pagina')]
 
 
 # ---------------------------------------------------------------- viste
@@ -245,13 +331,21 @@ def righe_json(request, chiave):
         return JsonResponse({'errore': 'registro da costruire', 'righe': []})
     try:
         docs = _docs_scelti(request.user, request.GET.get('comune') or '', request.GET.get('registro') or '')
+        limite = int(request.GET.get('limite', LIMITE_RIGHE))
     except ValueError:
         return JsonResponse({'errore': 'scegli un registro', 'righe': []})
+    livelli = [v for v, _ in LIVELLI.get(chiave, [])]
+    livello = request.GET.get('livello') or (livelli[0] if livelli else '')
+    if livelli and livello not in livelli:
+        livello = livelli[0]
     import time
     t = time.time()
-    dati = fornitore(request.user, docs)
+    dati = fornitore(request.user, docs, {'livello': livello, 'limite': max(0, limite)})
+    dati.setdefault('colonne_parametri', [])
     n = docs.count()
     dati['registro'] = docs.first().name if n == 1 else f'{n} registri'
+    dati['livello'] = livello
+    dati['limite'] = limite
     dati['secondi'] = round(time.time() - t, 2)
     return JsonResponse(dati)
 
@@ -273,75 +367,92 @@ def pagina(request, chiave):
                 f'<span><b>{r["fatti_60"]}</b> nell\'ultima ora</span><span><b>{r["fatti_24"]:,}</b> nelle 24 ore</span>'
                 f'<span class="{"cr-err" if r["errori_24"] else ""}"><b>{r["errori_24"]}</b> errori 24 h</span>'
                 f'<span class="muted">ritmo {r["al_minuto"]:.1f}/min</span><span class="muted" id="fs-quando"></span></div>').replace(',', '.')
+    livelli = LIVELLI.get(chiave, [])
+    sel_liv = ''
+    if livelli:
+        sel_liv = ('<label class="small muted">Livello <select id="fs-livello">'
+                   + ''.join(f'<option value="{v}">{html.escape(e)}</option>' for v, e in livelli) + '</select></label>')
+    leg = ''.join(f'<span style="padding:2px 8px;border-radius:9px;background:{g["colore"]};color:#fff">{g["n"]}</span>' for g in GRUPPI_COLONNE)
     corpo = (
         '<div class="col">'
         f'<div class="row wrap"><span class="fs-num" style="background:{fase["colore"]}">{fase["numero"]}</span>'
         f'<h1 style="margin:0">{html.escape(fase["titolo"])}</h1>{badge}<span class="grow"></span>'
         f'<span class="small muted">{html.escape(fase["gruppo"])}</span></div>'
-        f'<div class="small muted">Una riga per <b>{html.escape(fase["unita"])}</b> · input: {html.escape(fase["input"])} → output: {html.escape(fase["output"])}</div>'
+        f'<div class="row wrap small muted" style="gap:6px">Una riga per <b>{html.escape(fase["unita"])}</b> · {leg} · input: {html.escape(fase["input"])} → output: {html.escape(fase["output"])}</div>'
         + (f'<div class="card flat" style="padding:8px 12px">{riep}</div>' if riep else '')
         + '<div class="card flat" style="padding:10px 12px"><div class="row wrap" style="gap:10px">'
         f'<label class="small muted">Comune <select id="fs-comune"><option value="">—</option>{opz}</select></label>'
         '<label class="small muted">Registro <select id="fs-registro" disabled><option value="">—</option></select></label>'
+        + sel_liv +
         '<button class="btn btn-s" id="fs-carica" disabled>Carica</button>'
-        '<label class="small muted" title="Le anteprime compaiono comunque passando col mouse sulla riga"><input type="checkbox" id="fs-img"> anteprime in tabella</label>'
-        '<span class="small muted" id="fs-info"></span></div>'
-        '<div class="small muted" style="margin-top:4px">Nell\'elenco: (pagine fatte in questa fase / pagine totali). «Tutti» mostra tutto, anche se lento. Passa col mouse su una riga per vedere la pagina.</div></div>'
-        '<div class="row small muted" id="fs-legenda" style="display:none;gap:0"><span style="padding:2px 8px;border-radius:9px 0 0 9px;background:var(--sel)">← INPUT</span><span style="padding:2px 8px;border-radius:0 9px 9px 0;background:var(--p);color:var(--onp)">OUTPUT →</span></div>'
+        '<label class="small muted" title="Le immagini compaiono comunque passando col mouse sulla riga"><input type="checkbox" id="fs-img"> <span id="fs-img-l">immagini in tabella</span></label>'
+        '<span class="small muted" id="fs-info"></span><button class="btn btn-o btn-s" id="fs-tutte" style="display:none" title="Carica tutte le righe, anche se lento">Tutte</button></div>'
+        '<div class="small muted" style="margin-top:4px">Nell\'elenco: (pagine fatte in questa fase / pagine totali). «Tutti» mostra tutto, anche se lento. Passa col mouse su una riga per vedere l\'immagine.</div></div>'
         '<div class="card flat" id="fs-tab"></div>'
         '<div class="card flat" id="fs-dett" style="display:none;padding:10px 12px"></div>'
         '<div id="fs-hover" style="display:none;position:fixed;z-index:9999;pointer-events:none;box-shadow:0 2px 12px rgba(0,0,0,.4);border-radius:4px;background:#fff;padding:3px"></div>'
         '</div>'
         '<style>.fs-num{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:17px;color:#fff;font-weight:700;font-size:16px}'
-        '.cr-err{color:#d93025}#fs-tab td.fs-out{background:color-mix(in srgb,var(--p) 6%,transparent)}#fs-tab th.fs-out{border-top:3px solid var(--p)}'
-        '#fs-tab th.fs-in{border-top:3px solid var(--mu)}#fs-tab img.fs-mini{height:46px;border-radius:3px;background:var(--sel);display:block}</style>')
+        '.cr-err{color:#d93025}#fs-tab img.fs-mini{height:46px;border-radius:3px;background:var(--sel);display:block}'
+        '#fs-tab img.fs-str{height:28px;max-width:420px;border-radius:3px;background:#fff;display:block}#fs-tab td.wr{min-width:280px}</style>')
     js = (JS.replace('%CHIAVE%', chiave).replace('%QUANDO%', json.dumps(r.get('quando')))
-          .replace('%PRED_C%', json.dumps(pred_c)).replace('%PRED_R%', json.dumps(pred_r)))
+          .replace('%PRED_C%', json.dumps(pred_c)).replace('%PRED_R%', json.dumps(pred_r))
+          .replace('%GRUPPI%', json.dumps(GRUPPI_COLONNE)).replace('%LIMITE%', str(LIMITE_RIGHE)))
     return guscio(request, f'{fase["numero"]} {fase["titolo"]}', chiave, corpo, js)
 
 
 JS = r"""
 (function(){
-var CH='%CHIAVE%',QUANDO=%QUANDO%,PRED_C=%PRED_C%,PRED_R=%PRED_R%,K='elp_fase_img';
+var CH='%CHIAVE%',QUANDO=%QUANDO%,PRED_C=%PRED_C%,PRED_R=%PRED_R%,GRUPPI=%GRUPPI%,LIMITE=%LIMITE%,K='elp_fase_img',KL='elp_fase_liv_'+CH;
 function el(i){return document.getElementById(i)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 if(QUANDO&&el('fs-quando')){var m=Math.round((Date.now()/1000-QUANDO)/60);el('fs-quando').textContent='dati di '+(m<1?'meno di un minuto':m+' min')+' fa'}
-var q=new URLSearchParams(location.search),tab=null,ultimo=null;
+var q=new URLSearchParams(location.search),tab=null,ultimo=null,limite=LIMITE;
 try{el('fs-img').checked=localStorage.getItem(K)==='1'}catch(e){}
 el('fs-img').onchange=function(){try{localStorage.setItem(K,this.checked?'1':'0')}catch(e){}if(ultimo)disegna(ultimo)};
+var liv=el('fs-livello');if(liv){var l0=q.get('livello');try{l0=l0||localStorage.getItem(KL)}catch(e){}if(l0)liv.value=l0;
+ liv.onchange=function(){try{localStorage.setItem(KL,this.value)}catch(e){}limite=LIMITE;if(el('fs-registro').value)carica()}}
 function registri(comune,poi){var s=el('fs-registro');s.disabled=true;s.innerHTML='<option value="">…</option>';
  fetch('/goocr/claude/fase/'+CH+'/registri.json?comune='+encodeURIComponent(comune),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
   var tot=0,fat=0;d.registri.forEach(function(r){tot+=r.totali||0;fat+=r.fatte||0});
   s.innerHTML='<option value="">—</option><option value="tutti">Tutti i registri ('+fat+'/'+tot+')</option>'+d.registri.map(function(r){return '<option value="'+r.id+'">'+esc(r.nome)+(r.totali!=null?' ('+r.fatte+'/'+r.totali+')':'')+'</option>'}).join('');
   s.disabled=false;if(poi)poi()})}
-function carica(){var reg=el('fs-registro').value,com=el('fs-comune').value;if(!reg)return;el('fs-info').textContent='carico…'+(reg==='tutti'?' (tutti: può volerci un po’)':'');
- var u=new URL(location);u.searchParams.set('comune',com);u.searchParams.set('registro',reg);history.replaceState(null,'',u);
- fetch('/goocr/claude/fase/'+CH+'/righe.json?comune='+encodeURIComponent(com)+'&registro='+encodeURIComponent(reg),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+function carica(){var reg=el('fs-registro').value,com=el('fs-comune').value;if(!reg)return;el('fs-info').textContent='carico…'+(reg==='tutti'||!limite?' (può volerci un po’)':'');el('fs-tutte').style.display='none';
+ var u=new URL(location);u.searchParams.set('comune',com);u.searchParams.set('registro',reg);if(liv)u.searchParams.set('livello',liv.value);history.replaceState(null,'',u);
+ fetch('/goocr/claude/fase/'+CH+'/righe.json?comune='+encodeURIComponent(com)+'&registro='+encodeURIComponent(reg)+'&limite='+limite+(liv?'&livello='+encodeURIComponent(liv.value):''),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
   if(d.errore){el('fs-info').textContent=d.errore;return}ultimo=d;disegna(d);
-  el('fs-info').textContent=d.righe.length+' righe · '+esc(d.registro)+' · '+d.secondi+' s'})}
+  el('fs-info').textContent=d.righe.length+' righe · '+esc(d.registro)+' · '+d.secondi+' s'+(d.altre?' · prime '+d.righe.length+': restringi con i filtri, scegli il livello pagina, o':'');
+  el('fs-tutte').style.display=d.altre?'':'none'})}
+el('fs-tutte').onclick=function(){limite=0;carica()};
+function g(cols,k){return cols.map(function(c){return Object.assign({},c,{g:k})})}
 function disegna(d){
- var cols=d.colonne_input.map(function(c){return Object.assign({},c,{cls:(c.cls||'')+' fs-in'})}).concat(d.colonne_output.map(function(c){return Object.assign({},c,{cls:(c.cls||'')+' fs-out'})}));
- if(el('fs-img').checked)cols.unshift({k:'parte',n:'Anteprima',cls:'fs-in',html:function(r){return '<img class="fs-mini" loading="lazy" src="/anteprima/'+r.parte+'.jpg" alt="">'}});
- el('fs-tab').innerHTML='';el('fs-legenda').style.display='';
- tab=new ElTab(el('fs-tab'),{cols:cols,ordina:'pagina',fisse:1,clic:function(r){dettaglio(r,d)}});tab.dati(d.righe)}
+ var cols=g(d.colonne_input,'in').concat(g(d.colonne_parametri||[],'par'),g(d.colonne_output,'out')),striscia=d.immagine==='striscia';
+ el('fs-img-l').textContent=striscia?'strisce in tabella':'anteprime in tabella';
+ if(el('fs-img').checked)cols.splice(striscia?3:0,0,striscia?{k:'riga',n:'Striscia',g:'in',html:function(r){return '<img class="fs-str" loading="lazy" src="/archivio/riga/'+r.riga+'.png" alt="">'}}
+  :{k:'parte',n:'Anteprima',g:'in',html:function(r){return '<img class="fs-mini" loading="lazy" src="/anteprima/'+r.parte+'.jpg" alt="">'}});
+ el('fs-tab').innerHTML='';
+ tab=new ElTab(el('fs-tab'),{cols:cols,gruppi:GRUPPI,ordina:'pagina',fisse:1,clic:function(r){dettaglio(r,d)}});tab.dati(d.righe)}
 function dettaglio(r,d){var b=el('fs-dett');b.style.display='';
- b.innerHTML='<div class="row wrap" style="gap:14px;align-items:flex-start"><img src="/anteprima/'+r.parte+'.jpg?w=g" style="max-height:360px;border-radius:4px">'
- +'<div class="col" style="gap:6px"><b>'+esc(r.registro)+' · pagina '+esc(r.pagina)+'</b>'
- +'<div>'+Object.keys(r).filter(function(k){return ['id','parte','documento','registro'].indexOf(k)<0&&r[k]!==''}).map(function(k){return '<span class="small"><span class="muted">'+esc(k)+'</span> '+esc(r[k])+'</span>'}).join(' · ')+'</div>'
+ var img=d.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="max-width:100%;max-height:160px;border-radius:4px;background:#fff">':'<img src="/anteprima/'+r.parte+'.jpg?w=g" style="max-height:360px;border-radius:4px">';
+ var altri='';if(d.hover==='riga'){var vs=d.righe.filter(function(x){return x.riga===r.riga});
+  altri='<table class="small" style="width:auto"><thead><tr><th>Modello</th><th>Testo</th><th>Conf.</th></tr></thead><tbody>'+vs.map(function(x){return '<tr'+(x.id===r.id?' style="font-weight:600"':'')+'><td>'+esc(x.modello)+'</td><td>'+esc(x.testo)+'</td><td class="num">'+esc(x.conf)+'</td></tr>'}).join('')+'</tbody></table>'}
+ b.innerHTML='<div class="col" style="gap:8px"><b>'+esc(r.registro)+' · pagina '+esc(r.pagina)+(r.n_riga?' · riga '+esc(r.n_riga):'')+'</b>'+img+altri
+ +'<div class="small">'+Object.keys(r).filter(function(k){return ['id','parte','documento','registro','riga','testo','_i'].indexOf(k)<0&&r[k]!==''}).map(function(k){return '<span class="muted">'+esc(k)+'</span> '+esc(r[k])}).join(' · ')+'</div>'
  +'<div class="row wrap"><a class="btn btn-o btn-s" href="/goocr/claude/pagina/'+r.parte+'/">Pagina elParet</a>'
- +'<a class="btn btn-o btn-s" href="/document/'+r.documento+'/part/'+r.parte+'/edit/">Editor eScriptorium</a></div></div></div>';
+ +'<a class="btn btn-o btn-s" href="/document/'+r.documento+'/part/'+r.parte+'/edit/">Editor eScriptorium</a></div></div>';
  b.scrollIntoView({behavior:'smooth',block:'nearest'})}
-/* anteprima al passaggio del mouse: un'immagine sola, caricata quando serve */
-var hv=el('fs-hover'),hvParte=null;
-el('fs-tab').addEventListener('mouseover',function(e){var tr=e.target.closest('tr[data-i]');if(!tr||!tab){hv.style.display='none';return}
- var r=tab.righe[+tr.dataset.i];if(!r){return}if(hvParte!==r.parte){hvParte=r.parte;hv.innerHTML='<img src="/anteprima/'+r.parte+'.jpg" style="display:block;max-height:300px">'}
+/* immagine al passaggio del mouse: la striscia della riga o l'anteprima della pagina, una sola, caricata quando serve */
+var hv=el('fs-hover'),hvK=null;
+el('fs-tab').addEventListener('mouseover',function(e){var tr=e.target.closest('tr[data-i]');if(!tr||!tab||!ultimo){hv.style.display='none';return}
+ var r=tab.righe[+tr.dataset.i];if(!r)return;var k=ultimo.hover==='riga'?'r'+r.riga:'p'+r.parte;
+ if(hvK!==k){hvK=k;hv.innerHTML=ultimo.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="display:block;max-width:min(900px,90vw);max-height:160px">':'<img src="/anteprima/'+r.parte+'.jpg" style="display:block;max-height:300px">'}
  hv.style.display='block';posiziona(e)});
 el('fs-tab').addEventListener('mousemove',posiziona);
 el('fs-tab').addEventListener('mouseleave',function(){hv.style.display='none'});
-function posiziona(e){if(hv.style.display==='none')return;var x=e.clientX+18,y=e.clientY+18;if(x+240>innerWidth)x=e.clientX-240;if(y+310>innerHeight)y=innerHeight-310;hv.style.left=x+'px';hv.style.top=y+'px'}
+function posiziona(e){if(hv.style.display==='none')return;var w=hv.offsetWidth||240,h=hv.offsetHeight||310,x=e.clientX+18,y=e.clientY+18;if(x+w>innerWidth)x=Math.max(4,e.clientX-w-18);if(y+h>innerHeight)y=Math.max(4,e.clientY-h-18);hv.style.left=x+'px';hv.style.top=y+'px'}
 el('fs-comune').onchange=function(){el('fs-carica').disabled=true;if(this.value)registri(this.value,function(){el('fs-carica').disabled=!el('fs-registro').value})};
-el('fs-registro').onchange=function(){el('fs-carica').disabled=!this.value};
-el('fs-carica').onclick=carica;
+el('fs-registro').onchange=function(){el('fs-carica').disabled=!this.value;limite=LIMITE};
+el('fs-carica').onclick=function(){limite=LIMITE;carica()};
 var c0=q.get('comune')||(PRED_C!=null?String(PRED_C):''),r0=q.get('registro')||(PRED_R!=null?String(PRED_R):'');
 if(c0){el('fs-comune').value=c0;registri(c0,function(){if(r0){el('fs-registro').value=r0;el('fs-carica').disabled=!el('fs-registro').value;if(el('fs-registro').value)carica()}})}
 })();
