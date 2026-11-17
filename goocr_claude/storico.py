@@ -97,6 +97,7 @@ def confronto_dispositivi(giorni=14, ore=None):
                                     method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza', 'goocr_claude.pulizia'])
           .values_list('method', 'started_at', 'done_at', 'messages'))
     rx = re.compile(r'goocr: dispositivo (\S+)')
+    rx_tra = re.compile(r'goocr: tra eseguita su (gpu|cpu)')
     rx_fasi = re.compile(r'goocr: tempi rete=([\d.]+) s vettorizzazione=([\d.]+) s pagine=(\d+)(?: memoria=(\d+) MB)?')
     rx_memoria = re.compile(r'memoria=(\d+) MB')
     for metodo, inizio, fine, msg in qs.iterator():
@@ -107,6 +108,10 @@ def confronto_dispositivi(giorni=14, ore=None):
             continue
         if metodo.endswith('indicizza') or metodo.endswith('pulizia'):
             dispositivo = 'CPU'
+        elif metodo.endswith('transcribe'):
+            # dispositivo reale (scritto da gpu.dopo); il tag «dispositivo» è la scelta, non l'esecuzione
+            m = rx_tra.search(msg or '')
+            dispositivo = m.group(1).upper() if m else 'non registrato'
         else:
             m = rx.search(msg or '')
             if not m:
@@ -156,3 +161,43 @@ def memoria_segmentazione(giorni=14):
     if not valori:
         return None
     return {'mediana': round(statistics.median(valori)), 'massimo': max(valori), 'campioni': len(valori)}
+
+
+def righe_al_secondo(ore=24):
+    """Trascrizione misurata in righe al secondo, per dispositivo reale (gpu.dopo scrive «tra eseguita su»).
+    Righe = linee con baseline della pagina (il conteggio avviene in SQL, a blocchi). Lavori finiti da meno di
+    20 minuti, come confronto_dispositivi. Restituisce (dispositivo, lavori, righe, righe/s totali, mediana per lavoro)."""
+    import statistics
+    from core.models import Line
+    from django.db.models import Count
+    from reporting.models import TaskReport
+    da = timezone.now() - timedelta(hours=ore)
+    lavori = []
+    rx = re.compile(r'goocr: tra eseguita su (gpu|cpu)')
+    for part, inizio, fine, msg in (TaskReport.objects
+            .filter(method='core.tasks.transcribe', workflow_state=3, done_at__gte=da, started_at__isnull=False,
+                    document_part__isnull=False)
+            .values_list('document_part_id', 'started_at', 'done_at', 'messages').iterator()):
+        durata = (fine - inizio).total_seconds()
+        m = rx.search(msg or '')
+        if not m or not 0 < durata < 1200:
+            continue
+        lavori.append((part, m.group(1).upper(), durata))
+    conteggi = {}
+    ids = list({p for p, _, _ in lavori})
+    for i in range(0, len(ids), 5000):
+        for r in (Line.objects.filter(document_part_id__in=ids[i:i + 5000], baseline__isnull=False)
+                  .values('document_part_id').annotate(n=Count('id'))):
+            conteggi[r['document_part_id']] = r['n']
+    gruppi = {}
+    for part, disp, durata in lavori:
+        n = conteggi.get(part, 0)
+        if n:
+            gruppi.setdefault(disp, []).append((n, durata))
+    risultato = []
+    for disp, v in sorted(gruppi.items()):
+        righe = sum(n for n, _ in v)
+        secondi = sum(d for _, d in v)
+        mediana = statistics.median(n / d for n, d in v)
+        risultato.append((disp, len(v), righe, round(righe / secondi, 2), round(mediana, 2)))
+    return risultato

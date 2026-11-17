@@ -55,6 +55,52 @@ Vedi `SPECIFICHE.md` sezione H: trascrizione mai su GPU in eScriptorium 1.0; pat
 esplicita «gpu» (riga per riga la GPU è più lenta); cache dei modelli attiva; H.3 fatto in forma minima (`trascrizione.py`: una chiamata per pagina, +50 % righe/s);
 resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU.
 
+## Rapporto per Fable (17/11/2026): cosa è stato scoperto
+1. La misura «GPU» di `confronto_dispositivi` per la trascrizione era falsa: il tag «dispositivo» registrava la scelta
+   (cuda, in auto), non l'esecuzione (CPU). Corretto: `gpu.py` (`ULTIMO`) e `fasi_segmentazione.predict_r` scrivono
+   «tra eseguita su gpu|cpu»; `storico.py` lo legge. Non ancora committato.
+2. La misura in righe/s esiste: `storico.righe_al_secondo(ore)`.
+3. Risultato: GPU con chiamata unica circa 2,4–2,5 volte più veloce della CPU (GPU 8,4 righe/s aggregate, 10,1 mediana;
+   CPU 3,5 e 4,0). Finestra GPU corta (18 min); la scelta «gpu» è stata approvata dal proprietario il 17/11.
+4. Testi GPU e CPU identici su 237 righe reali (batch 1).
+5. Batch > 1 cambia i testi (batch 4: 59 su 237; 8: 66; 32: 72): scartato. Il batch 32 era circa 3× più veloce,
+   ma non è accettabile per il criterio di identità (H.3).
+6. Per la prossima tappa (segmentazione in parallelo): prima misurare la memoria per figlio. Non fatto.
+7. Operativo: i worker celery sono stati riavviati il 16/11 sera (codice montato da `goocr_claude/`); il web
+   non è stato riavviato. Coda di circa 3.000 lavori al momento del riavvio.
+
+## Trascrizione su GPU e batch (17/11/2026) — deciso
+- «tra» impostata su **gpu** (scelta del proprietario, 17/11): la prova sui testi dice che è sicura.
+- Confronto su 237 righe reali (modello Sale Marasino Battesimi, 6 pagine, `prova_cpu_gpu.py` in scratchpad):
+  GPU batch 1 e CPU batch 1 danno **gli stessi testi** (0 differenze).
+- Batch > 1 su GPU: **scartato**. Batch 4: 59 testi su 237 cambiano; batch 8: 66; batch 32: 72. Velocità in più
+  (batch 32 circa 3×), ma i testi cambiano: non è accettabile per il criterio di identità (H.3).
+  Il batch resta a 1.
+- Riferimento per le misure: `storico.righe_al_secondo(ore=…)`; con «gpu» il dato registrato è «tra eseguita su gpu».
+
+## Rimisura GPU della trascrizione (16/11/2026, sera) — conclusa
+- Fatto: worker celery riavviati (main, live, gpu, low-priority, intensive-inference); «tra» impostata su **gpu**;
+  i lavori registrano «tra eseguita su gpu». Metrica in righe/s: `storico.righe_al_secondo(ore=…)`.
+- Primo dato (GPU, circa 20 minuti da ~20:20 UTC): 112 lavori, 5,68 righe/s, mediana 9,96 righe/s per lavoro.
+  (Il conteggio «1 h» precedente includeva lavori CPU prima del cambio: non usarlo.)
+- **Esito (16/11 ore 22:39 UTC)**: GPU (20:21–20:39, 18 min): 880 lavori, 8,41 righe/s, mediana 10,08. CPU
+  (20:39–22:39, 2 h): 2.466 lavori, 3,51 righe/s, mediana 4,04. GPU circa 2,4–2,5 volte più veloce con la
+  chiamata unica. Finestra GPU corta: confermare con una seconda finestra GPU di almeno un'ora prima di cambiare
+  la scelta predefinita. «tra» è ancora su **auto** (CPU); la scelta «gpu» resta a decisione del proprietario.
+- 16/11 ore 20:39 UTC: «tra» riportata su **auto** (CPU) per una finestra di 2 ore, per il confronto. Dato CPU da
+  leggere con `storico.righe_al_secondo(ore=2)`; la finestra GPU è di 20 minuti, quindi il confronto va fatto
+  con cautela (carico diverso, dimensioni dei registri diverse). Serve una finestra GPU più lunga prima di decidere.
+- Prima della modifica i dati «GPU» di `confronto_dispositivi` per la trascrizione erano falsi (vedi sotto).
+- Trovato: la misura «GPU» di `confronto_dispositivi` per la trascrizione (23.550 lavori, mediana 8,3 s) è
+  **falsa**. Il tag «dispositivo cuda:0 (automatico)» dice cosa è stato scelto; in «auto» la trascrizione resta su
+  CPU (la patch `predict_r` agisce solo in «gpu»). Nessun messaggio registrava il dispositivo reale.
+- Modificato (non committato, non ancora in esercizio): `gpu.py` (`ULTIMO`, scrive «goocr: tra eseguita su
+  gpu|cpu» nel `TaskReport`), `fasi_segmentazione.py` (`predict_r` registra il dispositivo reale), `storico.py`
+  (per la trascrizione legge quel dato; senza, «NON REGISTRATO»).
+- Per attivarlo: riavviare i worker celery (la coda era di 3.215 lavori in corso: non riavviato). Poi: impostare
+  «gpu» per la fase «tra» in Impostazioni, lasciarlo per un tempo misurabile, riportare su «auto»,
+  `storico.confronto_dispositivi(ore=…)`. Manca ancora la metrica in righe/s (non estesa in `storico.py`).
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
