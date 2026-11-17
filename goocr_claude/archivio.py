@@ -208,6 +208,9 @@ def excel(request):
     dati = crea_vista(request.user, g.get('q', ''), int(g.get('interesse') or 0), False,
                       request.build_absolute_uri('/')[:-1], None, ids)
     nome = 'elParet_' + timezone.localtime().strftime('%Y%m%d_%H%M') + '.xlsx'
+    from .esportazioni import registra
+    registra(request.user, 'xlsx', ('righe scelte nella tabella' if ids is not None else 'archivio') + (f' · ricerca «{g.get("q")}»' if g.get('q') else ''),
+             nome, len(ids) if ids is not None else None, len(dati))
     resp = HttpResponse(dati, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
     resp['Content-Disposition'] = f'attachment; filename="{nome}"'
     return resp

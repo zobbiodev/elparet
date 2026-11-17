@@ -89,6 +89,8 @@ def scarica(request, doc):
     titolo = doc.name
     dati = documento_docx(titolo, pagine)
     nome = ''.join(c if c.isalnum() or c in ' -_' else '_' for c in doc.name).strip() or 'registro'
+    from .esportazioni import registra
+    registra(request.user, 'docx', f'trascritto del registro «{doc.name}»', f'{nome}.docx', len(pagine), len(dati))
     risposta = HttpResponse(dati, content_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document')
     risposta['Content-Disposition'] = f'attachment; filename="{nome}.docx"'
     return risposta

@@ -120,6 +120,12 @@ def _predefinito(user, fase):
 
 # ---------------------------------------------------------------- strumenti comuni ai fornitori
 
+def _ora(dt):
+    """Data e ora locali (Europe/Rome) per le tabelle: le date del database sono in UTC e formattate così erano indietro di 1-2 ore."""
+    from django.utils import timezone
+    return timezone.localtime(dt).strftime('%d/%m %H:%M') if dt else ''
+
+
 def _dispositivo(metodo, messaggi):
     """Dispositivo REALE del lavoro (vedi dispositivo.py). Mai il tag di scelta: prima era la causa del «GPU?»."""
     from .dispositivo import reale
@@ -161,7 +167,7 @@ def _lavori(docs, metodo):
 def _parametri_lavoro(lav):
     durata = round((lav['done_at'] - lav['started_at']).total_seconds()) if lav and lav['started_at'] and lav['done_at'] else ''
     return {'durata': durata, 'dispositivo': _dispositivo(lav['method'], lav['messages']) if lav else '',
-            'quando_lavoro': f"{(lav['done_at'] or lav['queued_at']):%d/%m %H:%M}" if lav else ''}
+            'quando_lavoro': _ora((lav['done_at'] or lav['queued_at'])) if lav else ''}
 
 
 def _lunghezza(baseline):
@@ -216,7 +222,7 @@ def _righe_tra_riga(docs, limite):
             'modello': modello, 'origine': origine, 'dispositivo': p['dispositivo'], 'durata': p['durata'],
             'testo': testo, 'conf': round(100 * conf) if conf is not None else '', 'vuota': 'sì' if not testo else '',
             'corretta': 'sì' if riga in corrette else '',
-            'quando': f'{quando:%d/%m %H:%M}' if quando else p['quando_lavoro'],
+            'quando': _ora(quando) if quando else p['quando_lavoro'],
         })
     altre = bool(limite) and len(righe) > limite
     return {

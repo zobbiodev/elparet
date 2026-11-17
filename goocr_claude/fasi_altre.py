@@ -8,7 +8,7 @@ Fasi qui: 10 Indicizzazione (ind). Le altre seguono nell'ordine della sezione C.
 """
 from django.db.models import Count, Max, Q
 
-from .fase import CONTEGGI, FORNITORI, LIMITE_RIGHE, STATI, _lavori, _nome_breve, _parametri_lavoro
+from .fase import CONTEGGI, FORNITORI, LIMITE_RIGHE, STATI, _lavori, _nome_breve, _ora, _parametri_lavoro
 
 
 # ---------------------------------------------------------------- 10 Indicizzazione (ind)
@@ -67,7 +67,7 @@ def _righe_ind(user, docs, opz):
             esito = 'da fare'
         else:
             esito = 'non segmentata'
-        quando = f"{stato[pk]:%d/%m %H:%M}" if stato.get(pk) else par['quando_lavoro']
+        quando = _ora(stato[pk]) if stato.get(pk) else par['quando_lavoro']
         righe.append({
             'id': str(pk), 'parte': pk, 'documento': p['document_id'],
             'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1,
@@ -156,7 +156,7 @@ def _righe_pul(user, docs, opz):
             esito = 'da fare'
         else:
             esito = 'non segmentata'
-        quando = f"{st['pulita_il']:%d/%m %H:%M}" if st.get('pulita_il') else par['quando_lavoro']
+        quando = _ora(st['pulita_il']) if st.get('pulita_il') else par['quando_lavoro']
         righe.append({
             'id': str(pk), 'parte': pk, 'documento': p['document_id'],
             'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1,
@@ -265,7 +265,7 @@ def _righe_segmentazione(docs, opz, fase):
             esito = 'da fare'
         base = {'id': str(pk), 'parte': pk, 'documento': p['document_id'],
                 'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1,
-                'baseline': lin.get('base', 0), 'quando': f"{stato[pk]:%d/%m %H:%M}" if stato.get(pk) else par['quando_lavoro'],
+                'baseline': lin.get('base', 0), 'quando': _ora(stato[pk]) if stato.get(pk) else par['quando_lavoro'],
                 'esito': esito}
         if fase == 'rete':
             base.update({'dimensioni': dim, 'modello': modello, 'dispositivo': par['dispositivo'],
@@ -383,7 +383,7 @@ def _righe_corr(user, docs, opz):
             'automatica': testo_auto[:120], 'confidenza': round(auto['avg_confidence']) if auto.get('avg_confidence') is not None else '',
             'modello': modello, 'chi': m['version_author'] or '',
             'corretta': m['content'][:120], 'differenza': f"{round((1 - rapporto) * 100)}%" if testo_auto else 'nuova',
-            'quando': f"{m['version_updated_at']:%d/%m %H:%M}" if m['version_updated_at'] else '',
+            'quando': _ora(m['version_updated_at']) if m['version_updated_at'] else '',
         })
     return {
         'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
@@ -439,7 +439,7 @@ def _righe_addes(user, docs, opz):
             'precisione': round(acc, 2) if acc is not None else '',
             'errori': m.training_errors if m and m.training_errors is not None else '',
             'esito': STATI.get(r.workflow_state, '?'),
-            'quando': f"{r.done_at or r.queued_at:%d/%m %H:%M}" if (r.done_at or r.queued_at) else '',
+            'quando': _ora(r.done_at or r.queued_at) if (r.done_at or r.queued_at) else '',
         })
     return {
         'colonne_input': [{'k': 'run', 'n': 'Run', 'cls': 'num'}, {'k': 'metodo', 'n': 'Tipo'},
@@ -500,7 +500,7 @@ def _righe_class(user, docs, opz):
             'file': p['original_filename'] or '',
             'regola': 'nome file e posizione nel registro' if a else '',
             'tipo_auto': tipo_auto, 'corretto': corretto, 'esito': esito,
-            'aggiornato': f"{a['aggiornato']:%d/%m %H:%M}" if a else '',
+            'aggiornato': _ora(a['aggiornato']) if a else '',
         })
     return {
         'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
@@ -626,7 +626,7 @@ def _righe_carico(user, docs, opz):
             'id': str(l.pk), 'riferimento': l.riferimento or str(l.pk), 'registro': l.registro or '',
             'utente': l.utente or '', 'dispositivo': l.dispositivo or '',
             'durata': l.durata_secondi() if l.durata_secondi() is not None else '',
-            'esito': esito, 'messaggio': (msg[-1][:160] if msg else ''), 'quando': f"{l.inizio:%d/%m %H:%M}",
+            'esito': esito, 'messaggio': (msg[-1][:160] if msg else ''), 'quando': _ora(l.inizio),
         })
     return {
         'colonne_input': [{'k': 'riferimento', 'n': 'Lotto'}, {'k': 'registro', 'n': 'Registro'}],
@@ -683,7 +683,7 @@ def _righe_orac(user, docs, opz):
             'pagina': a['line__document_part__order'] + 1, 'righe': a['n'],
             'modello': 'Oracolo', 'chi': a['chi'] or '',
             'lette': a['piene'], 'vuote': a['n'] - a['piene'],
-            'quando': f"{a['ultimo']:%d/%m %H:%M}" if a['ultimo'] else '',
+            'quando': _ora(a['ultimo']) if a['ultimo'] else '',
         })
     return {
         'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
@@ -708,7 +708,7 @@ def _righe_camp(user, docs, opz):
         righe.append({
             'id': str(l.pk), 'riferimento': l.riferimento or str(l.pk), 'comune': l.comune or '',
             'utente': l.utente or '', 'stato': dict(Lavoro.STATI).get(l.stato, l.stato),
-            'messaggio': (msg[-1][:160] if msg else ''), 'quando': f"{l.inizio:%d/%m %H:%M}",
+            'messaggio': (msg[-1][:160] if msg else ''), 'quando': _ora(l.inizio),
         })
     return {
         'colonne_input': [{'k': 'riferimento', 'n': 'Campagna'}, {'k': 'comune', 'n': 'Comune'}],
@@ -768,3 +768,33 @@ def _righe_albero(user, docs, opz):
 
 FORNITORI['albero'] = _righe_albero
 CONTEGGI['albero'] = _conteggi_vuoti
+
+
+# ---------------------------------------------------------------- 20 Esporta (esporta)
+# Unità: una esportazione (CSV, Excel, Word) fatta da elParet; la registra goocr_claude/esportazioni.py dalle viste di
+# download. INPUT la selezione (cosa si è esportato); PARAMETRI formato e chi l'ha chiesta; OUTPUT file, righe, dimensione.
+
+def _righe_esporta(user, docs, opz):
+    from .models import Esportazione
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = Esportazione.objects.order_by('-creata')
+    elenco = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(elenco) > limite
+    elenco = elenco[:limite] if limite else elenco
+    nomi = {'csv': 'CSV', 'xlsx': 'Excel', 'docx': 'Word'}
+    righe = [{
+        'id': str(e.pk), 'selezione': e.selezione, 'formato': nomi.get(e.formato, e.formato), 'utente': e.utente,
+        'file': e.file, 'righe': e.righe if e.righe is not None else '',
+        'mb': round(e.byte / 1048576, 2) if e.byte else '', 'quando': _ora(e.creata),
+    } for e in elenco]
+    return {
+        'colonne_input': [{'k': 'selezione', 'n': 'Selezione', 'cls': 'wr'}],
+        'colonne_parametri': [{'k': 'formato', 'n': 'Formato'}, {'k': 'utente', 'n': 'Chi'}],
+        'colonne_output': [{'k': 'file', 'n': 'File'}, {'k': 'righe', 'n': 'Righe', 'cls': 'num'}, {'k': 'mb', 'n': 'MB', 'cls': 'num'},
+                           {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': None, 'immagine': None, 'ordina': 'quando', 'dir': -1,
+    }
+
+
+FORNITORI['esporta'] = _righe_esporta
+CONTEGGI['esporta'] = _conteggi_vuoti

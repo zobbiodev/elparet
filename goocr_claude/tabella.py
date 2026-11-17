@@ -206,11 +206,13 @@ def righe_pagina(part):
 
 
 # ---------------------------------------------------------------- viste
-def _csv(righe, nome):
+def _csv(righe, nome, utente=None, selezione=''):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLONNE, delimiter=';', extrasaction='ignore')
     w.writeheader()
     w.writerows(righe)
+    from .esportazioni import registra
+    registra(utente, 'csv', selezione, nome, len(righe), len(buf.getvalue()))
     resp = HttpResponse('﻿' + buf.getvalue(), content_type='text/csv; charset=utf-8')
     resp['Content-Disposition'] = f'attachment; filename="{nome}"'
     return resp
@@ -237,7 +239,7 @@ def documento_csv(request, doc_pk):
     righe = []
     for part in doc.parts.order_by('order').select_related('document'):
         righe += righe_pagina(part)[1]
-    return _csv(righe, f'{doc.name}.csv')
+    return _csv(righe, f'{doc.name}.csv', request.user, f'registro «{doc.name}»')
 
 
 @login_required
@@ -252,7 +254,7 @@ def progetto_csv(request, proj_pk):
         for part in doc.parts.order_by('order').select_related('document'):
             righe += righe_pagina(part)[1]
     righe.sort(key=lambda r: (r['cognome'].lower(), r['data_iso'] or '9999'))
-    return _csv(righe, f'indice_unico_{proj_pk or "tutti"}.csv')
+    return _csv(righe, f'indice_unico_{proj_pk or "tutti"}.csv', request.user, f'indice unico · {"comune " + str(proj_pk) if proj_pk else "tutti i comuni"}')
 
 
 @login_required
