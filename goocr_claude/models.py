@@ -123,6 +123,20 @@ class InteresseEvento(models.Model):
     persona = models.CharField(max_length=40, blank=True)   # id GEDCOM
 
 
+class Esportazione(models.Model):
+    """Una esportazione fatta da elParet (CSV, Excel, Word): chi, cosa, quando. Fase 20 del flusso (registro di fase)."""
+    utente = models.CharField(max_length=150, blank=True)
+    formato = models.CharField(max_length=10)                     # csv, xlsx, docx
+    selezione = models.CharField(max_length=300, blank=True)      # a parole: registro, comune, filtro
+    file = models.CharField(max_length=300, blank=True)
+    righe = models.IntegerField(null=True, blank=True)
+    byte = models.IntegerField(null=True, blank=True)
+    creata = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-creata']
+
+
 class Lavoro(models.Model):
     """Registro unico dei lavori di elParet (v13, R3): indice, interesse, campagne, addestramento, lotto.
     Lo storico resta nel database, con data e ora, comune e registro."""
