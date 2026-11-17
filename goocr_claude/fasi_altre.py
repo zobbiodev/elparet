@@ -723,3 +723,48 @@ FORNITORI['orac'] = _righe_orac
 CONTEGGI['orac'] = _conteggi_orac
 FORNITORI['camp'] = _righe_camp
 CONTEGGI['camp'] = _conteggi_vuoti
+
+
+# ---------------------------------------------------------------- 17 Albero (albero)
+# Unità: la persona del GEDCOM caricato (interesse.albero). INPUT i dati del file (livello, nome, cognome, nascita, morte,
+# luogo, genitori); PARAMETRI quale file e quando è stato caricato; OUTPUT quanti eventi dell'archivio le sono stati
+# abbinati (InteresseEvento), su quante pagine e il livello massimo. Prima gli antenati diretti, poi gli altri.
+
+def _righe_albero(user, docs, opz):
+    from django.db.models import Max
+    from .interesse import albero
+    from .models import InteresseEvento
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    a = albero(user)
+    if not a:
+        return {'errore': 'nessun albero caricato: carica il GEDCOM dalla scheda Interesse', 'righe': [],
+                'colonne_input': [], 'colonne_output': []}
+    coll = {x['persona']: x for x in (InteresseEvento.objects.exclude(persona='').order_by().values('persona')
+                                      .annotate(n=Count('pk'), pagine=Count('parte_id', distinct=True), liv=Max('livello')))}
+    persone = a.get('persone', [])
+    persone = sorted(persone, key=lambda p: (p.get('gen') is None, p.get('gen') or 0, p.get('cognome') or '', p.get('nomi') or ''))
+    altre = bool(limite) and len(persone) > limite
+    persone = persone[:limite] if limite else persone
+    file_ = f"{a.get('radice', '')} · caricato {a.get('caricato', '')}"
+    righe = []
+    for p in persone:
+        c = coll.get(p['id'], {})
+        righe.append({
+            'id': p['id'], 'gen': p['gen'] if p.get('gen') is not None else '', 'nome': p.get('nomi') or '', 'cognome': p.get('cognome') or '',
+            'sesso': p.get('sesso') or '', 'nascita': p.get('nasc') or '', 'morte': p.get('morte') or '',
+            'luogo': ((p.get('luoghi') or '').split('|')[0])[:60], 'padre': p.get('padre') or '', 'madre': p.get('madre') or '',
+            'file': file_, 'eventi': c.get('n', 0), 'pagine': c.get('pagine', 0), 'livello': c.get('liv', '') if c else '',
+        })
+    return {
+        'colonne_input': [{'k': 'gen', 'n': 'Generazione', 'cls': 'num'}, {'k': 'cognome', 'n': 'Cognome', 'cls': 'b'}, {'k': 'nome', 'n': 'Nome'},
+                          {'k': 'sesso', 'n': 'Sesso'}, {'k': 'nascita', 'n': 'Nascita'}, {'k': 'morte', 'n': 'Morte'}, {'k': 'luogo', 'n': 'Luogo'},
+                          {'k': 'padre', 'n': 'Padre'}, {'k': 'madre', 'n': 'Madre'}],
+        'colonne_parametri': [{'k': 'file', 'n': 'GEDCOM', 'cls': 'muted'}],
+        'colonne_output': [{'k': 'eventi', 'n': 'Eventi collegati', 'cls': 'num'}, {'k': 'pagine', 'n': 'Pagine', 'cls': 'num'},
+                           {'k': 'livello', 'n': 'Livello max', 'cls': 'num'}],
+        'righe': righe, 'altre': altre, 'hover': None, 'immagine': None, 'ordina': 'gen',
+    }
+
+
+FORNITORI['albero'] = _righe_albero
+CONTEGGI['albero'] = _conteggi_vuoti

@@ -139,6 +139,7 @@ def genealogia(request):
     corpo = (
         '<div class="riga" style="flex-wrap:wrap"><h1>Albero genealogico</h1>'
         f'<span class="muto">di {html.escape(_nome(persona) if persona else "")}</span>'
+        '<a class="btn btn-o btn-s" href="/goocr/claude/fase/albero/" title="Una riga per persona del GEDCOM, con gli eventi collegati">Registro delle persone</a>'
         '<form method="get" class="riga" style="margin-left:auto;flex-wrap:wrap">'
         f'<label>Persona <select name="id" onchange="this.form.submit()" style="max-width:260px">{_scelta(persone, radice)}</select></label>'
         '<label>Generazioni <select name="gen" onchange="this.form.submit()">' +
