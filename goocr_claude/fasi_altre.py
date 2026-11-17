@@ -6,7 +6,7 @@ FORNITORI e CONTEGGI: la pagina, il JavaScript e il menù esistono già per tutt
 
 Fasi qui: 10 Indicizzazione (ind). Le altre seguono nell'ordine della sezione C.
 """
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 
 from .fase import CONTEGGI, FORNITORI, LIMITE_RIGHE, STATI, _lavori, _nome_breve, _parametri_lavoro
 
@@ -642,3 +642,84 @@ FORNITORI['scarico'] = _righe_scarico
 CONTEGGI['scarico'] = _conteggi_vuoti
 FORNITORI['carico'] = _righe_carico
 CONTEGGI['carico'] = _conteggi_vuoti
+
+
+# ---------------------------------------------------------------- 13 Oracolo (orac) e 12 Campagna Oracolo (camp)
+# 13: unità la pagina con una lettura «Claude» (trascrizione dell'Oracolo). INPUT registro, pagina, righe. PARAMETRI
+# modello (Oracolo), chi ha incollato la risposta. OUTPUT righe lette, righe vuote, quando.
+# 12: unità il lavoro di campagna (Lavoro tipo campagna). Campagna e Lotto come modelli non ci sono ancora (campagna.py
+# tiene lo stato in cache): il registro legge il lavoro registrato.
+
+def _conteggi_orac(docs):
+    """Per registro: pagine con una lettura Oracolo / pagine totali."""
+    from core.models import DocumentPart, LineTranscription
+    tot = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id')
+               .annotate(n=Count('pk')).values_list('document_id', 'n'))
+    fatte = {}
+    for d, part in (LineTranscription.objects.filter(transcription__document__in=docs, transcription__name='Claude')
+                    .exclude(content='').order_by().values_list('transcription__document_id', 'line__document_part_id')
+                    .distinct()):
+        fatte[d] = fatte.get(d, 0) + 1
+    return {d: (min(fatte.get(d, 0), n), n) for d, n in tot.items()}
+
+
+def _righe_orac(user, docs, opz):
+    from core.models import LineTranscription
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    agg = (LineTranscription.objects.filter(transcription__document__in=docs, transcription__name='Claude')
+           .order_by().values('line__document_part_id', 'line__document_part__document_id',
+                              'line__document_part__document__name', 'line__document_part__order')
+           .annotate(n=Count('pk'), piene=Count('pk', filter=~Q(content='')), ultimo=Max('version_updated_at'),
+                     chi=Max('version_author')))
+    agg = list(agg.order_by('line__document_part__document__name', 'line__document_part__order'))
+    altre = bool(limite) and len(agg) > limite
+    agg = agg[:limite] if limite else agg
+    righe = []
+    for a in agg:
+        righe.append({
+            'id': str(a['line__document_part_id']), 'parte': a['line__document_part_id'],
+            'documento': a['line__document_part__document_id'],
+            'registro': _nome_breve(a['line__document_part__document__name']),
+            'pagina': a['line__document_part__order'] + 1, 'righe': a['n'],
+            'modello': 'Oracolo', 'chi': a['chi'] or '',
+            'lette': a['piene'], 'vuote': a['n'] - a['piene'],
+            'quando': f"{a['ultimo']:%d/%m %H:%M}" if a['ultimo'] else '',
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                          {'k': 'righe', 'n': 'Righe', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'chi', 'n': 'Chi ha incollato'}],
+        'colonne_output': [{'k': 'lette', 'n': 'Lette', 'cls': 'num'}, {'k': 'vuote', 'n': 'Vuote', 'cls': 'num'},
+                           {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+def _righe_camp(user, docs, opz):
+    from goocr_claude.models import Lavoro
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = Lavoro.objects.filter(tipo='campagna').order_by('-inizio')
+    lavori = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(lavori) > limite
+    lavori = lavori[:limite] if limite else lavori
+    righe = []
+    for l in lavori:
+        msg = (l.messaggio or '').strip().splitlines()
+        righe.append({
+            'id': str(l.pk), 'riferimento': l.riferimento or str(l.pk), 'comune': l.comune or '',
+            'utente': l.utente or '', 'stato': dict(Lavoro.STATI).get(l.stato, l.stato),
+            'messaggio': (msg[-1][:160] if msg else ''), 'quando': f"{l.inizio:%d/%m %H:%M}",
+        })
+    return {
+        'colonne_input': [{'k': 'riferimento', 'n': 'Campagna'}, {'k': 'comune', 'n': 'Comune'}],
+        'colonne_parametri': [{'k': 'utente', 'n': 'Utente'}],
+        'colonne_output': [{'k': 'stato', 'n': 'Stato'}, {'k': 'messaggio', 'n': 'Messaggio', 'cls': 'muted'},
+                           {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+FORNITORI['orac'] = _righe_orac
+CONTEGGI['orac'] = _conteggi_orac
+FORNITORI['camp'] = _righe_camp
+CONTEGGI['camp'] = _conteggi_vuoti
