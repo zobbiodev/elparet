@@ -218,3 +218,28 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - Da verificare: `llen segment` cresce quando l'autopilota accoda; in `default` passano conversioni e segmentazioni
   vecchie insieme. Non ancora osservato: nessuna segmentazione nuova è stata accodata dopo il cambio.
 - La concorrenza 2 resta ferma.
+
+## Per Fable: CPU e GPU segnate male, problema ciclico (17/11/2026)
+**Sintomo.** Il registro e le statistiche dicono «GPU» per lavori che sono girati su CPU, e viceversa. Succede da
+tempo, più di 20 volte; ogni correzione ne ha sistemata una parte.
+
+**Causa.** Il sistema scrive due cose diverse con lo stesso nome:
+1. il tag di **scelta** («dispositivo cuda:0 (automatico: scheda video libera)»), scritto all'avvio del lavoro
+   da `gpu.py`: dice cosa era *permesso*;
+2. il dispositivo **reale**, cioè quello che kraken ha ricevuto (`config=gpu|cpu`) o quello registrato a fine lavoro
+   («tra eseguita su gpu|cpu»).
+In modalità automatica la trascrizione sceglie `cuda` ma resta su CPU (la patch sul riconoscimento agisce solo se
+la fase è su «gpu»). Chi leggeva il tag di scelta riportava «GPU» per lavori CPU. Il problema si ripresentava perché
+ogni modulo (`fase.py`, `storico.py`) faceva il suo parser, con regole diverse, e il ripiego sul tag restava.
+
+**Soluzione definitiva (ora).**
+- `goocr_claude/dispositivo.py`: `reale(metodo, messaggi)` è l'unico punto che decide GPU, CPU o «non registrato».
+  Non usa mai il tag di scelta. Indicizzazione e pulizia: sempre CPU.
+- `fase.py` e `storico.py` lo chiamano; non hanno più parser propri né ripiego sul tag.
+- `strumenti/test_dispositivo.py`: otto casi, incluso quello che prima dava «GPU» (automatico, senza esecuzione).
+  Eseguito: tutti OK.
+- Dove il dato manca (lavori prima del 17/11), la colonna dice «non registrato»: non si indovina.
+
+**Da verificare.** Il registro su `/goocr/claude/fase/tra/` deve mostrare GPU o CPU solo per i lavori nuovi, e
+«non registrato» per i vecchi. La sintassi del JavaScript non è stata verificata: `node` non è né nel container
+né sull'host.

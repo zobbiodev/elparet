@@ -10,6 +10,8 @@ import re
 from datetime import timedelta
 
 from django.http import JsonResponse
+
+from .dispositivo import reale
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -96,8 +98,6 @@ def confronto_dispositivi(giorni=14, ore=None):
     qs = (TaskReport.objects.filter(workflow_state=3, done_at__gte=da, started_at__isnull=False,
                                     method__in=['core.tasks.segment', 'core.tasks.transcribe', 'goocr_claude.indicizza', 'goocr_claude.pulizia'])
           .values_list('method', 'started_at', 'done_at', 'messages'))
-    rx = re.compile(r'goocr: dispositivo (\S+)')
-    rx_tra = re.compile(r'goocr: tra eseguita su (gpu|cpu)')
     rx_fasi = re.compile(r'goocr: tempi rete=([\d.]+) s vettorizzazione=([\d.]+) s pagine=(\d+)(?: memoria=(\d+) MB)?')
     rx_memoria = re.compile(r'memoria=(\d+) MB')
     for metodo, inizio, fine, msg in qs.iterator():
@@ -106,30 +106,14 @@ def confronto_dispositivi(giorni=14, ore=None):
         durata = (fine - inizio).total_seconds()
         if not 0 < durata < 1200:          # oltre 20 minuti: lavori sospesi, non misurano la fase
             continue
-        if metodo.endswith('indicizza') or metodo.endswith('pulizia'):
-            dispositivo = 'CPU'
-        elif metodo.endswith('transcribe'):
-            # dispositivo reale (scritto da gpu.dopo); il tag «dispositivo» è la scelta, non l'esecuzione
-            m = rx_tra.search(msg or '')
-            dispositivo = m.group(1).upper() if m else 'non registrato'
-        else:
-            m = rx.search(msg or '')
-            if not m:
-                continue
-            dispositivo = nome_dispositivo(m.group(1))
+        dispositivo = reale(metodo, msg)          # mai il tag di scelta: vedi dispositivo.py
         dati.setdefault((metodo.rsplit('.', 1)[-1], dispositivo), []).append(durata)
         # sottofasi della segmentazione: rete neurale (GPU o CPU) e vettorizzazione (CPU), per pagina
         m2 = rx_fasi.search(msg or '')
         if m2 and metodo.endswith('segment'):
             pagine = max(1, int(m2.group(3)))
-            # dispositivo reale della rete: quello che kraken ha ricevuto (config=), non il tag del lavoro
-            if 'config=gpu' in msg or 'corretta su gpu' in msg:
-                dev_rete = 'GPU'
-            elif 'config=cpu' in msg:
-                dev_rete = 'CPU'
-            else:
-                dev_rete = None          # lavori senza il dispositivo reale: non si sa dove hanno girato
-            if dev_rete:
+            dev_rete = reale(metodo, msg)        # GPU o CPU come l'ha ricevuto kraken; altrimenti non registrato
+            if dev_rete in ('GPU', 'CPU'):
                 dati.setdefault(('rete', dev_rete), []).append(float(m2.group(1)) / pagine)
             dati.setdefault(('vettorizzazione', 'CPU'), []).append(float(m2.group(2)) / pagine)
     return sorted((metodo, disp, len(v), round(statistics.median(v), 1)) for (metodo, disp), v in dati.items())
@@ -173,16 +157,15 @@ def righe_al_secondo(ore=24):
     from reporting.models import TaskReport
     da = timezone.now() - timedelta(hours=ore)
     lavori = []
-    rx = re.compile(r'goocr: tra eseguita su (gpu|cpu)')
     for part, inizio, fine, msg in (TaskReport.objects
             .filter(method='core.tasks.transcribe', workflow_state=3, done_at__gte=da, started_at__isnull=False,
                     document_part__isnull=False)
             .values_list('document_part_id', 'started_at', 'done_at', 'messages').iterator()):
         durata = (fine - inizio).total_seconds()
-        m = rx.search(msg or '')
-        if not m or not 0 < durata < 1200:
+        disp = reale('core.tasks.transcribe', msg)
+        if disp not in ('GPU', 'CPU') or not 0 < durata < 1200:
             continue
-        lavori.append((part, m.group(1).upper(), durata))
+        lavori.append((part, disp, durata))
     conteggi = {}
     ids = list({p for p, _, _ in lavori})
     for i in range(0, len(ids), 5000):
