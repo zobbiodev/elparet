@@ -127,7 +127,9 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
   Dettagli in `SPECIFICHE.md` F.
 - Rete locale: la porta 8080 è già inoltrata da Windows (`netsh portproxy` 0.0.0.0:8080 → 127.0.0.1:8080) e aperta
   nel firewall (regola «elParet 8080»). Dai dispositivi in Wi-Fi: `http://<IP-WIFI>:8080/` (IP Wi-Fi del PC
-  Windows; l'IP Ethernet <IP-ETHERNET> non è attivo). Provato da Windows: raggiungibile. L'IP può cambiare
+  Windows; l'IP Ethernet <IP-ETHERNET> non è attivo). ATTENZIONE: il portproxy deve puntare all'IP di WSL (<IP-WSL>), non a
+  127.0.0.1 (si rimanda a se stesso: ERR_EMPTY_RESPONSE, successo il 17/11). Dopo ogni riavvio di WSL l'IP cambia:
+  rilanciare come amministratore `strumenti/rete_windows.ps1`. Provato da Windows: raggiungibile. L'IP Wi-Fi può cambiare
   con il DHCP: fissarlo nel router o usare `http://eos.local:8080/` (mDNS) dai telefoni e tablet.
 - Pagina per gli aiutanti: `/goocr/claude/lavora/` (trascrizione nel browser con ONNX): mostra il dispositivo usato
   (WebGPU se c'è, altrimenti processore), casella «solo processore», righe al secondo; corretto il salvataggio
