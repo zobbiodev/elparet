@@ -541,13 +541,31 @@ def prova_json(request):
 
 
 # ---------------------------------------------------------------- pagina
-def _preferito(nome_file):
+def _preferito(nome_file, origine=''):
     import os
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), nome_file), encoding='utf-8') as f:
-            return 'javascript:' + urllib.parse.quote(f.read(), safe='')
+            return 'javascript:' + urllib.parse.quote(f.read().replace('__ELPARET__', origine), safe='')
     except OSError:
         return '#'
+
+
+def _modulo(nome_file):
+    import os
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), nome_file), encoding='utf-8') as f:
+        return f.read()
+
+
+@login_required
+def ricevi(request):
+    """La finestra che riceve dal preferito (sul sito Antenati) le pagine dei registri e le carica sul server con la sessione dell'utente."""
+    from .ui import guscio
+    corpo = ('<div class="col"><div class="row wrap" style="gap:10px"><h1 style="margin:0">Ricevo da Antenati</h1><span class="grow"></span>'
+             '<span class="small muted">in coda dal Catalogo: <b id="rx-coda-n">0</b></span></div>'
+             '<div class="card flat" style="padding:10px 14px"><div id="rx-stato" class="small"></div><div id="rx-tot" class="small muted" style="margin-top:4px"></div>'
+             '<div class="small" id="rx-log" style="max-height:340px;overflow:auto;margin-top:8px"></div></div>'
+             '<div class="small muted">Lascia aperta questa finestra mentre il preferito scarica. I registri completi finiscono come zip nel lotto: poi apri il <a href="/lotto/">Lotto</a> e importa.</div></div>')
+    return guscio(request, 'Ricevo da Antenati', 'scarico', corpo, _modulo('ricevi_da_antenati.js'))
 
 
 def _modulo(nome_file):
@@ -560,8 +578,9 @@ def _modulo(nome_file):
 def pagina(request):
     from .ui import guscio
     s = _sommario()
-    corpo = PAGINA_HTML.replace('%PREF_RACCOGLI%', _preferito('raccogli_catalogo_antenati.js')).replace('%PREF_SCARICA%', _preferito('scarica_registri_antenati.js'))
-    js = JS.replace('%SCARICO_JS%', _modulo('scarica_nel_server.js')).replace('%INIZIALE%', json.dumps('catalogo' if s['totale'] else 'raccolta')).replace('%PORTALE%', PORTALE)
+    origine = request.build_absolute_uri('/')[:-1]
+    corpo = PAGINA_HTML.replace('%PREF_RACCOGLI%', _preferito('raccogli_catalogo_antenati.js')).replace('%PREF_SCARICA%', _preferito('scarica_registri_antenati.js', origine))
+    js = JS.replace('%INIZIALE%', json.dumps('catalogo' if s['totale'] else 'raccolta')).replace('%PORTALE%', PORTALE)
     return guscio(request, 'Antenati', 'scarico', corpo, js)
 
 
@@ -576,12 +595,13 @@ PAGINA_HTML = r"""
 
 <div id="s-installa" class="an-s">
 <div class="card flat" style="padding:12px 14px;max-width:980px;border-left:4px solid var(--p)">
-<b>Metodo diretto: niente da installare</b>
-<ol class="small" style="margin:6px 0 0 18px;line-height:1.55"><li>Nella scheda <b>Catalogo</b> filtra per località (per esempio <i>Castro</i>) e scegli le righe, anche tutte con la casella in alto.</li>
-<li>Premi <b>Scarica nel server</b>. Il tuo browser legge le immagini dal portale, come se aprissi il registro, e le manda a elParet una pagina alla volta.</li>
-<li>Quando un registro è completo, elParet compone lo zip nel lotto, con archivio e fondo veri. Poi apri il <a href="/lotto/">Lotto</a> e importa.</li></ol>
-<div class="small muted" style="margin-top:6px">Lascia aperta la pagina mentre scarica; puoi fermare e riprendere, le pagine già ricevute non si riscaricano. Se il portale non lascia leggere i file
-da questa pagina, il pannello lo dice e resta il preferito «Scarica registri» qui sotto.</div></div>
+<b>Come scaricare un comune dentro elParet</b>
+<ol class="small" style="margin:6px 0 0 18px;line-height:1.55"><li>Nel <b>Catalogo</b> filtra per località (per esempio <i>Castro</i>), scegli le righe (anche tutte con la casella in alto) e premi <b>Metti in coda per lo scarico</b>.</li>
+<li>Apri <b>antenati.cultura.gov.it</b>, clicca il preferito <b>Scarica registri</b> e premi <b>Collega elParet</b>: si apre una finestra di elParet che resta aperta.</li>
+<li>Nel pannello compaiono i registri in coda: premi <b>Scarica tutti</b>. Le pagine vanno direttamente a elParet, senza zip nei Download.</li>
+<li>A registro completo elParet compone lo zip nel lotto, con archivio e fondo veri. Poi apri il <a href="/lotto/">Lotto</a> e importa.</li></ol>
+<div class="small muted" style="margin-top:6px">Il preferito lavora sul sito Antenati (l'unico che il server dei file accetta) e passa le pagine a elParet con un messaggio tra finestre: non serve altro.
+Può fermarsi e riprendere: le pagine già ricevute non si riscaricano. Se il browser blocca la finestra, consenti i popup per Antenati.</div></div>
 <div class="card flat" style="padding:12px 14px;max-width:980px">
 <b>Perché serve un preferito</b>
 <p class="small" style="margin:4px 0 8px">L'elenco dei registri può leggerlo il server da solo (scheda <b>Raccolta dal portale</b>). I preferiti servono per lavorare dal tuo browser,
@@ -656,14 +676,9 @@ e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cos
 <span class="muted" id="f-sel">Nessuna riga scelta.</span>
 <button class="btn btn-o btn-s" id="f-link" disabled>Copia i link</button>
 <button class="btn btn-o btn-s" id="f-man" disabled title="Apre la pagina di ciascun registro scelto sul portale e salva il link diretto di scarico">Ricava i link di scarico</button><span class="small muted" id="f-man-i"></span>
-<button class="btn btn-f btn-s" id="f-scarica" disabled title="Il tuo browser scarica i registri scelti dal portale e li manda a elParet: finiscono come zip nel lotto">Scarica nel server</button>
+<button class="btn btn-f btn-s" id="f-scarica" disabled title="Mette le righe scelte in coda: poi il preferito «Scarica registri» sul sito Antenati le scarica e le manda a elParet">Metti in coda per lo scarico</button>
 <button class="btn btn-f btn-s" id="f-coda" disabled title="Un file da dare al preferito «Scarica registri» (pulsante Importa)">Prepara la coda di scarico</button>
 <button class="btn btn-o btn-s" id="f-tutti" style="display:none">Tutte le righe</button></div></div>
-<div class="card flat" id="f-sc" style="display:none;padding:10px 14px">
-<div class="row wrap" style="gap:10px;align-items:center"><b>Scarico nel server</b><span class="small" id="f-sc-i"></span><span class="grow"></span>
-<a class="btn btn-o btn-s" id="f-sc-lotto" href="/lotto/" style="display:none">Apri il Lotto</a><button class="btn btn-o btn-s" id="f-sc-stop">Ferma</button></div>
-<div class="prog" style="margin:6px 0"><div id="f-sc-bar" style="width:0"></div></div>
-<div class="small" id="f-sc-log" style="max-height:160px;overflow:auto"></div></div>
 <div class="card flat" id="t-cat"></div></div>
 
 <div id="s-importa" class="an-s" style="display:none">
@@ -696,7 +711,6 @@ e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cos
 """
 
 JS = r"""
-%SCARICO_JS%
 (function(){
 function el(i){return document.getElementById(i)}
 function esc(s){return ELP.esc(s)}
@@ -723,7 +737,7 @@ function colonneCat(){return ELP.tre([
  {k:'manifest',n:'Link di scarico',html:function(r){return r.manifest?'<a class="ap" target="_blank" rel="noopener" href="'+esc(r.manifest)+'" title="'+esc(r.manifest)+'">⬇ manifest</a>':'<span class="muted">da ricavare</span>'}}],
  {localita:'in',titolo:'in',segnatura:'in',fondo:'in',conservato:'in',tipo:'par',anni:'par'})}
 function filtri(){var p=new URLSearchParams();[['localita','f-loc'],['tipo','f-tipo'],['anno_da','f-da'],['anno_a','f-a'],['stato','f-stato'],['q','f-q']].forEach(function(x){var v=el(x[1]).value.trim();if(v)p.set(x[0],v)});return p}
-function selezione(){var r=tabCat?tabCat.scelte():[];el('f-sel').textContent=r.length?r.length+' righe scelte.':'Nessuna riga scelta.';el('f-link').disabled=el('f-coda').disabled=el('f-man').disabled=!r.length;if(!scarico)el('f-scarica').disabled=!r.length;return r}
+function selezione(){var r=tabCat?tabCat.scelte():[];el('f-sel').textContent=r.length?r.length+' righe scelte.':'Nessuna riga scelta.';el('f-link').disabled=el('f-coda').disabled=el('f-man').disabled=el('f-scarica').disabled=!r.length;return r}
 function catalogo(){var p=filtri();p.set('limite',limite);el('f-info').textContent='carico…';
  fetch('/goocr/claude/antenati/catalogo.json?'+p,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){caricati.cat=1;
   var s=d.sommario,t=Object.keys(s.tipi).map(function(k){return k+' '+s.tipi[k]}).join(' · ');
@@ -752,28 +766,12 @@ el('f-man').onclick=function(){if(ricavando)return;var righe=selezione().filter(
  if(righe.length>50&&!confirm('Aprire '+righe.length+' pagine del portale, una alla volta con pausa (circa '+Math.round(righe.length*2.4/60)+' minuti)? Lascia questa pagina aperta.'))return;
  ricavando=true;el('f-man').disabled=true;
  ricavaLink(righe,function(t){el('f-man-i').textContent=t},function(e){ricavando=false;el('f-man').disabled=false;el('f-man-i').textContent=(e.motivo?e.motivo+' · ':'Fatto: ')+e.fatti+' link ricavati.';if(tabCat)tabCat.disegna()})};
-/* scarico nel server, dal browser: manifest e immagini dal portale, pagina per pagina verso elParet (scarica_nel_server.js) */
-var scarico=null;
-function logS(t,err){var d=document.createElement('div');if(err)d.style.color='#d93025';d.textContent=t;var l=el('f-sc-log');l.appendChild(d);l.scrollTop=l.scrollHeight}
-el('f-scarica').onclick=function(){if(scarico)return;var righe=selezione();if(!righe.length)return;
- if(!confirm('Scaricare '+righe.length+' registri nel server?\n\nIl tuo browser legge le immagini dal portale e le manda a elParet, una pagina alla volta (circa 3-4 secondi a pagina). Lascia questa pagina aperta: si può fermare e riprendere, le pagine già ricevute non si riscaricano.'))return;
- scarico={stop:false};var box=el('f-sc');box.style.display='';el('f-sc-log').innerHTML='';el('f-sc-stop').disabled=false;el('f-scarica').disabled=true;
- var ok=0,err=0,pag=0,t0=Date.now(),info=function(t){el('f-sc-i').textContent=t};
- var chiudi=function(msg){scarico=null;el('f-scarica').disabled=false;el('f-sc-stop').disabled=true;el('f-sc-bar').style.width='0';info(msg);if(tabCat)tabCat.disegna();caricati.sca=0};
- window.onbeforeunload=function(){return scarico?'Lo scarico è in corso.':undefined};
- ricavaLink(righe,info,function(e){
-  if(e.motivo){logS(e.motivo,true)}
-  var pronte=righe.filter(function(r){return r.manifest});
-  if(!pronte.length){chiudi('Nessun registro ha il link di scarico: non posso proseguire.');return}
-  window.ScaricoServer.tutti(pronte,{base:'/goocr/claude/antenati/registro/',csrf:ELP.csrf(),fermare:function(){return scarico&&scarico.stop},
-   inizia:function(r,i,n){info('Registro '+(i+1)+' di '+n+': '+(r.titolo||r.ark)+' · '+(r.localita||''));el('f-sc-bar').style.width=Math.round(100*i/n)+'%'},
-   progresso:function(f,tot,by,n){var sec=(Date.now()-t0)/1000;info('Registro: pagina '+f+' di '+tot+' · '+(by/1048576).toFixed(1)+' MB in questo registro');el('f-sc-bar').style.width=Math.round(100*f/tot)+'%';pag++},
-   finito:function(r,x){ok++;logS((x.gia?'già presente: ':'✓ ')+(x.zip||r.titolo)+(x.fermato?' (interrotto)':'')+(x.pagine?' · '+x.pagine+' pagine':''))},
-   errore:function(r,x){err++;logS('✗ '+(r.titolo||r.ark)+': '+x.message,true)},
-   abbandona:function(x){logS('Mi fermo: '+x.message+(x.tipo==='rete'||x.tipo==='http403'?'. Il portale non lascia leggere i file da questa pagina: usa il preferito «Scarica registri» (scheda Come si installa).':''),true)}})
-  .then(function(){var min=Math.round((Date.now()-t0)/60000);chiudi((scarico&&scarico.stop?'Fermato. ':'Finito. ')+ok+' registri nel server'+(err?', '+err+' con errori':'')+' · '+pag+' pagine in '+min+' min. Per importarli apri il Lotto.');el('f-sc-lotto').style.display=''})
-  .catch(function(x){logS('Errore: '+x.message,true);chiudi('Interrotto.')})})};
-el('f-sc-stop').onclick=function(){if(scarico){scarico.stop=true;el('f-sc-i').textContent='Mi fermo alla fine della pagina in corso…'}};
+/* coda per lo scarico: le righe scelte restano nel browser (localStorage) e la finestra «ricevi» le consegna al preferito sul sito Antenati */
+var CODA='elp_coda_scarico';
+el('f-scarica').onclick=function(){var r=selezione();if(!r.length)return;
+ var coda=r.map(function(x){return {ark:x.ark,tit:x.titolo,seg:x.segnatura,fondo:x.fondo,conservato:x.conservato,localita:x.localita}});
+ try{localStorage.setItem(CODA,JSON.stringify(coda))}catch(e){el('f-man-i').textContent='Il browser non permette di salvare la coda: usa «Prepara la coda di scarico».';return}
+ el('f-man-i').innerHTML='<b>'+coda.length+' registri in coda.</b> Ora apri <a href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Antenati</a>, clicca il preferito «Scarica registri» e premi «Collega elParet».'};
 el('f-link').onclick=function(){var t=selezione().map(function(r){return r.link}).join('\n');
  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(function(){el('f-info').textContent='Link copiati.'});else prompt('Copia con Ctrl+C:',t)};
 el('f-coda').onclick=function(){var r=selezione();if(!r.length)return;
