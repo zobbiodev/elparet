@@ -92,7 +92,7 @@ services:
       # thread per processo: con 1 sola la segmentazione su CPU (quando la GPU è occupata) usa un core solo
       - OMP_NUM_THREADS=${OMP_THREADS_MAIN:-4}
       - GOOCR_PROFILA=${GOOCR_PROFILA:-0}
-    command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q default -c ${CELERY_MAIN_CONC:-2} --max-tasks-per-child=10"
+    command: "celery -A escriptorium worker -l INFO -E -Ofair --prefetch-multiplier 1 -Q default -c ${CELERY_MAIN_CONC:-2} --max-tasks-per-child=3"
 
   celery-live:
     restart: unless-stopped
