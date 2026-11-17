@@ -159,7 +159,10 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   del firewall Hyper-V per WSL, `wsl --shutdown`, `docker compose up -d`, verifica `localhost:8080` e l'IP del PC.
   Dopo: la rete locale usa l'IP del PC Windows, senza inoltri da rifare a ogni riavvio.
 - `strumenti/rete_mirrored_annulla.ps1`: torna indietro (ripristina `.wslconfig`, rifà l'inoltro con `rete_windows.ps1`).
-- Non provata su questa macchina: se Docker in WSL desse problemi di rete in mirrored, annullare.
+- PROVATA il 17/11 e ANNULLATA: la rete era mirrored (WSL con <IP-WIFI>) ma `localhost:8080` da Windows non ha
+  risposto in 3 minuti; non si sa se per lentezza del web a freddo o perché Windows non vede la porta di Docker in
+  mirrored. Lo script ora aspetta 10 minuti e distingue i due casi (controllo da dentro WSL). Stato attuale: inoltro
+  classico, funzionante. Riprovare solo con calma, o restare così (`rete_windows.ps1` dopo ogni riavvio di WSL).
 
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
