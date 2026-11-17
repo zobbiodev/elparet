@@ -224,7 +224,7 @@ function ElTab(box,o){
   for(var i=0;i<nfz&&i<ths.length;i++){lefts.push(Math.floor(x));x+=Math.max(ths[i].getBoundingClientRect().width,cs[i]?cs[i].getBoundingClientRect().width:0)}
   [].forEach.call(box.querySelectorAll(':scope>table>thead>tr,:scope>table>tbody>tr'),function(tr){var c=tr.children;if(tr.classList.contains('gr')||c.length<nfz||(c[0].colSpan||1)>1)return;
    for(var i=0;i<lefts.length;i++){c[i].classList.add('fz');c[i].style.left=lefts[i]+'px';c[i].classList.toggle('fzl',i===lefts.length-1)}})}
- addEventListener('resize',function(){altezza();fissa()});
+ addEventListener('resize',function(){altezza();if(o.gruppi)larghezze();fissa()});
  var val=function(r,k){return r[k]==null?'':String(r[k])};
  var tipo={};o.cols.forEach(function(c){tipo[c.k]=c.tipo||''});
  var chiave=function(k,v){return tipo[k]==='data'?v.split('/').reverse().join('-'):v};
@@ -233,20 +233,34 @@ function ElTab(box,o){
  this.righe=[];this.visibili=[];this.aperta=null;this.scelti={};
  /* larghezze delle colonne (solo registri a gruppi): misurate la prima volta, poi trascinabili dal bordo
     dell'intestazione; ricordate nel browser. Il testo che non ci sta si tronca con i puntini, non va a capo. */
- var chiaveLarg='eltab-larg:'+(o.chiave||location.pathname);
- var larg={};try{larg=JSON.parse(localStorage.getItem(chiaveLarg))||{}}catch(e){larg={}}
+ var chiaveLarg='eltab-man:'+(o.chiave||location.pathname);
+ /* manuali: solo le colonne che l'utente ha trascinato, ricordate nel browser. Le altre prendono la larghezza del
+    loro contenuto e si allargano o restringono per riempire la finestra: niente spazio vuoto. */
+ var manuali={};try{manuali=JSON.parse(localStorage.getItem(chiaveLarg))||{}}catch(e){manuali={}}
+ var larg={};
  function chiaviColonne(){return (o.scelta?['_sel']:[]).concat(o.cols.map(function(c){return c.k})).concat(o.azioni?['_az']:[])}
- function larghezze(){var tb=box.querySelector('table');if(!tb)return;var keys=chiaviColonne(),hc=box.querySelectorAll('thead tr:last-child>th'),fr=box.querySelector('tbody tr');
-  keys.forEach(function(k,i){if(larg[k]==null){var a=hc[i]?hc[i].scrollWidth:0,b=fr&&fr.children[i]?fr.children[i].scrollWidth:0;larg[k]=Math.min(Math.max(a,b)+16,700)}});
+ function larghezze(){var tb=box.querySelector('table');if(!tb)return;var keys=chiaviColonne(),hc=box.querySelectorAll('thead tr:last-child>th'),righe=tb.querySelectorAll('tbody tr');
+  tb.querySelectorAll('colgroup').forEach(function(c){c.remove()});tb.style.tableLayout='auto';tb.style.width='auto';
+  /* larghezza naturale: intestazione o contenuto delle prime 80 righe, la più larga */
+  var nat={};keys.forEach(function(k,i){var m=hc[i]?hc[i].getBoundingClientRect().width:0;
+   for(var r=0;r<righe.length&&r<80;r++){var td=righe[r].children[i];if(td)m=Math.max(m,td.getBoundingClientRect().width)}nat[k]=Math.ceil(m)+2});
+  var W=box.clientWidth,fisse=0,libere=0;
+  keys.forEach(function(k){if(manuali[k]!=null)fisse+=manuali[k];else libere+=nat[k]});
+  var f=libere>0?(W-fisse)/libere:1;
+  keys.forEach(function(k){larg[k]=manuali[k]!=null?manuali[k]:Math.max(40,Math.floor(nat[k]*f))});
+  var somma=keys.reduce(function(t,k){return t+larg[k]},0);
+  /* se il minimo porta fuori dallo schermo, si toglie dalle colonne libere più larghe (fino a 40 px) */
+  var libereK=keys.filter(function(k){return manuali[k]==null});
+  for(var g=0;g<300&&somma>W;g++){var mx=null;libereK.forEach(function(k){if(larg[k]>40&&(mx==null||larg[k]>larg[mx]))mx=k});if(mx==null)break;var taglio=Math.min(somma-W,larg[mx]-40);larg[mx]-=taglio;somma-=taglio}
   tb.insertAdjacentHTML('afterbegin','<colgroup>'+keys.map(function(k){return '<col data-k="'+k+'" style="width:'+larg[k]+'px">'}).join('')+'</colgroup>');
-  tb.style.tableLayout='fixed';
+  tb.style.tableLayout='fixed';tb.style.width=somma+'px';
   hc.forEach(function(th,i){if(keys[i]&&!th.querySelector('.rz')){var z=document.createElement('span');z.className='rz';z.dataset.rz=keys[i];th.appendChild(z)}})}
  var trascina=null;
  box.addEventListener('mousedown',function(e){var z=e.target.closest&&e.target.closest('.rz');if(!z)return;e.preventDefault();e.stopPropagation();
   var k=z.dataset.rz,col=box.querySelector('col[data-k="'+k+'"]');trascina={k:k,col:col,x:e.clientX,w:larg[k]||col.offsetWidth};z.classList.add('on')});
- addEventListener('mousemove',function(e){if(!trascina)return;var w=Math.max(40,trascina.w+e.clientX-trascina.x);larg[trascina.k]=w;trascina.col.style.width=w+'px'});
+ addEventListener('mousemove',function(e){if(!trascina)return;var w=Math.max(40,trascina.w+e.clientX-trascina.x);larg[trascina.k]=w;manuali[trascina.k]=w;trascina.col.style.width=w+'px'});
  addEventListener('mouseup',function(){if(!trascina)return;var z=box.querySelector('.rz.on');if(z)z.classList.remove('on');trascina=null;
-  try{localStorage.setItem(chiaveLarg,JSON.stringify(larg))}catch(e){}fissa()});
+  try{localStorage.setItem(chiaveLarg,JSON.stringify(manuali))}catch(e){}fissa()});
  /* v13 (R2): si disegnano solo le righe viste; altre se si scorre in fondo */
  var BLOCCO=o.blocco||200,limite=BLOCCO;
  function piuRighe(){if(limite>=self.visibili.length)return;var vicino=(box.scrollHeight-box.scrollTop-box.clientHeight<400)||(box.getBoundingClientRect().bottom<innerHeight+400);
