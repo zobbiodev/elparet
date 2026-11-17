@@ -532,7 +532,7 @@ def prova_json(request):
     except Exception as e:
         return JsonResponse({'codice': None, 'messaggio': f'nessun collegamento: {e}'})
     if codice == 200:
-        msg = 'il portale risponde al server di elParet: la scheda «Raccolta dal portale» può leggere l\'elenco da sola'
+        msg = 'il portale risponde al server: l\'elenco dei registri si può leggere da qui. Le immagini no: il server dei file (dam-antenati) rifiuta il server con 403, si scaricano dal browser'
     elif codice in (403, 429):
         msg = 'il portale rifiuta i collegamenti dal server: usa il preferito «Raccogli catalogo» nel browser'
     else:
