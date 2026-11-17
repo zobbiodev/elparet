@@ -286,3 +286,8 @@ ogni modulo (`fase.py`, `storico.py`) faceva il suo parser, con regole diverse, 
 **Da verificare.** Il registro su `/goocr/claude/fase/tra/` deve mostrare GPU o CPU solo per i lavori nuovi, e
 «non registrato» per i vecchi. La sintassi del JavaScript non è stata verificata: `node` non è né nel container
 né sull'host.
+
+## Registri delle altre fasi (17/11/2026) — in corso
+- Fase 10 Indicizzazione (`goocr_claude/fasi_altre.py`, chiave `ind`): fatto. Unità pagina; INPUT registro, pagina,
+  righe, tipo di pagina; PARAMETRI regola (tipo del registro), dispositivo, durata; OUTPUT esito, eventi, avvisi,
+  corretti a mano, quando. Verificato: 236 pagine in 0,17 s.

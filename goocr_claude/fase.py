@@ -291,6 +291,9 @@ FORNITORI['tra'] = _righe_tra
 CONTEGGI['tra'] = _conteggi_tra
 LIVELLI['tra'] = [('riga', 'Riga'), ('pagina', 'Pagina')]
 
+# registri delle altre fasi (fasi_altre.py); in fondo al file perché usa i nomi definiti sopra
+from . import fasi_altre  # noqa: E402,F401
+
 
 # ---------------------------------------------------------------- viste
 
