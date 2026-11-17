@@ -221,6 +221,13 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   col campo nuovo in database e il modello vecchio nel worker ogni passo falliva con «null value in column manifest»). E MAI cancellare
   `RegistroAntenati` per ripulire dopo una prova senza controllare prima `RaccoltaAntenati`: il 17/11 ho cancellato 9.000 righe di una
   raccolta della Lombardia in corso (ripresa dall'inizio dell'archivio).
+- **Lo scarico delle immagini dal server NON funziona** (provato il 17/11 con `scarica_lista.py` su un registro di Castro): la pagina del
+  registro risponde, ma manifest e immagini stanno su `dam-antenati.cultura.gov.it`, dietro Cloudflare, che dà 403 al server anche con
+  il client dichiarato. Non aggirare il blocco. Le immagini si scaricano solo dal browser dell'utente (preferito «Scarica registri»):
+  Catalogo -> «Prepara la coda di scarico» -> preferito, Importa, «Scarica tutti» -> zip nei Download -> Caricamento -> Lotto.
+  Possibile accorciamento (non fatto, serve il consenso del proprietario): montare in sola lettura la cartella Download di Windows nel
+  container web e aggiungere «Prendi gli zip dai Download» + avvio del lotto in un clic. `scarica_lista.py` e il modulo «Metti tutti in
+  coda» di Caricamento sono quindi inutilizzabili per le immagini.
 - «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
