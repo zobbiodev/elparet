@@ -291,3 +291,7 @@ né sull'host.
 - Fase 10 Indicizzazione (`goocr_claude/fasi_altre.py`, chiave `ind`): fatto. Unità pagina; INPUT registro, pagina,
   righe, tipo di pagina; PARAMETRI regola (tipo del registro), dispositivo, durata; OUTPUT esito, eventi, avvisi,
   corretti a mano, quando. Verificato: 236 pagine in 0,17 s.
+- Fase 7 Pulizia (`fasi_altre.py`, chiave `pul`): fatto. Unità pagina; INPUT registro, pagina, linee prima, ritaglio
+  salvato; PARAMETRI opzioni del progetto (ritaglio, strisce), dispositivo, durata; OUTPUT esito (pulita / da rifare se
+  le opzioni sono cambiate / in coda / errore / da fare), linee dopo, quando. Verificato: 236 pagine in 0,09 s.
+  Da fare nel registro: «linee prima» è quelle attuali (non si conserva il numero prima della pulizia).
