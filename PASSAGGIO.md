@@ -213,6 +213,14 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   faccette; i nomi veri si vedono nella colonna «Conservato da» del catalogo). Pulsante «Lombardia» nella scheda Raccolta.
 - Corretto (17/11): il passo salvava anche `richiesta_stop` (cancellava il «Ferma» in una gara) e ricreava la riga se cancellata;
   ora `_salva` usa `update_fields`. Verificato con tre stop in momenti diversi.
+- **Link diretto di scarico** (campo `manifest`, migrazione 0016): è l'indirizzo IIIF `dam-antenati.cultura.gov.it/antenati/containers/<codice>/manifest`;
+  il codice non si ricava dall'ark e NON compare tra i risultati di ricerca, solo nella pagina del singolo registro. Quindi non lo si
+  raccoglie in massa (235.000 richieste in più): nel Catalogo, «Ricava i link di scarico» apre la pagina dei registri scelti (5 per
+  chiamata, pausa 1,2 s) e lo salva; CSV e coda di scarico lo includono.
+- **Attenzione per chi lavora sul catalogo**: dopo ogni modifica ai modelli va riavviato `celery-low-priority` (carica il modello all'avvio:
+  col campo nuovo in database e il modello vecchio nel worker ogni passo falliva con «null value in column manifest»). E MAI cancellare
+  `RegistroAntenati` per ripulire dopo una prova senza controllare prima `RaccoltaAntenati`: il 17/11 ho cancellato 9.000 righe di una
+  raccolta della Lombardia in corso (ripresa dall'inizio dell'archivio).
 - «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
