@@ -97,6 +97,9 @@ def installa():
                         _INFO['predict_r'] = 'corretta su gpu'
                 except Exception:
                     log.exception('goocr: correzione del dispositivo (riconoscimento) non riuscita')
+                # dispositivo effettivo, per la misura: gpu.dopo lo scrive nel TaskReport della trascrizione
+                from goocr_claude.gpu import ULTIMO
+                ULTIMO['tra'] = 'gpu' if getattr(config, 'accelerator', None) == 'gpu' else 'cpu'
                 return _r(self, im, segmentation, config, *a, **k)
             RecognitionTaskModel.predict = predict_r
     except Exception:

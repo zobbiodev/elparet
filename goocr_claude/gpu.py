@@ -18,6 +18,10 @@ MODI = ('auto', 'gpu', 'cpu')
 FASI = {'rete': '1a Rete neurale', 'vett': '1b Vettorizzazione (filtro Sato)', 'tra': '3 Trascrizione'}
 INFERENZA = ('segment', 'transcribe', 'recalculate_masks', 'forced_align')
 ADDESTRAMENTO = ('train', 'train_from_collection', 'segtrain', 'segtrain_from_collection')
+# Dispositivo reale dell'ultima trascrizione in questo processo, scritto da fasi_segmentazione.predict_r.
+# Il tag «dispositivo» dei messaggi dice cosa è stato SCELTO, non cosa è girato: in «auto» la trascrizione
+# sceglie cuda ma resta su CPU. Per misurare serve il dato reale (16/11, storico.confronto_dispositivi).
+ULTIMO = {}
 
 
 def _dispositivo_base():
@@ -96,6 +100,15 @@ def collega_segnali():
                     from django.utils import timezone
                     from .coerenza import segna
                     segna(part, trascritta_il=timezone.now())
+            except Exception:
+                pass
+        task_id = kwargs.get('task_id')
+        if task.name.endswith('transcribe') and task_id:
+            try:                                   # registra il dispositivo reale, letto da predict_r
+                from reporting.models import TaskReport
+                reale = ULTIMO.pop('tra', 'non registrato')
+                for r in TaskReport.objects.filter(task_id=task_id):
+                    r.append(f'goocr: tra eseguita su {reale}')
             except Exception:
                 pass
         try:
