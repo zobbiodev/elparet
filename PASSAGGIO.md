@@ -164,3 +164,21 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - Segmentazioni in `default`: 4.736, tutte in stato 0, dietro le trascrizioni. Non si sbloccano con la concorrenza.
   Opzioni: spostamento selettivo (sopra) oppure coda `segment` dedicata per i messaggi nuovi.
 - `CELERY_MAIN_CONC=1` (ripristinato). `CELERY_LIVE_CONC` non toccato.
+
+## Code ripulite (17/11/2026, ore 04:08 locali) — eseguito
+- Backup prima di tutto: `scratchpad/coda_backup_1794884828.json` (base64, ricostruibile con RPUSH nell'ordine salvato).
+  Contiene default 11.771 e live 11.168 messaggi al momento del backup.
+- `celery-main` fermato con `docker stop -t 600` (chiusura ordinata) e riavviato dopo.
+- Eseguito: `default` riscritta con 4.736 segmentazioni in stato 0 e **115 conversioni** (`core.tasks.convert`, senza
+  record in stato); 4.309 trascrizioni in stato 0 spostate in `live` (LPUSH, stesso ordine). Scartate in `default`
+  2.597 trascrizioni annullate (stato 4). In `live` scartate 3.036 trascrizioni annullate.
+- Le 115 conversioni sono state tenute: scartarle avrebbe perso lavoro reale. Quindi `default` ha 4.851 messaggi, non 4.736.
+- Verificato: `llen default` 4.851, `llen live` 12.391; nessun messaggio in coda cita il modello 13 (autopilota-20261113-2133);
+  le segmentazioni partono (circa 9 s ciascuna sul worker `default`).
+- Record di errore del 14/11 (78 segmentazioni, 3.118 trascrizioni, stato 2): lasciati come storia, non toccati.
+- Il modello non è stato rigenerato: le pagine saranno riaccodate dall'autopilota con il modello corrente.
+
+## Voce C.3 (da fare): coda dedicata `segment`
+- Dedicare una coda `segment` servita da `celery-main` (concorrenza da decidere con la memoria, vedi sopra), e
+  instradare le segmentazioni nuove lì (`CELERY_TASK_ROUTES` o `apply_async(queue='segment')` in `goocr_claude/`).
+  Così le segmentazioni non finiscono più dietro le trascrizioni in `default`. Le 4.736 già accodate sono ora in testa.
