@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
+from . import antenati_catalogo, addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
 
 def views_macchina(request):
     from django.core.cache import cache
@@ -42,7 +42,19 @@ urlpatterns = [
     path('riavvio/', riavvio.riavvio, name='goocr-riavvio'),
     path('storico/', storico.api, name='goocr-storico-api'),
     path('upload/', caricamento.upload, name='goocr-upload'),
-    path('antenati/', caricamento.antenati, name='goocr-antenati'),
+    path('antenati/', antenati_catalogo.pagina, name='goocr-antenati'),
+    path('antenati/catalogo.json', antenati_catalogo.catalogo_json),
+    path('antenati/catalogo.csv', antenati_catalogo.catalogo_csv),
+    path('antenati/importa.json', antenati_catalogo.importa_json),
+    path('antenati/storico.json', antenati_catalogo.storico_json),
+    path('antenati/scarico.json', antenati_catalogo.scarico_json),
+    path('antenati/prova.json', antenati_catalogo.prova_json),
+    path('antenati/comuni.json', antenati_catalogo.comuni_json),
+    path('antenati/rianalizza.json', antenati_catalogo.rianalizza_json),
+    path('antenati/raccolta/stato.json', antenati_catalogo.raccolta_stato),
+    path('antenati/raccolta/avvia.json', antenati_catalogo.raccolta_avvia),
+    path('antenati/raccolta/ferma.json', antenati_catalogo.raccolta_ferma),
+    path('antenati/raccolta/riprendi.json', antenati_catalogo.raccolta_riprendi),
     path('stato.json', stato.stato, name='goocr-stato'),
     path('stato/<int:pk>.json', stato.registro, name='goocr-stato-registro'),
     path('tabella/', tabella.elenco, name='goocr-tabella'),

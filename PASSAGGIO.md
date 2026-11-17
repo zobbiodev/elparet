@@ -191,6 +191,25 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Da fare: E (guscio elParet sulle pagine eScriptorium), verifica visiva dei registri da parte tua, rifinire le frecce del
   flowchart (si sovrappongono in qualche punto) e i titoli troncati (Classificazio…, Vettorizzazio…).
 
+## Antenati: catalogo di tutti i registri e raccolta dal portale (Sonnet 5.5, 17/11/2026) — fatto
+- Pagina `/goocr/claude/antenati/` a 6 schede (`antenati_catalogo.py`): Come si installa · **Raccolta dal portale** · Catalogo ·
+  Importa elenco · Scarico · Storico. Modelli: `RegistroAntenati` (ark `an_ua…`, tipo, anni, località, conservato, testo grezzo),
+  `ImportAntenati`, `RaccoltaAntenati` (migrazioni 0014-0015).
+- **Il server legge il portale** se si dichiara: User-Agent `Mozilla/5.0 (elParet, uso personale di ricerca)` -> 200; curl e UA
+  generici -> 403. `robots.txt` non vieta nulla. Ricerca registri: `/search-registry/?localita=X` oppure `anno_inizio=Y&anno_fine=Y`,
+  `s_size=100` (cento per pagina), `s_page=N`. Senza criterio non elenca nulla. Nessun limite di paginazione (1866: 18.650 registri,
+  pagina 187 di 187). Le sitemap NON elencano i registri.
+- La raccolta (`raccolta_antenati.py`, task `goocr_claude.raccolta_antenati` sulla coda `low-priority`) va a passi di 25 richieste / 45 s
+  e si rimette in coda da sola; pausa mai sotto 1 s; si ferma al primo 403/429 o dopo 5 errori; si ferma e riprende dal pulsante.
+  Provata dal vivo: Lovere, 339 registri in 4 richieste; stop e ripresa verificati; rianalisi su 339 righe. **La raccolta completa non è
+  stata avviata**: per anno sono decine di migliaia di registri per anno (ore di richieste); la lancia il proprietario dal pulsante.
+- Preferito `raccogli_catalogo_antenati.js` (alternativa nel browser, produce un file JSON per «Importa elenco») provato in jsdom con un
+  sito finto, NON sul portale vero. Il preferito di scarico (`scarica_registri_antenati.js`) ora importa anche la coda preparata nel
+  Catalogo («Prepara la coda di scarico»). Lo scarico degli zip dal server (`scarica_lista.py`) non è mai stato usato né provato.
+- «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
+- Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
+  controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

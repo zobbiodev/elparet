@@ -123,6 +123,71 @@ class InteresseEvento(models.Model):
     persona = models.CharField(max_length=40, blank=True)   # id GEDCOM
 
 
+class ImportAntenati(models.Model):
+    """Un caricamento dell'elenco dei registri di Antenati (raccolto dal browser, da file o incollato)."""
+    utente = models.CharField(max_length=150, blank=True)
+    origine = models.CharField(max_length=20)                 # file, testo
+    nome = models.CharField(max_length=300, blank=True)       # nome del file caricato
+    ricevuti = models.IntegerField(default=0)
+    nuovi = models.IntegerField(default=0)
+    aggiornati = models.IntegerField(default=0)
+    scartati = models.IntegerField(default=0)
+    nota = models.CharField(max_length=300, blank=True)
+    creato = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-creato']
+
+
+class RaccoltaAntenati(models.Model):
+    """Una raccolta dell'elenco dei registri direttamente dal portale (raccolta_antenati.py): un elenco di unità (un comune o
+    un anno) percorse una pagina alla volta, con pausa, a piccoli passi del worker; si può fermare e riprendere."""
+    STATI = [('in_corso', 'In corso'), ('fermata', 'Fermata'), ('finita', 'Finita'), ('errore', 'Errore')]
+    utente = models.CharField(max_length=150, blank=True)
+    stato = models.CharField(max_length=10, choices=STATI, default='in_corso', db_index=True)
+    unita = models.JSONField(default=list)          # [{"t": "localita"|"anno", "v": ...}, ...]
+    idx = models.IntegerField(default=0)            # unità in corso
+    pagina = models.IntegerField(default=1)         # prossima pagina dell'unità
+    tot_unita = models.IntegerField(default=0)      # risultati dichiarati dal portale per l'unità in corso
+    richieste = models.IntegerField(default=0)
+    visti = models.IntegerField(default=0)          # registri letti (con i doppioni tra unità)
+    nuovi = models.IntegerField(default=0)
+    aggiornati = models.IntegerField(default=0)
+    errori = models.IntegerField(default=0)         # errori di seguito
+    pausa = models.FloatField(default=1.5)
+    richiesta_stop = models.BooleanField(default=False)
+    import_id = models.IntegerField(null=True, blank=True)
+    messaggio = models.CharField(max_length=300, blank=True)
+    creata = models.DateTimeField(auto_now_add=True, db_index=True)
+    aggiornata = models.DateTimeField(auto_now=True)
+    fine = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-creata']
+
+
+class RegistroAntenati(models.Model):
+    """Un registro del portale Antenati (ark «an_ua…»): catalogo per scegliere cosa scaricare. I campi tipo e anni sono
+    ricavati dal testo (antenati_catalogo.analizza); «testo» conserva il testo grezzo per rianalizzarlo senza tornare sul sito."""
+    ark = models.CharField(max_length=40, unique=True)
+    titolo = models.CharField(max_length=300, blank=True)
+    segnatura = models.CharField(max_length=100, blank=True)
+    fondo = models.CharField(max_length=300, blank=True)
+    localita = models.CharField(max_length=150, blank=True, db_index=True)
+    conservato = models.CharField(max_length=200, blank=True)
+    tipo = models.CharField(max_length=20, blank=True)
+    anno_da = models.SmallIntegerField(null=True, blank=True)
+    anno_a = models.SmallIntegerField(null=True, blank=True)
+    tot_pagine = models.IntegerField(null=True, blank=True)
+    testo = models.CharField(max_length=500, blank=True)
+    import_id = models.IntegerField(null=True, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['tipo', 'anno_da'])]
+
+
 class ControlloPagina(models.Model):
     """Esito del controllo umano della segmentazione di una pagina (fase 8): ok, da risegmentare, nota.
     «risegmenta» è solo un segno: riscrivere le righe cancellerebbe le trascrizioni, quindi non accoda nulla da solo."""

@@ -96,3 +96,14 @@ def cruscotto():
         return f'cruscotto in {aggiorna()} s'
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.raccolta_antenati')
+def raccolta_antenati(pk):
+    """Un passo breve della raccolta dell'elenco dei registri di Antenati (raccolta_antenati.py); si rimette in coda da solo."""
+    from .raccolta_antenati import passo
+    try:
+        if passo(pk):
+            raccolta_antenati.apply_async(args=[pk], queue='low-priority', countdown=1)
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'
