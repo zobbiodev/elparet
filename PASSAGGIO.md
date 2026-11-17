@@ -303,3 +303,6 @@ né sull'host.
 - Fase 14 Addestramento (`addes`): fatta. Unità run di addestramento (TaskReport train/segtrain); righe, modello di
   partenza, modello prodotto, epoche, precisione, errori, esito. Non legata a un registro né a pagine (conteggi {}).
   Verificato: 93 run in 0,05 s. Il dispositivo non è registrato per l'addestramento.
+- Fase 4 Classificazione pagina (`class`): fatta. Unità pagina; INPUT registro, pagina, file originale (anteprima al
+  passaggio); OUTPUT tipo assegnato, corretto a mano (tipo nell'editor diverso da quello automatico), esito, aggiornato.
+  Verificato: 236 pagine in 0,03 s.
