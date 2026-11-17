@@ -584,3 +584,61 @@ def _righe_conv(user, docs, opz):
 
 FORNITORI['conv'] = _righe_conv
 CONTEGGI['conv'] = _conteggi_conv
+
+
+# ---------------------------------------------------------------- 1 Scarico zip (scarico) e 2 Caricamento (carico)
+# 1: unità il pacchetto zip scaricato da Antenati. Le righe vengono dalla cartella dell'utente (caricamento._righe:
+# lista, log dello scaricamento, verifica del file). Il modello `Scarico` non c'è ancora: il registro legge la cartella.
+# 2: unità il lotto di caricamento (Lavoro tipo=lotto). I lotti non sono legati a un registro né a una pagina.
+
+def _conteggi_vuoti(docs):
+    return {}
+
+
+def _righe_scarico(user, docs, opz):
+    from .caricamento import _cartella, _righe
+    d = _cartella(user)
+    righe = []
+    for nome, (origine, esito, mb) in sorted(_righe(d).items()):
+        righe.append({'id': nome, 'nome': nome, 'origine': origine, 'utente': user.username, 'mb': mb,
+                      'esito': esito})
+    return {
+        'colonne_input': [{'k': 'nome', 'n': 'Pacchetto zip'}, {'k': 'origine', 'n': 'Origine'}],
+        'colonne_parametri': [{'k': 'utente', 'n': 'Utente'}],
+        'colonne_output': [{'k': 'mb', 'n': 'MB', 'cls': 'num'}, {'k': 'esito', 'n': 'Esito'}],
+        'righe': righe, 'altre': False, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+def _righe_carico(user, docs, opz):
+    from goocr_claude.models import Lavoro
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = Lavoro.objects.filter(tipo='lotto').order_by('-inizio')
+    lotti = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(lotti) > limite
+    lotti = lotti[:limite] if limite else lotti
+    righe = []
+    for l in lotti:
+        msg = (l.messaggio or '').strip().splitlines()
+        esito = {'in_corso': 'in corso' if not l.fine else 'in corso (da verificare)', 'fatto': 'fatto',
+                 'errore': 'errore', 'interrotto': 'interrotto'}.get(l.stato, l.stato)
+        righe.append({
+            'id': str(l.pk), 'riferimento': l.riferimento or str(l.pk), 'registro': l.registro or '',
+            'utente': l.utente or '', 'dispositivo': l.dispositivo or '',
+            'durata': l.durata_secondi() if l.durata_secondi() is not None else '',
+            'esito': esito, 'messaggio': (msg[-1][:160] if msg else ''), 'quando': f"{l.inizio:%d/%m %H:%M}",
+        })
+    return {
+        'colonne_input': [{'k': 'riferimento', 'n': 'Lotto'}, {'k': 'registro', 'n': 'Registro'}],
+        'colonne_parametri': [{'k': 'utente', 'n': 'Utente'}, {'k': 'dispositivo', 'n': 'Disp.'},
+                              {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
+        'colonne_output': [{'k': 'esito', 'n': 'Esito'}, {'k': 'messaggio', 'n': 'Messaggio', 'cls': 'muted'},
+                           {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+FORNITORI['scarico'] = _righe_scarico
+CONTEGGI['scarico'] = _conteggi_vuoti
+FORNITORI['carico'] = _righe_carico
+CONTEGGI['carico'] = _conteggi_vuoti
