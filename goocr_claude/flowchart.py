@@ -13,37 +13,35 @@ BOX_H = 80                  # altezza del riquadro
 PAD = 14                    # spazio tra il riquadro e le linee della corsia
 LANE_H = BOX_H + 2 * PAD    # altezza di una corsia
 # ordine di flusso delle fasi: la colonna (0-based) di ciascuna è la sua posizione in questo elenco
-FLUSSO = ['scarico', 'carico', 'conv', 'rete', 'vett', 'pul', 'tra', 'ind', 'camp', 'orac', 'corr', 'addes',
-          'arch', 'albero', 'interesse', 'stat']
+from .fase import COLORE as COLORE_GRUPPO, FASI, url_fase  # noqa: E402  (fonte unica delle 20 fasi: SPECIFICHE D)
+FLUSSO = [f[1] for f in FASI]
 COL = {f: i for i, f in enumerate(FLUSSO)}
-# voce del menu laterale di ogni fase (stessa numerazione del flowchart)
-MENU_FASE = {'scarico': 'scarico', 'carico': 'upload', 'conv': 'conv', 'rete': 'rete', 'vett': 'vett', 'pul': 'pul',
-             'tra': 'tra', 'ind': 'ind', 'camp': 'campagne', 'orac': 'orac', 'corr': 'verifica', 'addes': 'addestra',
-             'arch': 'archivio', 'albero': 'albero', 'interesse': 'interesse', 'stat': 'statistiche'}
+# voce del menu laterale di ogni fase (stessa numerazione del flowchart): la chiave della fase
+MENU_FASE = {f: f for f in FLUSSO}
 # corsie: ogni corsia ha un identificativo e un nome. Lo stesso attore può avere più corsie (es. GPU, CPU),
 # così le frecce non si intrecciano: la corsia è il posto in cui si fa la fase.
 LANES = [('antenati', 'Documenti Antenati'), ('gen', 'Genealogista'), ('cpu1', 'CPU'), ('gpu1', 'GPU'),
          ('gpu2', 'GPU'), ('orac', 'Oracolo'), ('cpu2', 'CPU'), ('arch', 'Archivio'), ('disc', 'Discendente')]
 LANE_NOME = dict(LANES)
 # corsia di ogni fase
-FASE_LANE = {'scarico': 'antenati', 'carico': 'gen', 'corr': 'gen',
-             'conv': 'cpu1', 'vett': 'cpu1', 'pul': 'cpu1', 'rete': 'gpu1',
+FASE_LANE = {'scarico': 'antenati', 'carico': 'gen', 'corr': 'gen', 'ctrl': 'gen', 'modelli': 'gen', 'esporta': 'gen',
+             'conv': 'cpu1', 'class': 'cpu1', 'vett': 'cpu1', 'pul': 'cpu1', 'rete': 'gpu1',
              'tra': 'gpu2', 'addes': 'gpu2', 'ind': 'cpu2', 'camp': 'cpu2',
              'orac': 'orac', 'arch': 'arch', 'albero': 'disc', 'interesse': 'disc', 'stat': 'disc'}
 # macro-fasi, in ordine: nome, colore, fasi
-MACRO = [('Caricamento', '#2e6fbf', ['scarico', 'carico', 'conv']),
-         ('Elaborazione', '#e67e22', ['rete', 'vett', 'pul', 'tra', 'ind']),
-         ('Addestramento', '#8e44ad', ['camp', 'orac', 'corr', 'addes']),
-         ('Consultazione', '#27ae60', ['arch', 'albero', 'interesse', 'stat'])]
+MACRO = [(g, c, [f[1] for f in FASI if f[2] == g]) for g, c in COLORE_GRUPPO.items()]
 COLORE = {f: c for _, c, fasi in MACRO for f in fasi}
-PAGINA_DIRETTA = {'albero': '/goocr/claude/albero/', 'interesse': '/interesse/', 'stat': '/statistiche/'}
 MAX_CAR = 22
 # frecce: (da, a, tratteggiata). L'ordine conta: le frecce che partono o arrivano allo stesso riquadro si distribuiscono.
-EDGES = [('scarico', 'carico', False), ('carico', 'conv', False), ('conv', 'rete', False), ('rete', 'vett', False),
-         ('vett', 'pul', False), ('pul', 'tra', False), ('tra', 'ind', False), ('ind', 'arch', False),
-         ('tra', 'camp', True), ('camp', 'orac', True), ('tra', 'corr', True),
-         ('orac', 'addes', False), ('corr', 'addes', True), ('addes', 'tra', True),
-         ('arch', 'albero', False), ('arch', 'interesse', False), ('arch', 'stat', False)]
+EDGES = [('scarico', 'carico', False), ('carico', 'conv', False), ('conv', 'class', False), ('class', 'rete', False),
+         ('rete', 'vett', False), ('vett', 'pul', False), ('pul', 'ctrl', False), ('ctrl', 'tra', False),
+         ('ctrl', 'rete', True),                                   # «risegmenta»: la pagina torna alla rete
+         ('tra', 'ind', False), ('ind', 'arch', False),
+         ('tra', 'corr', True), ('corr', 'ind', False),
+         ('tra', 'camp', True), ('camp', 'orac', True), ('orac', 'addes', False), ('corr', 'addes', True),
+         ('addes', 'modelli', False), ('modelli', 'tra', True),
+         ('arch', 'albero', False), ('arch', 'interesse', False), ('arch', 'stat', False), ('arch', 'esporta', False),
+         ('albero', 'esporta', False)]
 OFF = HDR_H + HDR_GAP + 12                  # spazio della riga delle macro-fasi sopra le corsie
 NCOL = max(COL.values()) + 1
 W = X0 + NCOL * PASSO + 20                  # larghezza totale: si scorre a destra
@@ -152,6 +150,10 @@ def flowchart_svg(medie=None, ordine=None):
                 _tempo(medie, 'transcribe', 'GPU') if ('transcribe', 'GPU') in medie else _tempo(medie, 'transcribe', 'CPU'), 'fase'),
         'ind': ('Indicizzazione', ['trascrizione in uso'], ['eventi di indice'], _tempo(medie, 'indicizza', 'CPU'), 'fase'),
         'camp': ('Campagna Oracolo', ['pagine incerte'], ['lotti'], 'n.d.', 'fase'),
+        'class': ('Classificazione', ['immagini'], ['tipo di pagina'], 'n.d.', 'fase'),
+        'ctrl': ('Controllo', ['linee pulite'], ['esito: ok o risegmenta'], 'manuale', 'umano'),
+        'modelli': ('Modelli', ['modelli provati'], ['modello per registro'], 'manuale', 'umano'),
+        'esporta': ('Esporta', ['archivio', 'albero'], ['CSV, Excel, Word'], 'istantaneo', 'nota'),
         'orac': ('Oracolo', ['lotti'], ['letture verificate'], 'manuale', 'umano'),
         'corr': ('Correzione a mano', ['pagine incerte'], ['letture verificate'], 'manuale', 'umano'),
         'addes': ('Addestramento', ['letture verificate'], ['modello'], 'ore (GPU)', 'umano'),
@@ -163,7 +165,7 @@ def flowchart_svg(medie=None, ordine=None):
     for nome, (titolo, ingr, uscite, tempo, tipo) in specs.items():
         x = X0 + COL[nome] * PASSO
         y = top_corsia(nome) + PAD
-        dove = PAGINA_DIRETTA.get(nome, f'/goocr/claude/attivita/{nome}/')
+        dove = url_fase(nome)
         num = FLUSSO.index(nome) + 1
         colore = COLORE.get(nome, '#888888')
         badge = (f'<circle cx="{x + BW - 11}" cy="{y + 11}" r="8" fill="{colore}" stroke="#fff" stroke-width="1.2"/>'
