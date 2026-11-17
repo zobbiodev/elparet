@@ -191,3 +191,14 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - Verificato con un record di prova annullato, poi rimosso: `start()` lascia lo stato 4; il task non esegue.
 - Riavviati `celery-main` e `celery-live` in modo ordinato (`docker stop -t 600`): nessun errore nei log.
 - Causa: 5.633 messaggi annullati erano ancora in coda (vedi sopra); l'annullamento cambia il record, non il messaggio.
+
+## C.1: ricambio dei figli (17/11/2026) — fatto
+- `docker-compose.yml`, `celery-main`: `--max-tasks-per-child=10` → `3`. Ricreato `celery-main` in modo ordinato;
+  verificato `max-tasks-per-child=3` e 2 processi (1 figlio di lavoro più il master).
+
+## C.3: coda dedicata `segment` — da decidere (NON fatto)
+- Il worker `celery-main` consuma `-Q default`. Per servire `segment` servono: `-Q` con entrambe le code e
+  `CELERY_TASK_ROUTES` (in `override/settings.py`) che instrada le segmentazioni nuove a `segment`.
+- Punto aperto: Redis (kombu) con più code consuma nell'ordine elencato in `-Q`. Con `segment` per prima, le
+  conversioni e le altre cose in `default` aspettano finché ci sono segmentazioni (4.800 ora). Con `default` per
+  prima, le segmentazioni restano dietro. Serve una scelta prima di toccare il routing.
