@@ -107,3 +107,13 @@ def raccolta_antenati(pk):
             raccolta_antenati.apply_async(args=[pk], queue='low-priority', countdown=1)
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.importa_antenati')
+def importa_antenati():
+    """Ogni 2 minuti: se nel lotto ci sono registri ricevuti da Antenati (cartelle di pagine o zip) e nessuna importazione è in corso, la avvia."""
+    from .antenati_import import controlla_tutti
+    try:
+        return controlla_tutti()
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'

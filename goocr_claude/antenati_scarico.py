@@ -48,8 +48,13 @@ def _nome_pag(nome, n):
     return f'{nome}_pag{n:03d}.jpg'
 
 
-def _zip_pronto(cart, nome):
-    return next((f for f in sorted(os.listdir(cart)) if f.startswith(nome + '_pag') and f.lower().endswith('.zip')), '')
+def _gia(user, cart, nome, tot):
+    """Il registro è già completo: in attesa di importazione nel lotto (cartella o zip), oppure già importato come documento di elParet."""
+    in_attesa = next((f for f in sorted(os.listdir(cart)) if f.startswith(nome + '_pag') and (f.lower().endswith('.zip') or os.path.isdir(os.path.join(cart, f)))), '')
+    if in_attesa:
+        return in_attesa
+    from .archivio import _documenti
+    return next(iter(_documenti(user).filter(name=f'{nome}_pag1-{tot}').values_list('name', flat=True)[:1]), '')
 
 
 def _presenti(parti, nome):
@@ -67,7 +72,7 @@ def stato_registro(request):
     except ValueError as e:
         return JsonResponse({'errore': str(e)}, status=400)
     cart = _cartella(request.user)
-    pronto = _zip_pronto(cart, nome)
+    pronto = _gia(request.user, cart, nome, tot)
     return JsonResponse({'pronto': pronto, 'presenti': [] if pronto else _presenti(os.path.join(cart, DIR_PARTI, ark), nome)})
 
 
@@ -90,7 +95,7 @@ def pagina(request):
     if not dati.startswith(b'\xff\xd8'):
         return JsonResponse({'errore': 'non è un JPEG'}, status=400)
     cart = _cartella(request.user)
-    pronto = _zip_pronto(cart, nome)
+    pronto = _gia(request.user, cart, nome, tot)
     if pronto:
         return JsonResponse({'zip': pronto, 'presenti': tot})
     parti = os.path.join(cart, DIR_PARTI, ark)
@@ -102,22 +107,24 @@ def pagina(request):
     presenti = _presenti(parti, nome)
     if len(set(presenti)) < tot:
         return JsonResponse({'zip': '', 'presenti': len(presenti)})
-    # registro completo: zip nel lotto (scritto in un file temporaneo e rinominato: il lotto non vede mai uno zip a metà)
-    file = f'{nome}_pag1-{tot}.zip'
-    destinazione = os.path.join(cart, file)
-    with zipfile.ZipFile(destinazione + '.part', 'w', zipfile.ZIP_STORED) as z:
-        for k in range(1, tot + 1):
-            z.write(os.path.join(parti, _nome_pag(nome, k)), _nome_pag(nome, k))
-    try:                                                      # metadati veri del registro (il lotto non li ricava dal nome)
-        meta = json.loads(request.POST.get('meta') or '{}')
-        meta = {k: str(meta.get(k) or '')[:300] for k in ('archivio', 'fondo', 'segnatura', 'ark', 'link', 'comune') if meta.get(k)}
-        if meta:
-            with open(os.path.join(cart, f'{nome}_pag1-{tot}.json'), 'w', encoding='utf-8') as m:
-                json.dump(meta, m, ensure_ascii=False)
-    except ValueError:
-        pass
-    os.replace(destinazione + '.part', destinazione)
-    shutil.rmtree(parti, ignore_errors=True)
+    # registro completo: la cartella di pagine diventa il registro da importare (niente zip), con accanto il .json dei metadati e del comune
+    from . import antenati_import
     from .models import RegistroAntenati
-    RegistroAntenati.objects.filter(ark=ark).update(tot_pagine=tot)      # il manifest ha dato il numero esatto di pagine
-    return JsonResponse({'zip': file, 'presenti': tot})
+    nome_reg = f'{nome}_pag1-{tot}'
+    finale = os.path.join(cart, nome_reg)
+    try:
+        meta = json.loads(request.POST.get('meta') or '{}')
+    except ValueError:
+        meta = {}
+    meta = {k: str(meta.get(k) or '')[:300] for k in ('archivio', 'fondo', 'segnatura', 'ark', 'link', 'comune') if meta.get(k)}
+    o = RegistroAntenati.objects.filter(ark=ark).first()
+    localita = (o.localita if o else '') or meta.get('comune', '')
+    meta['progetto'] = antenati_import.progetto_per(request.user, localita, nome.split('_')[0])
+    with open(finale + '.json', 'w', encoding='utf-8') as m:
+        json.dump(meta, m, ensure_ascii=False)
+    os.replace(parti, finale)                                 # rinomina atomica: il lotto non vede mai una cartella a metà
+    if o:
+        o.tot_pagine = tot                                    # il manifest ha dato il numero esatto di pagine
+        o.save(update_fields=['tot_pagine'])
+    importazione = antenati_import.avvia_se_serve(request.user)
+    return JsonResponse({'zip': nome_reg, 'presenti': tot, 'progetto': meta['progetto'], 'importazione': importazione})

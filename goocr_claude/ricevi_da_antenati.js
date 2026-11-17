@@ -58,7 +58,7 @@
         var j = await serverInvia({ ark: m.ark, nome: m.nome, tot: m.tot, n: m.n, meta: m.meta || '' }, m.buffer);
         r.fatte++; tot.pagine++; tot.byte += m.buffer.byteLength;
         stato(m.nome + ': pagina ' + m.n + ' di ' + m.tot);
-        if (j.zip) { tot.registri++; scrivi('✓ ' + j.zip + ' (' + m.tot + ' pagine)'); }
+        if (j.zip) { tot.registri++; scrivi('✓ ' + j.zip + ' (' + m.tot + ' pagine) → comune «' + (j.progetto || '?') + '» · ' + (j.importazione || '')); }
         riepilogo(); rispondi({ ok: true, zip: j.zip || '' }); return;
       }
     } catch (err) {

@@ -564,7 +564,7 @@ def ricevi(request):
              '<span class="small muted">in coda dal Catalogo: <b id="rx-coda-n">0</b></span></div>'
              '<div class="card flat" style="padding:10px 14px"><div id="rx-stato" class="small"></div><div id="rx-tot" class="small muted" style="margin-top:4px"></div>'
              '<div class="small" id="rx-log" style="max-height:340px;overflow:auto;margin-top:8px"></div></div>'
-             '<div class="small muted">Lascia aperta questa finestra mentre il preferito scarica. I registri completi finiscono come zip nel lotto: poi apri il <a href="/lotto/">Lotto</a> e importa.</div></div>')
+             '<div class="small muted">Lascia aperta questa finestra mentre il preferito scarica. Un registro completo viene importato in elParet da solo, nel suo comune (creato se manca): non serve altro.</div></div>')
     resp = guscio(request, 'Ricevo da Antenati', 'scarico', corpo, _modulo('ricevi_da_antenati.js'))
     # Django manda «Cross-Origin-Opener-Policy: same-origin» (SecurityMiddleware, setdefault): su localhost (contesto sicuro) il browser
     # taglia il legame con la finestra che l'ha aperta, window.opener resta null e il preferito non riesce a parlarle. Solo qui si toglie.
@@ -603,7 +603,7 @@ PAGINA_HTML = r"""
 <ol class="small" style="margin:6px 0 0 18px;line-height:1.55"><li>Nel <b>Catalogo</b> filtra per località (per esempio <i>Castro</i>), scegli le righe (anche tutte con la casella in alto) e premi <b>Metti in coda per lo scarico</b>.</li>
 <li>Apri <b>antenati.cultura.gov.it</b>, clicca il preferito <b>Scarica registri</b> e premi <b>Collega elParet</b>: si apre una finestra di elParet che resta aperta.</li>
 <li>Nel pannello compaiono i registri in coda: premi <b>Scarica tutti</b>. Le pagine vanno direttamente a elParet, senza zip nei Download.</li>
-<li>A registro completo elParet compone lo zip nel lotto, con archivio e fondo veri. Poi apri il <a href="/lotto/">Lotto</a> e importa.</li></ol>
+<li>A registro completo elParet lo <b>importa da solo</b>: sceglie il comune (lo crea se non esiste), crea il documento con archivio, fondo e segnatura veri e cancella i file temporanei. Niente zip, niente Lotto da avviare. Segmentazione e trascrizione le fa l'autopilota.</li></ol>
 <div class="small muted" style="margin-top:6px">Il preferito lavora sul sito Antenati (l'unico che il server dei file accetta) e passa le pagine a elParet con un messaggio tra finestre: non serve altro.
 Può fermarsi e riprendere: le pagine già ricevute non si riscaricano. Se il browser blocca la finestra, consenti i popup per Antenati.</div></div>
 <div class="card flat" style="padding:12px 14px;max-width:980px">

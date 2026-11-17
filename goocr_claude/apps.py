@@ -21,6 +21,7 @@ class GoocrClaudeConfig(AppConfig):
             celery_app.conf.beat_schedule['elparet-indice'] = {'task': 'goocr_claude.indice', 'schedule': 300.0, 'options': {'queue': 'low-priority', 'expires': 240}}
             celery_app.conf.beat_schedule['elparet-orfani'] = {'task': 'goocr_claude.orfani', 'schedule': 1800.0, 'options': {'queue': 'low-priority', 'expires': 1500}}
             celery_app.conf.beat_schedule['elparet-cruscotto'] = {'task': 'goocr_claude.cruscotto', 'schedule': 120.0, 'options': {'queue': 'low-priority', 'expires': 100}}
+            celery_app.conf.beat_schedule['elparet-importa-antenati'] = {'task': 'goocr_claude.importa_antenati', 'schedule': 120.0, 'options': {'queue': 'low-priority', 'expires': 100}}
             celery_app.conf.beat_schedule['elparet-macchina'] = {'task': 'goocr_claude.macchina', 'schedule': 30.0, 'options': {'queue': 'gpu', 'expires': 25}}
         except Exception:
             pass
