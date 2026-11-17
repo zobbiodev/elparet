@@ -136,3 +136,11 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - Da fare dopo la verifica: menù a 20 voci + gruppo Controllo (ui.py GRUPPI_MENU/SCHEDE/NUM_MENU, flowchart.py
   FLUSSO/MENU_FASE/MACRO/EDGES), guscio elParet sulle pagine eScriptorium (middleware in stato.py:
   PannelloMiddleware aggiunge già il pannello; estenderlo a barra+menù), poi i fornitori delle altre fasi.
+
+## Segmentazione in parallelo (17/11/2026, ore 03:18 locali) — attiva, da verificare
+- `.env` (non tracciato da git, in `.gitignore`): `CELERY_MAIN_CONC=1` → `2`. Ricreato solo `goocr-celery-main-1`
+  con `docker compose up -d celery-main`. Il worker `default` esegue segmentazione e trascrizione (le rotte non le
+  assegnano a una coda diversa).
+- Verifica subito dopo: due processi figli in trascrizione, memoria disponibile 4,8 GB, PSI memoria avg10 ~0,15.
+- Da verificare: durante una segmentazione, picco per figlio (`storico.memoria_segmentazione`) e PSI. Per tornare
+  indietro: `CELERY_MAIN_CONC=1` in `.env` e `docker compose up -d celery-main`.
