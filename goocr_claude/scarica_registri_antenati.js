@@ -4,6 +4,7 @@
  Apri Antenati in una scheda, cerca il comune, clicca il segnalibro: appare il pannello in alto a destra.
  Pagine vuoto = tutte, oppure es. 12-20. «Scarica tutti» mette in coda i registri visibili non ancora scaricati.
  Gli ZIP finiscono nei Download: caricali nella scheda Caricamento di elParet.
+ «Importa» accetta anche il file «coda_scarico_antenati_….json» preparato nel Catalogo di elParet.
 */
 (() => {
   const vecchio = document.getElementById('azd');
@@ -319,6 +320,17 @@
   $('azd-file').onchange = async e => {
     try {
       const nuovi = JSON.parse(await e.target.files[0].text());
+      if (Array.isArray(nuovi.coda)) {   // coda preparata nel catalogo di elParet: aggiunge i registri alla tabella
+        let n = 0;
+        nuovi.coda.forEach(c => {
+          if (!c.ark || registri.some(r => r.ark === c.ark)) return;
+          const r = { ark: c.ark, tit: c.tit || c.ark, seg: c.seg || '', fondo: c.fondo || '', stato: '', tot: 0, fatte: 0 };
+          registri.push(r); aggiungi(r); n++;
+        });
+        $('azd-info').textContent = 'Aggiunti ' + n + ' registri dalla coda di elParet: premi «Scarica tutti».';
+        aggiornaStima();
+        return;
+      }
       Object.assign(fatti, nuovi); salva(); conta(); filtra();
       $('azd-info').textContent = 'Importati ' + Object.keys(nuovi).length + ' registri.';
     } catch (err) { $('azd-info').textContent = 'File non valido: ' + err.message; }
