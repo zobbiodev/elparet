@@ -218,7 +218,10 @@ function ElTab(box,o){
   st.textContent='.eltab th.gh-'+g.k+'{background:'+g.colore+'!important;color:#fff!important;border:0!important}.eltab th.gh-'+g.k+' .thb,.eltab th.gh-'+g.k+' .fbtn{color:#fff!important;background:transparent!important;border-color:transparent!important}.eltab td.g-'+g.k+':not(.fz){background:color-mix(in srgb,'+g.colore+' 8%,transparent)}.eltab tbody>tr:nth-child(even)>td.g-'+g.k+':not(.fz){background:color-mix(in srgb,'+g.colore+' 8%,var(--zb))}.eltab tr.sel>td.g-'+g.k+':not(.fz){background:var(--pc)}';document.head.appendChild(st)});
  function gcol(c){var g=c.g&&o.gruppi&&o.gruppi.find(function(x){return x.k===c.g});return g?g.colore:''}
  function fissa(){if(!nfz)return;var hr=box.querySelector('thead tr:last-child');if(!hr)return;var x=0,ths=hr.children,lefts=[];
-  for(var i=0;i<nfz&&i<ths.length;i++){lefts.push(Math.floor(x));x+=ths[i].getBoundingClientRect().width}
+  /* la larghezza reale di una colonna è quella della cella più larga (corpo o intestazione): con «senza a capo»
+     il corpo è più largo del titolo, e misurare solo l'intestazione sovrapponeva la colonna successiva */
+  var cs=(box.querySelector(':scope>table>tbody>tr')||hr).children;
+  for(var i=0;i<nfz&&i<ths.length;i++){lefts.push(Math.floor(x));x+=Math.max(ths[i].getBoundingClientRect().width,cs[i]?cs[i].getBoundingClientRect().width:0)}
   [].forEach.call(box.querySelectorAll(':scope>table>thead>tr,:scope>table>tbody>tr'),function(tr){var c=tr.children;if(tr.classList.contains('gr')||c.length<nfz||(c[0].colSpan||1)>1)return;
    for(var i=0;i<lefts.length;i++){c[i].classList.add('fz');c[i].style.left=lefts[i]+'px';c[i].classList.toggle('fzl',i===lefts.length-1)}})}
  addEventListener('resize',function(){altezza();fissa()});
