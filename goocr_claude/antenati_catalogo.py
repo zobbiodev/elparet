@@ -775,7 +775,7 @@ var CODA='elp_coda_scarico';
 el('f-scarica').onclick=function(){var r=selezione();if(!r.length)return;
  var coda=r.map(function(x){return {ark:x.ark,tit:x.titolo,seg:x.segnatura,fondo:x.fondo,conservato:x.conservato,localita:x.localita}});
  try{localStorage.setItem(CODA,JSON.stringify(coda))}catch(e){el('f-man-i').textContent='Il browser non permette di salvare la coda: usa «Prepara la coda di scarico».';return}
- el('f-man-i').innerHTML='<b>'+coda.length+' registri in coda.</b> Ora apri <a href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Antenati</a>, clicca il preferito «Scarica registri» e premi «Collega elParet».'};
+ el('f-man-i').innerHTML='<b>'+coda.length+' registri in coda</b> (peso indicativo: circa '+(coda.length*0.5).toFixed(1).replace('.',',')+' GB, ipotizzando 200 pagine a registro e 2,5 MB a pagina: il preferito lo corregge man mano). Ora apri <a href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Antenati</a>, clicca il preferito «Scarica registri» e premi «Collega elParet».'};
 el('f-link').onclick=function(){var t=selezione().map(function(r){return r.link}).join('\n');
  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(function(){el('f-info').textContent='Link copiati.'});else prompt('Copia con Ctrl+C:',t)};
 el('f-coda').onclick=function(){var r=selezione();if(!r.length)return;
