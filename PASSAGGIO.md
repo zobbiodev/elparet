@@ -134,6 +134,21 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
   (`ELP.csrf` non esisteva in quella pagina: ora `csrf()` dal cookie o dal server). Serve un account per
   dispositivo o uno condiviso: oggi esiste solo «admin» (scelta del proprietario, chiesta il 17/11).
 
+## Dispositivo reale: regola blindata (Fable, 17/11/2026 sera) — fatto
+**Una sola verità**: la riga `goocr: eseguito su gpu|cpu (tensore cuda:0|cpu)` nel `TaskReport`, scritta da `gpu.dopo`
+alla fine di OGNI lavoro di inferenza (segmentazione e trascrizione). Viene da un hook globale di torch
+(`fasi_segmentazione._aggancia_tensore`, `register_module_forward_pre_hook`): il dispositivo del primo tensore entrato
+in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il calcolo è avvenuto sulla scheda video.
+- Prova del 17/11 nel worker live: kraken originale con config cpu → `tensore cpu`; patch elParet con modo «gpu» e
+  config cpu → `tensore cuda:0`. Gli hook sul singolo modello NON funzionano (kraken ricostruisce la rete in
+  `prepare_for_inference`): per questo l'hook è globale.
+- `dispositivo.reale()` legge PRIMA questa riga; le regole vecchie («tra eseguita su», «config=gpu») restano solo per
+  i lavori precedenti. Mancando la riga: «non registrato». Test: `strumenti/test_dispositivo.py` (11 casi).
+- **Per i modelli che verranno**: non dedurre mai il dispositivo da `KRAKEN_INFERENCE_DEVICE`, da `scegli()`, da
+  `modo()`, dal tag «dispositivo cuda:0 (…)» né da `config.accelerator`. Quelle sono intenzioni. Se un dato
+  mostrato come GPU/CPU non viene da `dispositivo.reale()`, è un bug. Per verificare a mano:
+  `select substring(messages from 'goocr: eseguito su [^\n]*') from reporting_taskreport where task_id='…'`.
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

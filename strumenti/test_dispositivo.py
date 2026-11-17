@@ -10,6 +10,10 @@ casi = [
     ('core.tasks.segment', 'goocr: dispositivo cuda:0 / predict: config=gpu/[0]', 'GPU'),
     ('core.tasks.segment', 'predict: config=cpu/None -> corretta su gpu', 'GPU'),
     ('core.tasks.segment', 'goocr: dispositivo cuda:0 (automatico)', NON_REGISTRATO),
+    # riga blindata dal tensore: vince anche se il tag di scelta o la configurazione dicono il contrario
+    ('core.tasks.transcribe', 'goocr: dispositivo cuda:0 (automatico) / goocr: eseguito su cpu (tensore cpu) / goocr: tra eseguita su gpu', 'CPU'),
+    ('core.tasks.segment', 'predict: config=cpu/None / goocr: eseguito su gpu (tensore cuda:0)', 'GPU'),
+    ('core.tasks.transcribe', 'goocr: eseguito su non registrato', NON_REGISTRATO),
     ('goocr_claude.indicizza', '', 'CPU'),
     ('goocr_claude.pulizia', 'dispositivo cuda:0', 'CPU'),
 ]

@@ -80,6 +80,7 @@ def collega_segnali():
         except Exception:
             dispositivo, motivo = 'cpu', 'errore nella scelta'
         settings.KRAKEN_INFERENCE_DEVICE = dispositivo
+        ULTIMO.pop('tensore', None)                # il dispositivo reale si misura da zero per ogni lavoro
         try:
             from reporting.models import TaskReport
             for r in TaskReport.objects.filter(task_id=task_id):
@@ -103,12 +104,19 @@ def collega_segnali():
             except Exception:
                 pass
         task_id = kwargs.get('task_id')
-        if task.name.endswith('transcribe') and task_id:
-            try:                                   # registra il dispositivo reale, letto da predict_r
+        if task_id:
+            try:
                 from reporting.models import TaskReport
-                reale = ULTIMO.pop('tra', 'non registrato')
+                # LA riga del dispositivo reale: dal tensore entrato nella rete (hook di torch, fasi_segmentazione).
+                # Se nessun tensore è passato (lavoro vuoto, errore prima della rete) resta «non registrato».
+                tens = ULTIMO.pop('tensore', None)
+                eseguito = ('gpu' if tens.startswith('cuda') else 'cpu') + f' (tensore {tens})' if tens else 'non registrato'
+                righe = [f'goocr: eseguito su {eseguito}']
+                if task.name.endswith('transcribe'):   # vecchia riga (configurazione passata a kraken), per confronto
+                    righe.append(f"goocr: tra eseguita su {ULTIMO.pop('tra', 'non registrato')}")
                 for r in TaskReport.objects.filter(task_id=task_id):
-                    r.append(f'goocr: tra eseguita su {reale}')
+                    for riga in righe:
+                        r.append(riga)
             except Exception:
                 pass
         try:
