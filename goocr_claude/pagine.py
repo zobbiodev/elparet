@@ -208,7 +208,7 @@ function vocNome(r){return vocCelle(r.nome,'nome',r)}
 /* clic su una parola della tabella: apre il vocabolario a destra e non espande la riga */
 document.addEventListener('click',function(e){var t=e.target.closest&&e.target.closest('.voc-link');if(!t)return;
  e.stopPropagation();e.preventDefault();vocApri(t.dataset.vw,t.dataset.vc,{parte:t.dataset.vp,documento:t.dataset.vd,comune:t.dataset.vm})},true);
-tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'data',conta:conta,clic:function(r){tab.aperta=r.id;tab.disegna();pannelloDettaglio(r)}});
+tab=new ElTab(document.getElementById('tab'),{cols:ELP.tre(COLS,{comune:'in',documento:'in',pagina:'in',foglio:'in',atto:'in'}),gruppi:ELP.G,fisse:0,ordina:'data',conta:conta,clic:function(r){tab.aperta=r.id;tab.disegna();pannelloDettaglio(r)}});
 document.getElementById('cerca').onsubmit=function(e){e.preventDefault();carica()};
 var aggB=document.getElementById('agg'),aggT=null,aggVisto=false;
 function aggStato(x){var m=document.getElementById('msg');

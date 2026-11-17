@@ -302,11 +302,12 @@ var D=null,TAB={},ORD=%ORD%;
 function barra(sez,k){return function(r){var nu=function(v){return +String(v).replace(',','.')||0},mx=Math.max.apply(null,D[sez].map(function(x){return nu(x[k])}))||1;
  return '<span class="bar">'+ELP.esc(String(r[k]))+'<i style="width:'+Math.round(60*nu(r[k])/mx)+'px"></i></span>'}}
 var COLS=%COLS%;
+var NIN={longevi:3,mesi:2};   /* quante colonne iniziali sono la chiave della riga (INPUT); le altre sono conteggi (OUTPUT) */
 function carica(ric){var c=document.getElementById('comune').value;document.getElementById('tot').textContent='calcolo in corso…';
  fetch('/statistiche/dati.json?comune='+encodeURIComponent(c)+'&origine='+document.getElementById('origine').value+(ric?'&ricalcola=1':''),{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){D=d;
   var sel=document.getElementById('comune');if(sel.options.length<2)d.elenco_comuni.forEach(function(x){var o=document.createElement('option');o.textContent=x;sel.appendChild(o)});
   document.getElementById('tot').textContent=(c?c+' · ':'')+'calcolate alle '+new Date().toLocaleTimeString('it-IT');
-  Object.keys(COLS).forEach(function(k){if(!TAB[k])TAB[k]=new ElTab(document.getElementById('t-'+k),{cols:COLS[k],ordina:ORD[k][0]||null,dir:ORD[k][1],conta:document.getElementById('c-'+k),
+  Object.keys(COLS).forEach(function(k){if(!TAB[k])TAB[k]=new ElTab(document.getElementById('t-'+k),{cols:ELP.trePos(COLS[k],NIN[k]||1,0),gruppi:ELP.G,fisse:0,ordina:ORD[k][0]||null,dir:ORD[k][1],conta:document.getElementById('c-'+k),
    clic:k==='longevi'?function(r){location.href='/archivio/evento/'+r.id+'/'}:k==='cognomi'||k==='famiglia'?function(r){location.href='/?q='+encodeURIComponent(r.cognome)}:function(){}});
    TAB[k].dati(d[k]||[])})})}
 document.getElementById('comune').onchange=document.getElementById('origine').onchange=function(){carica(false)};
