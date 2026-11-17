@@ -53,12 +53,13 @@
     '<input id="azd-flt" placeholder="filtra" style="flex:1"><label><input type="checkbox" id="azd-nasc"> nascondi fatti</label></div>' +
     '<div class="f"><span id="azd-stima" class="stima"></span><span id="azd-info" class="m" style="flex:1"></span>' +
     '<span id="azd-cont" class="m"></span><button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button>' +
-    '<input type="file" id="azd-file" accept=".json" hidden><label id="azd-solo-l" style="display:none" title="Mostra e scarica solo i registri messi in coda dal Catalogo"><input type="checkbox" id="azd-solo"> solo coda elParet</label><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-conta" style="display:none" title="Legge solo il numero di pagine dei registri in coda (senza scaricare immagini) e lo manda a elParet, per la scheda Verifica">Conta pagine</button><button id="azd-tutti">Scarica tutti</button></div>' +
+    '<input type="file" id="azd-file" accept=".json" hidden><label id="azd-solo-l" style="display:none" title="Mostra e scarica solo i registri messi in coda dal Catalogo"><input type="checkbox" id="azd-solo"> solo coda elParet</label><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-conta" style="display:none" title="Legge solo il numero di pagine dei registri in coda (senza scaricare immagini) e lo manda a elParet, per la scheda Verifica">Conta pagine</button><label title="Se il portale limita le richieste, il preferito aspetta (5, 10, 20, 30 minuti) e riprende da solo"><input type="checkbox" id="azd-auto" checked> riprendi da solo</label><button id="azd-tutti">Scarica tutti</button></div>' +
     '<div class="l"><table id="azd-tab"><thead><tr><th>Registro</th><th>Fondo</th><th>Segnatura</th><th>Pagine</th><th>Stato</th><th></th><th></th></tr></thead><tbody id="azd-corpo-tab"></tbody></table></div></div>';
   document.body.appendChild(box);
 
   const ELP = '__ELPARET__';       // indirizzo di elParet, scritto dal server quando il preferito è trascinato dalla sua scheda Antenati
   let fin = null, invio = false, seq = 0, attPronto = null;
+  let pausaPag = 1500, riprese = 0, timerRipresa = null;     // pausa tra le pagine (cresce se il portale va in affanno); riprese automatiche dopo uno stop
   const att = {};
   window.addEventListener('message', e => {
     if (!ELP || e.origin !== ELP) return;
@@ -110,7 +111,8 @@
     const mbPag = statPag >= 3 ? statByte / statPag / 1048576 : 1.3;
     const mb = pagine * mbPag;
     const peso = mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
-    $('azd-stima').textContent = prefisso + lista.length + ' · ' + pagine + ' pagine · circa ' + peso + (statPag >= 3 ? '' : ' (stima)') + ' · circa ' + durata(pagine * secPag);
+    const lento = pausaPag > 1500 ? ' · pausa ' + (pausaPag / 1000) + ' s (il portale è lento)' : '';
+    $('azd-stima').textContent = prefisso + lista.length + ' · ' + pagine + ' pagine · circa ' + peso + (statPag >= 3 ? '' : ' (stima)') + ' · circa ' + durata(pagine * (secPag + (pausaPag - 1500) / 1000)) + lento;
   };
 
   const aggiornaRiga = r => {
@@ -193,18 +195,33 @@
     if (lavorando) return;
     lavorando = true;
     let fallite = 0;
+    clearTimeout(timerRipresa);
     while (coda.length) {
       corrente = coda.shift();
       const r = corrente;
       await scarica(r);
       corrente = null;
       aggiornaStima();
-      if (r.stato === 'fatto') { fallite = 0; continue; }
+      if (r.stato === 'fatto') { fallite = 0; riprese = 0; continue; }
       fallite++;
       if (fallite >= 3) {      // il portale sta limitando le richieste: meglio fermarsi che far fallire tutta la coda in pochi secondi
         coda.forEach(x => { x.stato = ''; x.btn.disabled = false; x.msg.className = 'e'; x.msg.textContent = x.errore = 'sospeso: riprova più tardi'; });
         coda.length = 0;
-        $('azd-info').textContent = 'Fermato dopo 3 registri falliti di fila: il portale sta limitando le richieste. Riprova tra qualche minuto con «Scarica tutti»: riparte da dove era.';
+        $('azd-info').textContent = 'Fermato dopo 3 registri falliti di fila: il portale sta limitando le richieste.';
+        if ($('azd-auto').checked && riprese < 6) {          // riprende da solo con attese crescenti (5, 10, 20, 30 min): le pagine già inviate non si riscaricano
+          const minuti = Math.min(30, 5 * 2 ** riprese++);
+          pausaPag = Math.min(8000, pausaPag + 1500);
+          let resta = minuti * 60;
+          timerRipresa = setInterval(() => {
+            resta -= 10;
+            if (resta > 0) { $('azd-info').textContent = 'Il portale limita le richieste: riprendo da solo tra ' + Math.ceil(resta / 60) + ' min (tentativo ' + riprese + ' di 6). «Scarica tutti» per riprendere subito.'; return; }
+            clearInterval(timerRipresa);
+            tuttiOra(false);
+          }, 10000);
+          $('azd-info').textContent = 'Il portale limita le richieste: riprendo da solo tra ' + minuti + ' min (tentativo ' + riprese + ' di 6). «Scarica tutti» per riprendere subito.';
+        } else {
+          $('azd-info').textContent += ' Riprova tra qualche minuto con «Scarica tutti»: riparte da dove era.';
+        }
         break;
       }
       $('azd-info').textContent = 'Registro non riuscito: aspetto un minuto prima del prossimo.';
@@ -315,6 +332,7 @@
             }
             img = dati;
           } catch (err) {
+            if (/^risposta non valida/.test(err.message)) pausaPag = Math.min(8000, pausaPag + 1000);   // il portale è in affanno: si rallenta per il resto della sessione
             if (t === 4) throw new Error('pagina ' + n + ': ' + err.message);
             r.msg.textContent = 'pagina ' + n + ': ' + err.message + ' · riprovo ' + t + '/4 tra ' + (8 * t) + ' s';
             await pausa(8000 * t);
@@ -336,7 +354,7 @@
         r.fill.style.width = (100 * fatte / tot) + '%';
         r.msg.textContent = 'pag ' + n + '/' + a + ' · ' + (byte / 1048576).toFixed(1) + ' MB · restano ' + durata(restano);
         document.title = '[' + fatte + '/' + tot + '] ' + r.tit;
-        if (n < a) await pausa(1500);
+        if (n < a) await pausa(pausaPag);
         const ora = Date.now();
         statMs += ora - tPrec;
         statPag += 1;
@@ -372,13 +390,15 @@
     }
   }
 
-  $('azd-tutti').onclick = () => {
+  const tuttiOra = conferma => {
+    clearInterval(timerRipresa);
     // collegato a elParet: «Scarica tutti» vale solo per la coda di elParet (anche se un registro risulta già «fatto» nei Download)
     const da = registri.filter(r => visibile(r) && !r.stato && (invio && $('azd-solo').checked ? r.daElp : !fatti[r.ark]));
     if (!da.length) { $('azd-info').textContent = 'Nessun registro da scaricare.'; return; }
-    if (!confirm('Mettere in coda ' + da.length + ' registri? Uno alla volta, con pausa tra le pagine.')) return;
+    if (conferma && !confirm('Mettere in coda ' + da.length + ' registri? Uno alla volta, con pausa tra le pagine.')) return;
     da.forEach(metti);
   };
+  $('azd-tutti').onclick = () => tuttiOra(true);
   $('azd-elp').style.display = ELP ? '' : 'none';
   $('azd-elp').onclick = async () => {
     $('azd-info').textContent = 'Apro elParet…';

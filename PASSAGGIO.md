@@ -255,6 +255,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - **PROVATO sul portale vero il 17/11/2026**: Castro 1866 Cittadinanze, 7 pagine, 9,2 MB (circa 1,3 MB a pagina), arrivate a elParet dal preferito e composte in
   `Castro_1866_Cittadinanze_pag1-7.zip` nel lotto con `.json` dei metadati veri; il lotto lo riconosce. Il primo tentativo aveva fallito perché Django manda COOP
   `same-origin` e su localhost `window.opener` risultava null (corretto solo sulla pagina «ricevi»).
+- **Risposte non valide del portale** (17/11, Concesio, 61 registri): il server dei file ogni tanto risponde 200 con corpo vuoto (log: «pagina N del registro … rifiutata: 0 byte») o troncato;
+  dopo ~450 MB di fila il portale sembra limitare le richieste. Il preferito ora valida ogni immagine (inizio FF D8, fine FF D9 negli ultimi 32 byte, almeno 100 byte), riprova 4 volte con attese 8/16/24 s,
+  **alza la pausa tra le pagine** (+1 s a ogni risposta non valida, fino a 8 s) e dopo **3 registri falliti di fila** ferma la coda e **riprende da solo** (casella «riprendi da solo», attese 5/10/20/30 min,
+  al massimo 6 tentativi; i registri completi e le pagine già inviate non si riscaricano). Il server rifiuta e spiega JPEG non validi o troncati (`antenati_scarico.pagina`). Cause reali non confermate:
+  se capita ancora guardare il messaggio nella riga del registro e i log del web.
 - «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
