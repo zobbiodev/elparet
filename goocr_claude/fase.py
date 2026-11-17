@@ -120,14 +120,10 @@ def _predefinito(user, fase):
 
 # ---------------------------------------------------------------- strumenti comuni ai fornitori
 
-def _dispositivo(messaggi):
-    """Dispositivo REALE della trascrizione («tra eseguita su gpu|cpu», scritto da gpu.dopo); prima del 17/11 c'era
-    solo il tag della scelta («dispositivo cuda:0»), che in automatico non dice dove è girata."""
-    m = re.search(r'tra eseguita su (gpu|cpu)', messaggi or '')
-    if m:
-        return m.group(1).upper()
-    m = re.search(r'dispositivo (cuda:\d|cpu)', messaggi or '')
-    return ('GPU?' if m.group(1).startswith('cuda') else 'CPU') if m else ''
+def _dispositivo(metodo, messaggi):
+    """Dispositivo REALE del lavoro (vedi dispositivo.py). Mai il tag di scelta: prima era la causa del «GPU?»."""
+    from .dispositivo import reale
+    return reale(metodo, messaggi)
 
 
 def _nome_modello(nome):
@@ -149,7 +145,7 @@ def _lavori(docs, metodo):
     from reporting.models import TaskReport
     lavori = {}
     for r in (TaskReport.objects.filter(document__in=docs, method=metodo).order_by('queued_at')
-              .values('document_part_id', 'ocr_model__name', 'workflow_state', 'queued_at', 'started_at', 'done_at', 'messages')
+              .values('document_part_id', 'ocr_model__name', 'workflow_state', 'queued_at', 'started_at', 'done_at', 'messages', 'method')
               .iterator(chunk_size=5000)):
         lavori[(r['document_part_id'], r['ocr_model__name'] or '')] = r
     return lavori
@@ -157,7 +153,7 @@ def _lavori(docs, metodo):
 
 def _parametri_lavoro(lav):
     durata = round((lav['done_at'] - lav['started_at']).total_seconds()) if lav and lav['started_at'] and lav['done_at'] else ''
-    return {'durata': durata, 'dispositivo': _dispositivo(lav['messages']) if lav else '',
+    return {'durata': durata, 'dispositivo': _dispositivo(lav['method'], lav['messages']) if lav else '',
             'quando_lavoro': f"{(lav['done_at'] or lav['queued_at']):%d/%m %H:%M}" if lav else ''}
 
 
