@@ -221,13 +221,18 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   col campo nuovo in database e il modello vecchio nel worker ogni passo falliva con «null value in column manifest»). E MAI cancellare
   `RegistroAntenati` per ripulire dopo una prova senza controllare prima `RaccoltaAntenati`: il 17/11 ho cancellato 9.000 righe di una
   raccolta della Lombardia in corso (ripresa dall'inizio dell'archivio).
-- **Lo scarico delle immagini dal server NON funziona** (provato il 17/11 con `scarica_lista.py` su un registro di Castro): la pagina del
-  registro risponde, ma manifest e immagini stanno su `dam-antenati.cultura.gov.it`, dietro Cloudflare, che dà 403 al server anche con
-  il client dichiarato. Non aggirare il blocco. Le immagini si scaricano solo dal browser dell'utente (preferito «Scarica registri»):
-  Catalogo -> «Prepara la coda di scarico» -> preferito, Importa, «Scarica tutti» -> zip nei Download -> Caricamento -> Lotto.
-  Possibile accorciamento (non fatto, serve il consenso del proprietario): montare in sola lettura la cartella Download di Windows nel
-  container web e aggiungere «Prendi gli zip dai Download» + avvio del lotto in un clic. `scarica_lista.py` e il modulo «Metti tutti in
-  coda» di Caricamento sono quindi inutilizzabili per le immagini.
+- **Lo scarico delle immagini DAL SERVER non funziona** (provato il 17/11 con `scarica_lista.py` su un registro di Castro): manifest e immagini
+  stanno su `dam-antenati.cultura.gov.it`, dietro Cloudflare, che dà 403 al server anche con il client dichiarato. Non aggirare il blocco.
+  **Funziona invece dal browser dell'utente** (idea del proprietario, 17/11): Catalogo -> «Scarica nel server». `scarica_nel_server.js` legge
+  manifest e immagini dal portale (fetch senza credenziali, come il preferito) e le invia una pagina alla volta a `antenati_scarico.py`
+  (`registro/pagina.json`, POST autenticato). Con tutte le pagine il server compone lo zip nel lotto (`<registro>_pag1-N.zip`, nome come il
+  preferito) e scrive accanto `<...>.json` con archivio, fondo, segnatura e link veri: `lotto_antenati.analizza` li usa (prima erano fissi su
+  Brescia / napoleonico) e cancella il .json con lo zip. Ripresa: `registro/stato.json` dice le pagine già ricevute. Se la pagina non può
+  leggere dal portale (CORS o 403) il pannello lo spiega e resta il preferito «Scarica registri».
+  Provato: logica nel browser simulato (8 scenari + pulsante completo) e server con pagine finte (ricezione, ripresa, zip, nome riconosciuto
+  dal lotto, rifiuti). **NON provato con il portale vero**: dipende dal fatto che dam-antenati mandi gli header CORS a pagine di altre origini
+  (il preferito gira sul sito stesso e non lo dimostra) e che Cloudflare non sfidi il browser: lo scopre il primo clic del proprietario.
+  `scarica_lista.py` e «Metti tutti in coda» di Caricamento restano inutilizzabili.
 - «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).

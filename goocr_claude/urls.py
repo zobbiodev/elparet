@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import antenati_catalogo, addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
+from . import antenati_catalogo, antenati_scarico, addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
 
 def views_macchina(request):
     from django.core.cache import cache
@@ -52,6 +52,8 @@ urlpatterns = [
     path('antenati/comuni.json', antenati_catalogo.comuni_json),
     path('antenati/rianalizza.json', antenati_catalogo.rianalizza_json),
     path('antenati/manifest.json', antenati_catalogo.manifest_json),
+    path('antenati/registro/stato.json', antenati_scarico.stato_registro),
+    path('antenati/registro/pagina.json', antenati_scarico.pagina),
     path('antenati/raccolta/stato.json', antenati_catalogo.raccolta_stato),
     path('antenati/raccolta/avvia.json', antenati_catalogo.raccolta_avvia),
     path('antenati/raccolta/ferma.json', antenati_catalogo.raccolta_ferma),
