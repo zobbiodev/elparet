@@ -126,10 +126,22 @@ def analizza(nome_zip):
         tipo = tipo[:-len(' indice')] + ', indice'
     comune = m['comune'].replace('_', ' ')
     anni = m['a1'] + (f"-{m['a2']}" if m['a2'] else '')
-    return {'nome': base, 'indice': indice, 'anno': int(m['a1']), 'pagine': int(m['p2']),
-            'metadati': {'Archivio': 'Archivio di Stato di Brescia', 'Fondo': 'Stato civile napoleonico',
-                         'Comune': comune, 'Tipo': tipo, 'Anni': anni, 'Pagine': m['p2'],
-                         'Importato da': os.path.basename(nome_zip)}}
+    meta = {'Archivio': 'Archivio di Stato di Brescia', 'Fondo': 'Stato civile napoleonico',
+            'Comune': comune, 'Tipo': tipo, 'Anni': anni, 'Pagine': m['p2'], 'Importato da': os.path.basename(nome_zip)}
+    try:       # zip scaricati dal Catalogo di elParet: accanto c'è un .json con archivio e fondo veri del registro
+        with open(os.path.splitext(nome_zip)[0] + '.json', encoding='utf-8') as f:
+            s = json.load(f)
+        if s.get('archivio'):
+            meta['Archivio'] = s['archivio']
+        if s.get('fondo'):
+            meta['Fondo'] = s['fondo']
+        if s.get('segnatura'):
+            meta['Segnatura'] = s['segnatura']
+        if s.get('link'):
+            meta['Link Antenati'] = s['link']
+    except (OSError, ValueError):
+        pass
+    return {'nome': base, 'indice': indice, 'anno': int(m['a1']), 'pagine': int(m['p2']), 'metadati': meta}
 
 
 def immagini(zf):
@@ -241,6 +253,10 @@ def main():
                 log(f'  ATTENZIONE: {caricate} pagine su {attese}: lo zip resta sul server')
             elif a.cancella_zip:
                 os.remove(z)
+                try:
+                    os.remove(os.path.splitext(z)[0] + '.json')      # i metadati scritti dal Catalogo
+                except OSError:
+                    pass
                 log('  importato: zip cancellato dal server')
             if not any(c['pk'] == pk for c in coda_f):
                 coda_f.append({'pk': pk, 'nome': info['nome'], 'indice': info['indice'], 'anno': info['anno']})
