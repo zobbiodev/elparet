@@ -196,9 +196,15 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - `docker-compose.yml`, `celery-main`: `--max-tasks-per-child=10` → `3`. Ricreato `celery-main` in modo ordinato;
   verificato `max-tasks-per-child=3` e 2 processi (1 figlio di lavoro più il master).
 
-## C.3: coda dedicata `segment` — da decidere (NON fatto)
-- Il worker `celery-main` consuma `-Q default`. Per servire `segment` servono: `-Q` con entrambe le code e
-  `CELERY_TASK_ROUTES` (in `override/settings.py`) che instrada le segmentazioni nuove a `segment`.
-- Punto aperto: Redis (kombu) con più code consuma nell'ordine elencato in `-Q`. Con `segment` per prima, le
-  conversioni e le altre cose in `default` aspettano finché ci sono segmentazioni (4.800 ora). Con `default` per
-  prima, le segmentazioni restano dietro. Serve una scelta prima di toccare il routing.
+## C.3: coda dedicata `segment` (17/11/2026) — fatto, verifica in corso
+- Kombu su Redis consuma le code con `queue_order_strategy = round_robin` (predefinita): non nell'ordine di `-Q`.
+  La premessa precedente («l'ordine di -Q decide») era sbagliata; con più code si alternano.
+- `override/settings.py`: `CELERY_TASK_ROUTES['core.tasks.segment'] = {'queue': 'segment'}`. È il file di
+  configurazione di elParet montato su eScriptorium; nessun codice di eScriptorium toccato.
+- `docker-compose.yml`, `celery-main`: `-Q segment,default`. Nessun altro worker ascolta `segment`.
+- Riavviati `goocr-web-1` (per il routing lato chi pubblica) e `celery-main` in modo ordinato.
+- Verificato: l'instradamento di `core.tasks.segment` risolve a `segment`; `core.tasks.convert` resta su `default`.
+- Le 4.736 segmentazioni già in `default` restano lì: si svuotano alternate alle conversioni (round robin).
+- Da verificare: `llen segment` cresce quando l'autopilota accoda; in `default` passano conversioni e segmentazioni
+  vecchie insieme. Non ancora osservato: nessuna segmentazione nuova è stata accodata dopo il cambio.
+- La concorrenza 2 resta ferma.
