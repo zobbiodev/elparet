@@ -18,7 +18,15 @@ Regole generali, valide ovunque:
 
 ---
 
-## A. Tabella a tre gruppi: INPUT · PARAMETRI · OUTPUT
+## A. Tabella a tre gruppi: INPUT · PARAMETRI · OUTPUT   `[x]` fatto il 17/11
+
+**Com'è stato fatto** (riferimento per chi usa ElTab): opzione `gruppi:[{k,n,colore}]` e `g:'in'|'par'|'out'` sulle
+colonne; prima riga di `thead` con classe `gr` (un `th` per gruppo contiguo, `colspan`), seconda riga quella normale
+con `border-top` del colore del gruppo e `top` sticky pari all'altezza della prima; celle `td.g-<k>` tinte con
+`color-mix` all'8 % (le celle fisse `.fz` restano opache, quelle della riga scelta `.sel` restano `--pc`); lo stile per
+gruppo è un `<style id="eltab-g-<k>">` creato una volta per pagina. `fissa()` misura `thead tr:last-child` e salta
+`tr.gr`. In `fase.py`: `GRUPPI_COLONNE` (colori), i fornitori restituiscono `colonne_parametri`, la legenda sopra la
+tabella è diventata i tre nomi colorati accanto a «Una riga per …». Tabelle senza `gruppi`: invariate.
 
 **Scopo.** Ogni registro di fase ha le colonne in tre gruppi con una sovra-intestazione colorata e le colonne
 sotto tinte dello stesso colore. In mezzo, PARAMETRI: tutto ciò che va dall'input all'output (modello usato,
@@ -49,7 +57,19 @@ colonna resta fissa e non copre le altre; filtri e ordinamento di ElTab continua
 
 ---
 
-## B. Trascrizione (fase 9): l'input è la striscia, non la pagina
+## B. Trascrizione (fase 9): l'input è la striscia, non la pagina   `[x]` fatto il 17/11
+
+**Com'è stato fatto**: `LIVELLI['tra'] = [('riga','Riga'),('pagina','Pagina')]` (select «Livello», ricordato in
+`localStorage` `elp_fase_liv_tra` e nell'URL `livello=`); `_righe_tra(user, docs, opz)` smista a `_righe_tra_riga(docs,
+limite)` o `_righe_tra_pagina(docs)`. Livello riga: `LineTranscription` in `values_list` ordinata (registro, pagina,
+riga, modello), `[:limite+1]` per sapere se ci sono altre righe (`altre: true`, pulsante «Tutte» → `limite=0`);
+colonna «Corretta a mano» da un `set` delle `line_id` con trascrizione `Manuale - …`; «Baseline px» calcolata dai punti
+della baseline. Il fornitore dice `hover:'riga'|'pagina'` e `immagine:'striscia'|'anteprima'`: il JS usa
+`/archivio/riga/<riga>.png` o `/anteprima/<parte>.jpg` per la colonna immagine (spenta di default), per il passaggio
+del mouse e per il pannello di dettaglio, che a livello riga mostra il testo di tutti i modelli per quella riga.
+Misure (Sale Marasino Battesimi, 236 pagine): 5.000 righe in 2,0 s; tutte le 144.270 in 10 s; livello pagina 5,7 s.
+Non fatto: «versione del modello» (`OcrModel` non ha un campo versione utile). Colonna «Disp.»: `GPU`/`CPU` è il
+dispositivo reale (messaggio «tra eseguita su …», dal 17/11); `GPU?` è il vecchio tag della sola scelta.
 
 **Scopo.** L'unità della trascrizione è la riga: il modello riceve la striscia dell'immagine di una riga e produce
 il testo. Il registro deve mostrarlo riga per riga; la vista per pagina resta come riepilogo.
@@ -90,9 +110,42 @@ striscia; filtro per modello in ElTab isola un modello; livello pagina identico 
 
 ## C. Registri delle altre 19 fasi (stesso schema di B e A)
 
-Per ogni fase: `FORNITORI[chiave] = _righe_<chiave>(user, docs, limite)`, `CONTEGGI[chiave] =
-_conteggi_<chiave>(docs)` → `{doc_id: (fatte, totali)}`, colonne nei tre gruppi. Dove il dato non esiste ancora,
-si crea il modello indicato (migrazione a mano in `goocr_claude/migrations/`, numerata dopo l'ultima). Sorgenti:
+**La ricetta, fase per fase** (la fase 9 in `fase.py` è il modello da copiare; non serve toccare `pagina`, `JS`,
+`righe_json` o `ui.py`: la pagina `/goocr/claude/fase/<chiave>/` esiste già per tutte le 20 chiavi e mostra «registro
+da costruire» finché manca il fornitore):
+
+1. **Fornitore** `FORNITORI[chiave] = _righe_<chiave>` con firma `(user, docs, opz)`; `docs` è il queryset dei
+   `Document` scelti (uno, un comune, o tutti), `opz = {'livello': str, 'limite': int}` (0 = senza limite).
+   Restituisce un dict:
+   ```python
+   {'colonne_input': [...], 'colonne_parametri': [...], 'colonne_output': [...],   # [{'k','n','cls'?,'tipo'?}]
+    'righe': [...],                 # dict per riga: 'id' unico, 'parte' (DocumentPart pk) e 'documento' se c'è una pagina
+    'altre': bool,                  # True se troncato a `limite`
+    'hover': 'pagina'|'riga',       # cosa mostrare al passaggio del mouse (serve 'parte' o 'riga' nelle righe)
+    'immagine': 'anteprima'|'striscia'}
+   ```
+   Colonne: `cls` come in ElTab (`num`, `b`, `wr` a capo, `muted`), `tipo:'data'` per ordinare date `gg/mm`.
+   Ogni riga deve avere tutte le chiavi delle colonne (stringa vuota se manca il dato). Il pannello di dettaglio
+   mostra da solo tutti i campi non vuoti e i link «Pagina elParet» / «Editor eScriptorium» se c'è `parte`.
+2. **Conteggi** `CONTEGGI[chiave] = _conteggi_<chiave>(docs)` → `{document_id: (fatte, totali)}`, una sola query
+   aggregata (`values('document_id').annotate(...)`, `Exists` per il «fatto»), come `_conteggi_tra`. Sono messi in
+   cache 60 s da `registri_json`. Per le fasi senza pagina (scarico, addestramento, esporta…) restituire `{}`.
+3. **Livelli** (facoltativo): `LIVELLI[chiave] = [('a','A'), ('b','B')]`, il primo è il predefinito; il fornitore
+   legge `opz['livello']`.
+4. **Limite**: ogni fornitore con righe potenzialmente oltre 10.000 applica `limite` come `_righe_tra_riga`
+   (`qs[:limite+1]`, `altre = len > limite`). Mai `list()` di un queryset senza limite né `iterator()`.
+5. **Parametri**: tutto ciò che sta tra input e output: modello, opzioni, dispositivo, durata, run. Le funzioni
+   comuni sono già in `fase.py`: `_lavori(docs, metodo)` (ultimo `TaskReport` per pagina e modello),
+   `_parametri_lavoro(lav)` (durata, dispositivo, quando), `_nome_modello(nome)`, `_dispositivo(messaggi)`.
+6. **Verifica** con il client di test (copiare e adattare
+   `strumenti/test_fase.py`: `Client().force_login(superuser)`, GET della pagina, di
+   `registri.json?comune=` e di `righe.json?comune=&registro=&livello=&limite=`; stampare `secondi` e un esempio di
+   riga). Soglia: 5.000 righe sotto 3 s; un registro intero a livello pagina sotto 6 s. Poi `docker restart
+   goocr-web-1` (o `docker kill -s HUP` se la voce F è stata applicata) e controllo visivo del proprietario.
+7. **Commit** per fase: `elParet: registro della fase <n> <titolo>` con una riga in `PASSAGGIO.md`.
+
+Dove il dato non esiste ancora, si crea il modello indicato (migrazione a mano in `goocr_claude/migrations/`,
+numerata dopo l'ultima). Sorgenti:
 `TaskReport` (per `method`, `document`, `document_part`, `ocr_model`, stati 0-4, `messages`), `StatoPagina`
 (`segmentata_il`, `pulita_il`, `trascritta_il`, `indicizzata_il`), `PaginaAuto`, `Ritaglio`, `Lavoro`
 (storico), `RunIndice`, `Evento`/`Fonte`/`Persona`, `Interesse`, `InteresseEvento`, `OcrModel`.
@@ -107,7 +160,7 @@ si crea il modello indicato (migrazione a mano in `goocr_claude/migrations/`, nu
 | 6 | vett | segmentazione | baseline (n.) della pagina | parametri di vettorizzazione (fissi in kraken), dispositivo | n. linee (`Line` per pagina), n. poligoni (linee con `mask`), tempo vettorizzazione, esito | come 5; la riga è la stessa segmentazione vista dall'altro lato |
 | 7 | pul | pulizia | linee prima (n.), pagina | opzioni del comune (`OpzioniProgetto.ritagli/strisce`), firma opzioni (`StatoPagina.pulita_con`) | linee tolte, linee dopo, strisce/ritagli applicati (`Ritaglio`), quando (`pulita_il`), esito | `TaskReport method=goocr_claude.pulizia`, `StatoPagina`, `Ritaglio` |
 | 8 | ctrl | pagina (controllo umano) | anteprima **con le linee disegnate** (nuovo endpoint `/anteprima/<pk>.jpg?linee=1`, in cache; disegna `Line.baseline` sulla miniatura) | linee (n.), modello di segmentazione usato | esito umano (ok / risegmenta / nota), chi, quando | nuovo modello `ControlloPagina(parte OneToOne, esito, nota, utente, aggiornato)`; pulsanti nella riga; «risegmenta» accoda `segment` con `accodamento.accoda(..., 'live')` |
-| 9 | tra | riga (o pagina) | vedi B | vedi B | vedi B | fatto (da adeguare ad A e B) |
+| 9 | tra | riga (o pagina) | vedi B | vedi B | vedi B | **fatto** (A e B applicate il 17/11): è il modello da copiare |
 | 10 | ind | pagina | testo della pagina (n. righe, estratto), tipo di pagina | regole: `morti.py` / `battesimi.py` / `tabella.py` (nome), run (`RunIndice`) | eventi estratti (n.), avvisi (n. e primi), eventi corretti a mano, quando (`indicizzata_il`), esito | `TaskReport method=goocr_claude.indicizza`, `Evento` per `fonte.parte`, `RunIndice` per documento |
 | 11 | corr | correzione | riga: striscia (hover), lettura automatica (testo e confidenza) | modello della lettura corretta, chi | testo corretto, differenza (diff breve), quando | `LineTranscription` con `transcription.name` che inizia con `Manuale - ` accoppiata alla lettura automatica della stessa riga; `Evento.corretto_a_mano` per gli atti |
 | 12 | camp | lotto | pagine scelte (n., quali), criterio (incerte: confidenza < soglia) | soglia, modello di riferimento, dimensione del lotto | pacchetto (file, MB), stato (preparato / inviato / risposto), quando | `campagna.py` (oggi in cache: persistere in un modello `Campagna(cid, creata, criterio, soglia)` e `Lotto(campagna, n, pagine, file, stato)`) |
