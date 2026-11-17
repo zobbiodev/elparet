@@ -25,7 +25,7 @@ TIPI = {'core.tasks.segment': 'Segmentazione', 'core.tasks.transcribe': 'Trascri
         'goocr_claude.pulizia': 'Pulizia', 'goocr_claude.indicizza': 'Indicizzazione'}
 FASE = {'core.tasks.segment': 'segm', 'core.tasks.transcribe': 'tras', 'goocr_claude.pulizia': 'pul',
         'goocr_claude.indicizza': 'indice'}
-CODE = ('default', 'live', 'low-priority', 'gpu', 'intensive-inference')
+CODE = ('default', 'segment', 'live', 'low-priority', 'gpu', 'intensive-inference')
 
 
 def _code_redis():

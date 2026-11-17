@@ -11,25 +11,16 @@ from . import logo_dati as LD
 
 # v13: l'ordine segue le fasi: caricamento e segmentazione (Comuni), trascrizione (Campagne),
 # addestramento sulle letture, indice (Archivio), poi uso dei dati; i lavori in corso restano in fondo
-SCHEDE = [('documenti', 'Comuni', '/progetti/', 'location_city'),
-          ('upload', 'Caricamento', '/goocr/claude/upload/', 'upload_file'),
-          ('campagne', 'Campagna Oracolo', '/goocr/claude/campagna/nuova/', 'auto_awesome'),
-          ('addestra', 'Addestramento', '/goocr/claude/addestra/', 'model_training'),
-          ('verifica', 'Correzione a mano', '/goocr/claude/verifica/', 'fact_check'),
-          ('archivio', 'Archivio', '/', 'search'),
-          ('albero', 'Albero', '/goocr/claude/albero/', 'account_tree'),
-          ('interesse', 'Interesse', '/interesse/', 'star'),
-          ('statistiche', 'Statistiche', '/statistiche/', 'insights'),
-          ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions'),
-          ('flowchart', 'Flowchart', '/flusso/', 'account_tree'),
-          ('rete', 'Rete neurale', '/goocr/claude/attivita/rete/', 'crop_free'),
-          ('vett', 'Vettorizzazione', '/goocr/claude/attivita/vett/', 'polyline'),
-          ('pul', 'Pulizia pagina', '/goocr/claude/attivita/pul/', 'cleaning_services'),
-          ('tra', 'Trascrizione', '/goocr/claude/fase/tra/', 'edit_note'),
-          ('ind', 'Indicizzazione', '/goocr/claude/attivita/ind/', 'sync'),
-          ('scarico', 'Scarico zip', '/goocr/claude/attivita/scarico/', 'download'),
-          ('conv', 'Conversione', '/goocr/claude/attivita/conv/', 'transform'),
-          ('orac', 'Oracolo', '/goocr/claude/campagna/', 'smart_toy')]
+# schede del menù: le 20 fasi dalla fonte unica (fase.FASI), poi Comuni, Flowchart e il gruppo Controllo.
+# Le chiavi vecchie delle pagine operative (upload, campagne, addestra, verifica) evidenziano la fase corrispondente.
+from .fase import FASI as _FASI, ICONE as _ICONE, url_fase as _url_fase  # noqa: E402
+SCHEDE = ([(f[1], f[3], _url_fase(f[1]), _ICONE[f[1]]) for f in _FASI]
+          + [('documenti', 'Comuni', '/progetti/', 'location_city'),
+             ('lavori', 'Lavori in corso', '/lavori/', 'pending_actions'),
+             ('errori', 'Errori', '/goocr/claude/fase/errori/', 'error'),
+             ('manutenzione', 'Manutenzione', '/goocr/claude/fase/manutenzione/', 'build'),
+             ('flowchart', 'Flowchart', '/flusso/', 'account_tree')])
+ALIAS_SCHEDA = {'upload': 'carico', 'campagne': 'camp', 'addestra': 'addes', 'verifica': 'corr', 'archivio': 'arch', 'statistiche': 'stat'}
 
 CSS = r"""
 *{box-sizing:border-box}body{margin:0}
@@ -458,11 +449,11 @@ html[style*="--sw: 60px"] .logo-btn .tl{display:none}
 
 # gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
 GRUPPI_MENU = [('Panoramica', ['flowchart']),
-               ('Caricamento', ['scarico', 'upload', 'conv', 'documenti']),
-               ('Elaborazione', ['rete', 'vett', 'pul', 'tra', 'ind']),
-               ('Addestramento', ['campagne', 'orac', 'verifica', 'addestra']),
-               ('Consultazione', ['archivio', 'albero', 'interesse', 'statistiche']),
-               ('Controllo', ['lavori'])]
+               ('Caricamento', ['scarico', 'carico', 'conv', 'class', 'documenti']),
+               ('Elaborazione', ['rete', 'vett', 'pul', 'ctrl', 'tra', 'ind']),
+               ('Addestramento', ['corr', 'camp', 'orac', 'addes', 'modelli']),
+               ('Consultazione', ['arch', 'albero', 'interesse', 'stat', 'esporta']),
+               ('Controllo', ['lavori', 'errori', 'manutenzione'])]
 # colore di ogni macro-fase: lo stesso del flowchart
 # numero di fase: lo stesso del flowchart, mostrato al posto del puntino
 from .flowchart import FLUSSO, MENU_FASE  # noqa: E402
@@ -473,6 +464,7 @@ COLORE_MENU = {'Caricamento': '#2e6fbf', 'Elaborazione': '#e67e22',
 
 
 def _laterale(scheda):
+    scheda = ALIAS_SCHEDA.get(scheda, scheda)
     per_chiave = {k: (k, n, u, i) for k, n, u, i in SCHEDE}
     gruppi = []
     for titolo, chiavi in GRUPPI_MENU:
@@ -499,6 +491,7 @@ def _laterale(scheda):
 
 
 def _tabs(scheda):
+    scheda = ALIAS_SCHEDA.get(scheda, scheda)
     return ''.join(f'<a class="tab{" on" if k == scheda else ""}" href="{u}" title="{n}"><span class="ms">{i}</span><span class="tl">{n}</span>'
                    + ('<span class="badge" id="badge-lavori"></span>' if k == 'lavori' else '') + '</a>'
                    for k, n, u, i in SCHEDE)

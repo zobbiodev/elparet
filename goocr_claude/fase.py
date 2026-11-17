@@ -58,11 +58,39 @@ FASI = [
     (20, 'esporta', 'Consultazione', 'Esporta', False, 'esportazione', 'selezione', 'file CSV, Excel, GEDCOM', []),
 ]
 PER_CHIAVE = {f[1]: f for f in FASI}
+# icona di ogni fase nel menù; indirizzo: la pagina di fase, tranne le fasi di Consultazione che hanno già la loro pagina
+ICONE = {'scarico': 'download', 'carico': 'upload_file', 'conv': 'transform', 'class': 'category', 'rete': 'crop_free',
+         'vett': 'polyline', 'pul': 'cleaning_services', 'ctrl': 'visibility', 'tra': 'edit_note', 'ind': 'sync',
+         'corr': 'fact_check', 'camp': 'auto_awesome', 'orac': 'smart_toy', 'addes': 'model_training', 'modelli': 'neurology',
+         'arch': 'search', 'albero': 'account_tree', 'interesse': 'star', 'stat': 'insights', 'esporta': 'file_download'}
+URL_DIRETTE = {'arch': '/', 'albero': '/goocr/claude/albero/', 'interesse': '/interesse/', 'stat': '/statistiche/'}
+# pagine operative esistenti di ogni fase (dove si avvia il lavoro): bottoni nella pagina di fase
+STRUMENTI = {'scarico': [('Scarica da Antenati', '/goocr/claude/antenati/')],
+             'carico': [('Carica uno zip', '/goocr/claude/upload/')],
+             'corr': [('Correzione a mano', '/goocr/claude/verifica/')],
+             'camp': [('Nuova campagna', '/goocr/claude/campagna/nuova/')],
+             'orac': [('Campagne e risposte', '/goocr/claude/campagna/')],
+             'addes': [('Avvia un addestramento', '/goocr/claude/addestra/')],
+             'modelli': [('Modelli di eScriptorium', '/models/')],
+             'esporta': [('Dati tabellari (CSV)', '/goocr/claude/tabella/')]}
+for _k in ('conv', 'rete', 'vett', 'pul', 'ind'):
+    STRUMENTI.setdefault(_k, []).append(('Attività e storico (pagina precedente)', f'/goocr/claude/attivita/{_k}/'))
+
+
+def url_fase(chiave):
+    return URL_DIRETTE.get(chiave, f'/goocr/claude/fase/{chiave}/')
+
+
 COLORE = dict(GRUPPI)
 NOME_TIPO = {'core.tasks.transcribe': 'Trascrizione', 'core.tasks.segment': 'Segmentazione',
              'goocr_claude.pulizia': 'Pulizia', 'goocr_claude.indicizza': 'Indicizzazione'}
 
 FORNITORI = {}    # chiave -> funzione(user, docs, opz)
+SENZA_PAGINA = set()   # chiavi i cui pulsanti di riga non riguardano una pagina (manutenzione)
+EXTRA = {   # pagine del gruppo Controllo: stesso schema delle fasi, senza numero
+    'errori': (None, 'errori', 'Controllo', 'Errori', True, 'lavoro in errore', 'lavoro fallito negli ultimi 7 giorni', 'motivo, riprova', []),
+    'manutenzione': (None, 'manutenzione', 'Controllo', 'Manutenzione', True, 'controllo', 'stato del sistema', 'esito del controllo', []),
+}
 AZIONI = {}       # chiave -> funzione(user, dati) -> dict con i campi della riga da aggiornare (fasi umane: pulsanti di riga)
 CONTEGGI = {}     # chiave -> funzione(docs) -> {doc_id: (fatte, totali)}
 LIVELLI = {}      # chiave -> [(valore, etichetta)], il primo è il predefinito
@@ -70,7 +98,7 @@ STATI = {0: 'in coda', 1: 'in corso', 2: 'errore', 3: 'fatto', 4: 'annullato'}
 
 
 def _fase(chiave):
-    f = PER_CHIAVE.get(chiave)
+    f = PER_CHIAVE.get(chiave) or EXTRA.get(chiave)
     if not f:
         raise Http404
     n, k, gruppo, titolo, auto, unita, inp, out, metodi = f
@@ -299,7 +327,7 @@ CONTEGGI['tra'] = _conteggi_tra
 LIVELLI['tra'] = [('riga', 'Riga'), ('pagina', 'Pagina')]
 
 # registri delle altre fasi (fasi_altre.py); in fondo al file perché usa i nomi definiti sopra
-from . import fasi_altre  # noqa: E402,F401
+from . import fasi_altre, fasi_controllo  # noqa: E402,F401
 
 
 # ---------------------------------------------------------------- viste
@@ -373,12 +401,13 @@ def azione_json(request, chiave):
         raise Http404
     try:
         dati = json.loads(request.body or b'{}')
-        parte = int(dati.get('parte'))
+        parte = None if chiave in SENZA_PAGINA else int(dati.get('parte'))
     except (ValueError, TypeError):
         return JsonResponse({'errore': 'dati non validi'}, status=400)
-    from core.models import DocumentPart
-    if not DocumentPart.objects.filter(pk=parte, document__in=_documenti(request.user)).exists():
-        return JsonResponse({'errore': 'pagina non trovata'}, status=404)
+    if parte is not None:
+        from core.models import DocumentPart
+        if not DocumentPart.objects.filter(pk=parte, document__in=_documenti(request.user)).exists():
+            return JsonResponse({'errore': 'pagina non trovata'}, status=404)
     try:
         return JsonResponse({'riga': f(request.user, dict(dati, parte=parte))})
     except ValueError as e:
@@ -410,10 +439,11 @@ def pagina(request, chiave):
     leg = ''.join(f'<span style="padding:2px 8px;border-radius:9px;background:{g["colore"]};color:#fff">{g["n"]}</span>' for g in GRUPPI_COLONNE)
     corpo = (
         '<div class="col">'
-        f'<div class="row wrap"><span class="fs-num" style="background:{fase["colore"]}">{fase["numero"]}</span>'
+        f'<div class="row wrap">{('<span class="fs-num" style="background:' + fase["colore"] + '">' + str(fase["numero"]) + '</span>') if fase["numero"] else ''}'
         f'<h1 style="margin:0">{html.escape(fase["titolo"])}</h1>{badge}<span class="grow"></span>'
         f'<span class="small muted">{html.escape(fase["gruppo"])}</span></div>'
         f'<div class="row wrap small muted" style="gap:6px">Una riga per <b>{html.escape(fase["unita"])}</b> · {leg} · input: {html.escape(fase["input"])} → output: {html.escape(fase["output"])}</div>'
+        + ('<div class="row wrap small">' + ''.join(f'<a class="btn btn-o btn-s" href="{u}">{html.escape(e)}</a>' for e, u in STRUMENTI.get(chiave, [])) + '</div>' if STRUMENTI.get(chiave) else '')
         + (f'<div class="card flat" style="padding:8px 12px">{riep}</div>' if riep else '')
         + '<div class="card flat" style="padding:10px 12px"><div class="row wrap" style="gap:10px">'
         f'<label class="small muted">Comune <select id="fs-comune"><option value="">—</option>{opz}</select></label>'
@@ -470,7 +500,7 @@ function disegna(d){
  el('fs-tab').innerHTML='';
  var lin=d.linee?'?linee=1':'',opt={cols:cols,gruppi:GRUPPI,ordina:d.ordina||'pagina',dir:d.dir||1,fisse:1,clic:function(r){dettaglio(r,d)}};
  if(d.azioni&&d.azioni.length){opt.azioni=function(r){return d.azioni.map(function(a){return '<button class="icon-btn" data-azione="'+a.k+'" title="'+esc(a.t)+'">'+a.n+'</button>'}).join('')};
-  opt.azione=function(a,r){var o={azione:a,parte:r.parte};if(a==='nota'){var n=prompt('Nota su questa pagina:',r.nota||'');if(n===null)return;o.nota=n}
+  opt.azione=function(a,r){var o={azione:a,parte:r.parte,id:r.id};if(a==='nota'){var n=prompt('Nota su questa pagina:',r.nota||'');if(n===null)return;o.nota=n}
    fetch('/goocr/claude/fase/'+CH+'/azione.json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify(o)})
    .then(function(x){return x.json()}).then(function(x){if(x.errore){el('fs-info').textContent=x.errore;return}Object.assign(r,x.riga);tab.disegna()})}}
  tab=new ElTab(el('fs-tab'),opt);tab.dati(d.righe)}

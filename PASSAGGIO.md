@@ -174,6 +174,23 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Da fare: 8 ctrl, 15 modelli, 20 esporta (richiedono tabelle nuove e migrazioni, vedi SPECIFICHE C), poi D (menù
   e flowchart), E (guscio sulle pagine eScriptorium).
 
+## Menù e flowchart a 20 fasi, registri completi (Sonnet 5.5, 17/11/2026) — fatto
+- Tutte le 20 fasi hanno il registro (`fasi_altre.py`, la 9 in `fase.py`); 16-19 sono le pagine esistenti con le
+  sovra-intestazioni (`ELP.tre`). Nuove tabelle: `Esportazione` (0012, registrata da CSV/Excel/Word) e `ControlloPagina`
+  (0013, fase 8). Le migrazioni si scrivono dal repo (la cartella è in sola lettura nel container): `makemigrations
+  --dry-run -v 3`, copiare l'output in `migrations/`, poi `migrate`.
+- Menù (`ui.py`) e flowchart (`flowchart.py`) derivano da `fase.FASI`: 20 voci numerate, gruppo Controllo con Lavori,
+  Errori e Manutenzione (`fasi_controllo.py`, pagine senza numero). Le pagine operative vecchie (upload, campagna,
+  addestra, verifica) restano raggiungibili dai bottoni «Strumenti» in cima al registro di ogni fase e evidenziano la
+  voce della fase (`ALIAS_SCHEDA`). La coda `segment` compare tra le code del cruscotto.
+- Fase 8: anteprima con le linee (`/anteprima/<pk>.jpg?linee=1`), pulsanti ✓ ↻ ✎ (meccanismo generico `AZIONI` +
+  `azione.json`). «↻» segna soltanto: risegmentare cancellerebbe le trascrizioni, serve una tua decisione per accodarlo.
+- Fase 15: sola lettura. Da decidere: scelta del modello per registro (`ModelloRegistro`) e uso da parte dell'autopilota.
+- Corretto: le date dei registri erano in UTC (1-2 ore indietro): ora `fase._ora()`.
+- Errori: «Riprova» solo per le trascrizioni (sicuro: aggiunge una versione). Manutenzione: pulsante «chiudi orfani».
+- Da fare: E (guscio elParet sulle pagine eScriptorium), verifica visiva dei registri da parte tua, rifinire le frecce del
+  flowchart (si sovrappongono in qualche punto) e i titoli troncati (Classificazio…, Vettorizzazio…).
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
