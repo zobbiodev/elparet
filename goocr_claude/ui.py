@@ -199,12 +199,19 @@ badge();setInterval(badge,30000);
 var ELFAB=(function(){var tabelle=[],attiva=null,fab=null;
  function crea(){if(fab)return;fab=document.createElement('button');fab.className='fab-filtro';fab.title='Filtra le colonne della tabella';fab.setAttribute('aria-label','Filtra la tabella');
   fab.innerHTML='<span class="ms">filter_alt</span>';fab.onclick=function(e){e.stopPropagation();if(attiva)attiva.t.menu(fab)};(document.getElementById('elp')||document.body).appendChild(fab)}
- return {registra:function(t,box,o){crea();var voce={t:t,box:box,o:o};tabelle.push(voce);if(!attiva)attiva=voce;
-  box.addEventListener('pointerdown',function(){attiva=voce});}};
+ return {registra:function(t,box,o){crea();var voce={t:t,box:box,o:o};
+  tabelle=tabelle.filter(function(v){return v.box!==box});tabelle.push(voce);          // una voce per riquadro: la tabella nuova sostituisce la vecchia
+  if(!attiva||attiva.box===box||tabelle.indexOf(attiva)<0)attiva=voce;
+  box._elfabVoce=voce;if(!box._elfabPd){box._elfabPd=1;box.addEventListener('pointerdown',function(){attiva=box._elfabVoce})}}};
 })();
 
 function ElTab(box,o){
  var s={col:o.ordina||o.cols[0].k,dir:o.dir||1},fl={},anni={},dd=null,self=this;
+ /* una sola tabella attiva per riquadro: se ne nasce un'altra sullo stesso box (nuova ricerca) la vecchia smette di ascoltare. Prima restavano
+    attive tutte: allo scorrimento ridisegnavano le loro righe nel box e il «seleziona tutto» valeva anche per loro (Catalogo Antenati, 17/11/2026) */
+ var ascolti=[];function su(t,ev,fn,op){t.addEventListener(ev,fn,op);ascolti.push([t,ev,fn,op])}
+ this.distruggi=function(){self.morto=true;ascolti.forEach(function(a){a[0].removeEventListener(a[1],a[2],a[3])})};
+ if(box._elTab&&box._elTab.distruggi)box._elTab.distruggi();box._elTab=this;
  box.classList.add('eltab');ELFAB.registra(this,box,o);var nfz=(o.scelta?1:0)+(o.fisse==null?2:o.fisse);
  function altezza(){if(box.dataset.alt==='no')return;if(!box.dataset.alt){if(getComputedStyle(box).maxHeight!=='none'){box.dataset.alt='no';return}box.dataset.alt='auto'}
   var f=document.querySelector('#elp .foot'),fh=f?f.offsetHeight:0,top=box.getBoundingClientRect().top+scrollY;
@@ -221,7 +228,7 @@ function ElTab(box,o){
   for(var i=0;i<nfz&&i<ths.length;i++){lefts.push(Math.floor(x));x+=Math.max(ths[i].getBoundingClientRect().width,cs[i]?cs[i].getBoundingClientRect().width:0)}
   [].forEach.call(box.querySelectorAll(':scope>table>thead>tr,:scope>table>tbody>tr'),function(tr){var c=tr.children;if(tr.classList.contains('gr')||c.length<nfz||(c[0].colSpan||1)>1)return;
    for(var i=0;i<lefts.length;i++){c[i].classList.add('fz');c[i].style.left=lefts[i]+'px';c[i].classList.toggle('fzl',i===lefts.length-1)}})}
- addEventListener('resize',function(){altezza();if(o.gruppi)larghezze();fissa()});
+ su(window,'resize',function(){altezza();if(o.gruppi)larghezze();fissa()});
  var val=function(r,k){return r[k]==null?'':String(r[k])};
  var tipo={};o.cols.forEach(function(c){tipo[c.k]=c.tipo||''});
  var chiave=function(k,v){return tipo[k]==='data'?v.split('/').reverse().join('-'):v};
@@ -253,18 +260,18 @@ function ElTab(box,o){
   tb.style.tableLayout='fixed';tb.style.width=somma+'px';
   hc.forEach(function(th,i){if(keys[i]&&!th.querySelector('.rz')){var z=document.createElement('span');z.className='rz';z.dataset.rz=keys[i];th.appendChild(z)}})}
  var trascina=null;
- box.addEventListener('mousedown',function(e){var z=e.target.closest&&e.target.closest('.rz');if(!z)return;e.preventDefault();e.stopPropagation();
+ su(box,'mousedown',function(e){var z=e.target.closest&&e.target.closest('.rz');if(!z)return;e.preventDefault();e.stopPropagation();
   var k=z.dataset.rz,col=box.querySelector('col[data-k="'+k+'"]');trascina={k:k,col:col,x:e.clientX,w:larg[k]||col.offsetWidth};z.classList.add('on')});
- addEventListener('mousemove',function(e){if(!trascina)return;var w=Math.max(40,trascina.w+e.clientX-trascina.x);larg[trascina.k]=w;manuali[trascina.k]=w;trascina.col.style.width=w+'px'});
- addEventListener('mouseup',function(){if(!trascina)return;var z=box.querySelector('.rz.on');if(z)z.classList.remove('on');trascina=null;
+ su(window,'mousemove',function(e){if(!trascina)return;var w=Math.max(40,trascina.w+e.clientX-trascina.x);larg[trascina.k]=w;manuali[trascina.k]=w;trascina.col.style.width=w+'px'});
+ su(window,'mouseup',function(){if(!trascina)return;var z=box.querySelector('.rz.on');if(z)z.classList.remove('on');trascina=null;
   try{localStorage.setItem(chiaveLarg,JSON.stringify(manuali))}catch(e){}fissa()});
  /* v13 (R2): si disegnano solo le righe viste; altre se si scorre in fondo */
  var BLOCCO=o.blocco||200,limite=BLOCCO;
  function piuRighe(){if(limite>=self.visibili.length)return;var vicino=(box.scrollHeight-box.scrollTop-box.clientHeight<400)||(box.getBoundingClientRect().bottom<innerHeight+400);
   if(vicino){limite+=BLOCCO;self.disegna()}}
- box.addEventListener('scroll',piuRighe);addEventListener('scroll',piuRighe,{passive:true});
+ su(box,'scroll',piuRighe);su(window,'scroll',piuRighe,{passive:true});
  this.scelte=function(){return self.righe.filter(function(r){return self.scelti[r.id]})};
- box.addEventListener('change',function(e){var t=e.target;
+ su(box,'change',function(e){var t=e.target;
   if(t.matches('[data-selall]')){self.visibili.forEach(function(r){if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]});self.disegna()}
   else if(t.matches('[data-sel]')){var r=self.righe[+t.closest('tr').dataset.i];if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]}
   else return;if(o.cambio)o.cambio(self.scelte())});
@@ -297,7 +304,7 @@ function ElTab(box,o){
   var trg=box.querySelector('thead tr.gr');if(trg&&!o.gruppi){var hg=trg.getBoundingClientRect().height;[].forEach.call(box.querySelectorAll('thead tr:last-child>th'),function(th){th.style.top=hg+'px'})}
   altezza();fissa();
   if(o.dopo)o.dopo(box)};
- box.addEventListener('click',function(e){
+ su(box,'click',function(e){
   var b=e.target.closest('[data-ord]');if(b){var k=b.dataset.ord;s={col:k,dir:s.col===k?-s.dir:1};self.disegna();return}
   b=e.target.closest('[data-fil]');if(b){e.stopPropagation();filtro(b.dataset.fil,b);return}
   b=e.target.closest('[data-azione]');if(b){var r0=self.righe[+b.closest('tr').dataset.i];if(o.azione)o.azione(b.dataset.azione,r0,b);return}

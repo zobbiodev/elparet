@@ -762,7 +762,8 @@ function filtri(){var p=new URLSearchParams();[['localita','f-loc'],['tipo','f-t
 function selezione(){var r=tabCat?tabCat.scelte():[];el('f-sel').textContent=r.length?r.length+' righe scelte.':'Nessuna riga scelta.';el('f-link').disabled=el('f-coda').disabled=el('f-man').disabled=el('f-scarica').disabled=!r.length;return r}
 function catalogo(){var p=filtri();p.set('limite',limite);el('f-info').textContent='carico…';
  fetch('/goocr/claude/antenati/catalogo.json?'+p,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){caricati.cat=1;
-  var s=d.sommario,t=Object.keys(s.tipi).map(function(k){return k+' '+s.tipi[k]}).join(' · ');
+  var s=d.sommario,cont={};d.righe.forEach(function(r){cont[r.tipo]=(cont[r.tipo]||0)+1});   // per tipo: le righe mostrate, non l'intero catalogo
+  var t=Object.keys(cont).sort(function(a,b){return cont[b]-cont[a]}).map(function(k){return k+' '+cont[k]}).join(' · ');
   el('an-somm').textContent=s.totale?s.totale.toLocaleString('it-IT')+' registri · '+s.localita.toLocaleString('it-IT')+' località'+(s.ultimo?' · ultimo import '+s.ultimo:''):'catalogo vuoto';
   var sel=el('f-tipo');if(sel.options.length<2)d.tipi.forEach(function(x){var o=document.createElement('option');o.value=o.textContent=x;sel.appendChild(o)});
   el('t-cat').innerHTML='';
