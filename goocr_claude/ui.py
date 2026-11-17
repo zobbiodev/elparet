@@ -352,6 +352,8 @@ def _menu_utente():
         '<button class="icon-btn" id="dens-p" title="Più spazio"><span class="ms">add</span></button></div><div class="small muted" id="dens-t"></div></td></tr>'
         f'<tr><td class="muted">Colori</td><td><div class="row wrap" style="gap:6px">{sw}</div><div class="small muted" id="tema-n"></div></td></tr>'
         '</tbody></table>'
+        # collegamento rapido per chi aiuta dalla rete locale: la pagina di lavoro nel browser (ONNX)
+        '<a class="mi" href="/goocr/claude/lavora/" style="background:color-mix(in srgb,var(--p) 12%,transparent);font-weight:600"><span class="ms">bolt</span>Lavora: trascrivi dal browser</a>'
         '<div class="small muted">Strumenti di eScriptorium</div>'
         '<a class="mi" href="/projects/"><span class="ms">folder</span>Progetti</a>'
         '<a class="mi" href="/models/"><span class="ms">neurology</span>Modelli</a>'
