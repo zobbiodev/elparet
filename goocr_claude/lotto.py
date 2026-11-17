@@ -213,13 +213,15 @@ def _stato_lotto(user):
             attivo = s.read().split(') ', 1)[1][:1] != 'Z'
     except Exception:
         attivo = False
-    from .lotto_antenati import analizza
+    from .lotto_antenati import analizza, elementi
     zips = []
-    for nome in sorted(os.listdir(d)):
-        if nome.lower().endswith('.zip'):
+    for percorso in elementi(d):
+        nome = os.path.basename(percorso)
+        if nome:
             info = analizza(nome) or {}
             m = info.get('metadati', {})
-            zips.append({'id': nome, 'file': nome, 'mb': round(os.path.getsize(os.path.join(d, nome)) / 1048576, 1),
+            mb_tot = (sum(os.path.getsize(os.path.join(percorso, f)) for f in os.listdir(percorso)) if os.path.isdir(percorso) else os.path.getsize(percorso)) / 1048576
+            zips.append({'id': nome, 'file': nome, 'mb': round(mb_tot, 1),
                          'registro': info.get('nome', '(nome non riconosciuto: verrà saltato)'), 'tipo': m.get('Tipo', ''),
                          'anni': m.get('Anni', ''), 'comune': m.get('Comune', ''), 'pagine': info.get('pagine', '')})
     try:

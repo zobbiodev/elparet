@@ -21,6 +21,7 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -113,6 +114,52 @@ def token_admin():
 RX = re.compile(r'^(?P<comune>.+?)_(?P<a1>1[5-9]\d\d)(?:_(?P<a2>1[5-9]\d\d))?_(?P<tipo>.+?)_pag(?P<p1>\d+)-(?P<p2>\d+)$')
 
 
+class CartellaZip:
+    """Una cartella di pagine (JPEG) con la stessa interfaccia dello zip che serve qui (namelist, read, with): i registri scaricati dal
+    Catalogo di elParet arrivano già come cartella e non passano più dallo zip."""
+    def __init__(self, percorso):
+        self.percorso = percorso
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def namelist(self):
+        return sorted(f for f in os.listdir(self.percorso) if os.path.isfile(os.path.join(self.percorso, f)))
+
+    def read(self, nome):
+        with open(os.path.join(self.percorso, nome), 'rb') as f:
+            return f.read()
+
+
+def apri(z):
+    return CartellaZip(z) if os.path.isdir(z) else zipfile.ZipFile(z)
+
+
+def elementi(cartella):
+    """Zip e cartelle di pagine da importare: i nomi che l'importazione riconosce (comune_anno_tipo_pagA-B)."""
+    r = []
+    for f in sorted(os.listdir(cartella)):
+        p = os.path.join(cartella, f)
+        if os.path.isdir(p) and RX.match(f) or f.lower().endswith('.zip'):
+            r.append(p)
+    return r
+
+
+def rimuovi(z):
+    """Toglie lo zip (o la cartella di pagine) e il .json dei metadati accanto."""
+    if os.path.isdir(z):
+        shutil.rmtree(z, ignore_errors=True)
+    else:
+        os.remove(z)
+    try:
+        os.remove(os.path.splitext(z)[0] + '.json')
+    except OSError:
+        pass
+
+
 def analizza(nome_zip):
     base = os.path.splitext(os.path.basename(nome_zip))[0]
     if re.search(r' \(\d+\)$', base):
@@ -139,9 +186,10 @@ def analizza(nome_zip):
             meta['Segnatura'] = s['segnatura']
         if s.get('link'):
             meta['Link Antenati'] = s['link']
+        progetto = s.get('progetto') or ''
     except (OSError, ValueError):
-        pass
-    return {'nome': base, 'indice': indice, 'anno': int(m['a1']), 'pagine': int(m['p2']), 'metadati': meta}
+        progetto = ''
+    return {'nome': base, 'indice': indice, 'anno': int(m['a1']), 'pagine': int(m['p2']), 'metadati': meta, 'progetto': progetto}
 
 
 def immagini(zf):
@@ -163,7 +211,7 @@ def prepara(api, z, info, progetto_slug, esistenti):
         log(f"  creato documento {doc['pk']}")
     pk = doc['pk']
     gia = {p.get('original_filename') or p.get('filename') for p in api.tutti(f'/api/documents/{pk}/parts/')}
-    with zipfile.ZipFile(z) as zf:
+    with apri(z) as zf:
         nomi = immagini(zf)
         mancanti = [n for n in nomi if os.path.basename(n) not in gia]
         for i, n in enumerate(mancanti, 1):
@@ -196,13 +244,16 @@ def main():
     ap.add_argument('--passi', default='lines', choices=['lines', 'both'], help='lines = solo righe (più veloce)')
     ap.add_argument('--solo-indici', action='store_true')
     ap.add_argument('--prova', action='store_true', help='mostra cosa farebbe, senza fare nulla')
+    ap.add_argument('--solo-importa', action='store_true', help='importa soltanto: niente segmentazione e trascrizione (le fa l\'autopilota o «Recupera»)')
+    ap.add_argument('--progetto-automatico', action='store_true',
+                    help='ogni registro va nel comune indicato dal suo file .json (o dal nome del file); se il comune non esiste lo crea')
     ap.add_argument('--recupera', action='store_true',
                     help='niente zip: segmenta e trascrive le pagine dei documenti già sul server che non lo sono mai state')
     ap.add_argument('--solo-comune', action='store_true', help='con --recupera: solo i documenti del comune (--progetto)')
     ap.add_argument('--cancella-zip', action='store_true', help='cancella ogni zip appena importato per intero')
     a = ap.parse_args()
 
-    zips = [] if a.recupera else sorted(os.path.join(a.cartella, f) for f in os.listdir(a.cartella) if f.lower().endswith('.zip'))
+    zips = [] if a.recupera else elementi(a.cartella)
     lavori = []
     for z in zips:
         info = analizza(z)
@@ -220,16 +271,30 @@ def main():
 
     api = Api(os.environ.get('ELP_TOKEN') or token_admin())
     progetti = api.tutti('/api/projects/')
-    prog = next((p for p in progetti if p['name'] == a.progetto), None)
-    if prog is None and not a.recupera:
+    prog = next((p for p in progetti if p['name'] == a.progetto), None) if a.progetto else None
+    if prog is None and not a.recupera and not a.progetto_automatico:
         prog = api.post('/api/projects/', {'name': a.progetto})
     if prog:
         log(f"progetto: {prog['name']} ({prog['slug']})")
-    modelli = [m for m in api.tutti('/api/models/') if m.get('name') == a.modello]
-    if not modelli:
-        sys.exit(f'Modello {a.modello} non trovato in "I miei modelli"')
-    modello_pk = max(m['pk'] for m in modelli)
-    nome_trascr = f'kraken:{a.modello}'
+    progetti_noti = {p['name']: p for p in progetti}
+
+    def progetto_di(info):
+        """Il comune del registro: quello del .json, altrimenti quello del nome del file; lo crea se manca (solo con --progetto-automatico)."""
+        if not a.progetto_automatico:
+            return prog
+        nome = info.get('progetto') or info['metadati']['Comune']
+        if nome not in progetti_noti:
+            progetti_noti[nome] = api.post('/api/projects/', {'name': nome})
+            log(f"  creato il comune «{nome}»")
+        return progetti_noti[nome]
+    if a.solo_importa:
+        modello_pk, nome_trascr = None, ''
+    else:
+        modelli = [m for m in api.tutti('/api/models/') if m.get('name') == a.modello]
+        if not modelli:
+            sys.exit(f'Modello {a.modello} non trovato in "I miei modelli"')
+        modello_pk = max(m['pk'] for m in modelli)
+    nome_trascr = f'kraken:{a.modello}' if not a.solo_importa else ''
     esistenti = {d['name']: d for d in api.tutti('/api/documents/')}
 
     # la coda dei registri importati ma non ancora finiti resta in un file: se lo script si ferma, riprende da lì
@@ -245,24 +310,23 @@ def main():
     for n, (z, info) in enumerate(lavori, 1):
         log(f"[{n}/{len(lavori)}] {info['nome']}")
         try:
-            pk = prepara(api, z, info, prog['slug'], esistenti)
-            with zipfile.ZipFile(z) as zf:
+            pk = prepara(api, z, info, progetto_di(info)['slug'], esistenti)
+            with apri(z) as zf:
                 attese = len(immagini(zf))
             caricate = len(api.tutti(f'/api/documents/{pk}/parts/'))
             if caricate < attese:
                 log(f'  ATTENZIONE: {caricate} pagine su {attese}: lo zip resta sul server')
             elif a.cancella_zip:
-                os.remove(z)
-                try:
-                    os.remove(os.path.splitext(z)[0] + '.json')      # i metadati scritti dal Catalogo
-                except OSError:
-                    pass
-                log('  importato: zip cancellato dal server')
+                rimuovi(z)                                         # zip o cartella di pagine, e il .json dei metadati del Catalogo
+                log('  importato: file temporanei cancellati dal server')
             if not any(c['pk'] == pk for c in coda_f):
                 coda_f.append({'pk': pk, 'nome': info['nome'], 'indice': info['indice'], 'anno': info['anno']})
                 salva()
         except Exception as e:
             log(f'  ERRORE: {e}')
+    if a.solo_importa:
+        log(f'IMPORTAZIONE finita: {len(lavori)} registri; segmentazione e trascrizione restano all\'autopilota o a «Recupera»')
+        return
     if a.recupera:
         log('RECUPERO: cerco i documenti con pagine mai segmentate o mai trascritte' + (f' nel comune {a.progetto}' if a.solo_comune else ''))
         n_doc = 0
