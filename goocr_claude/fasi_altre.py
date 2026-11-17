@@ -798,3 +798,56 @@ def _righe_esporta(user, docs, opz):
 
 FORNITORI['esporta'] = _righe_esporta
 CONTEGGI['esporta'] = _conteggi_vuoti
+
+
+# ---------------------------------------------------------------- 15 Modelli per registro (modelli)
+# Unità: (registro, modello). Sola lettura: la scelta del modello per registro e il suo uso da parte dell'autopilota
+# (ModelloRegistro, priorita.modello_buono) NON sono implementati: decisione del proprietario, vedi PASSAGGIO.md.
+# INPUT il registro e quante pagine ha; PARAMETRI il modello, la sua origine e la precisione di addestramento;
+# OUTPUT quanto ha letto in quel registro (pagine, righe, vuote, confidenza media) e se è il modello in uso.
+
+def _righe_modelli(user, docs, opz):
+    from django.db.models import Avg
+    from core.models import DocumentPart, LineTranscription, OcrModel
+    from .fase import _nome_modello
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    try:
+        from .priorita import modello_buono
+        in_uso = getattr(modello_buono(), 'name', '')
+    except Exception:
+        in_uso = ''
+    pagine = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id').annotate(n=Count('pk'))
+                  .values_list('document_id', 'n'))
+    precisione = {m['name']: m['training_accuracy'] for m in OcrModel.objects.values('name', 'training_accuracy')}
+    qs = (LineTranscription.objects.filter(transcription__document__in=docs, transcription__archived=False,
+                                           transcription__name__startswith='kraken:')
+          .order_by().values('transcription__document_id', 'transcription__document__name', 'transcription__name')
+          .annotate(n=Count('pk'), piene=Count('pk', filter=~Q(content='')), conf=Avg('avg_confidence'),
+                    pag=Count('line__document_part_id', distinct=True)))
+    dati = list(qs)
+    dati.sort(key=lambda x: (x['transcription__document__name'], -(x['piene'] or 0)))
+    altre = bool(limite) and len(dati) > limite
+    dati = dati[:limite] if limite else dati
+    righe = []
+    for x in dati:
+        modello, origine = _nome_modello(x['transcription__name'])
+        acc = precisione.get(modello)
+        righe.append({
+            'id': f"{x['transcription__document_id']}-{modello}", 'registro': _nome_breve(x['transcription__document__name']),
+            'pagine_reg': pagine.get(x['transcription__document_id'], 0), 'modello': modello, 'origine': origine,
+            'addestramento': round(100 * acc, 1) if acc else '', 'pagine': x['pag'], 'righe': x['n'], 'vuote': x['n'] - x['piene'],
+            'conf': round(100 * x['conf']) if x['conf'] is not None else '', 'in_uso': 'sì' if modello == in_uso else '',
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagine_reg', 'n': 'Pagine del registro', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'origine', 'n': 'Origine'},
+                              {'k': 'addestramento', 'n': 'Precisione addestr. %', 'cls': 'num'}],
+        'colonne_output': [{'k': 'pagine', 'n': 'Pagine lette', 'cls': 'num'}, {'k': 'righe', 'n': 'Righe', 'cls': 'num'},
+                           {'k': 'vuote', 'n': 'Vuote', 'cls': 'num'}, {'k': 'conf', 'n': 'Conf. media %', 'cls': 'num'},
+                           {'k': 'in_uso', 'n': 'In uso'}],
+        'righe': righe, 'altre': altre, 'hover': None, 'immagine': None, 'ordina': 'registro',
+    }
+
+
+FORNITORI['modelli'] = _righe_modelli
+CONTEGGI['modelli'] = _conteggi_vuoti
