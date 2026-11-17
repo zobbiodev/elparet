@@ -3,8 +3,9 @@
 Come funziona. La ricerca registri del portale (/search-registry/) risponde al server di elParet se questo si dichiara
 (User-Agent «elParet, uso personale di ricerca»); robots.txt non vieta nulla (verificato il 17/11/2026) e la paginazione non ha
 limiti (pagina 187 di 187 per il solo 1866: 18.650 registri). Parametri usati: localita, anno_inizio e anno_fine, s_size=100, s_page.
-La ricerca non elenca nulla senza un criterio, quindi si percorrono «unità»: un comune oppure un anno (con l'anno si coprono tutte
-le località; un registro che copre più anni compare più volte e viene riconosciuto dall'ark).
+La ricerca non elenca nulla senza un criterio, quindi si percorrono «unità»: un comune, un anno (copre tutte le località; un registro
+che copre più anni compare più volte e viene riconosciuto dall'ark), un archivio (filtro s_facet_query=conservatore_s:"Archivio di Stato di X")
+oppure tutto il portale (localita=*: 1.975.005 registri il 17/11/2026). Lombardia = 7 archivi, circa 235.000 registri (verificato il 17/11/2026).
 
 Buona educazione verso il sito: una richiesta alla volta, pausa tra le richieste (mai sotto 1 secondo, di solito 1,5), stop
 al primo rifiuto (403/429) e dopo 5 errori di seguito. Il lavoro va a passi brevi (25 richieste o 45 secondi) e si rimette in coda da
@@ -40,6 +41,7 @@ class Rifiutato(Exception):
 def url_unita(unita, pagina):
     base = {'localita': lambda v: {'localita': v},
             'anno': lambda v: {'anno_inizio': v, 'anno_fine': v},
+            'archivio': lambda v: {'localita': '*', 's_facet_query': f'conservatore_s:"{v}"'},   # filtro «Archivio» del portale
             'tutto': lambda v: {'localita': '*'}}[unita['t']](unita['v'])   # «*» elenca l'intero portale (1.975.005 il 17/11/2026)
     return f'{PORTALE}/search-registry/?' + urllib.parse.urlencode({**base, 's_size': PER_PAGINA, 's_page': pagina})
 
@@ -83,10 +85,11 @@ def leggi(h, localita_ricerca=''):
     return registri, totale
 
 
-def crea_unita(comuni, anno_da=None, anno_a=None, tutto=False):
+def crea_unita(comuni, anno_da=None, anno_a=None, tutto=False, archivi=()):
     if tutto:
         return [{'t': 'tutto', 'v': 'tutto il portale'}]
-    unita = [{'t': 'localita', 'v': c} for c in dict.fromkeys(x.strip() for x in comuni if x.strip())]
+    unita = [{'t': 'archivio', 'v': a} for a in dict.fromkeys(x.strip() for x in archivi if x.strip())]
+    unita += [{'t': 'localita', 'v': c} for c in dict.fromkeys(x.strip() for x in comuni if x.strip())]
     if anno_da:
         unita += [{'t': 'anno', 'v': y} for y in range(anno_da, (anno_a or anno_da) + 1)]
     return unita
@@ -118,6 +121,16 @@ def riprendi(r):
     accoda(r.pk)
 
 
+CAMPI_PASSO = ['stato', 'idx', 'pagina', 'tot_unita', 'richieste', 'visti', 'nuovi', 'aggiornati', 'errori', 'messaggio', 'fine', 'aggiornata']
+
+
+def _salva(r):
+    """Salva lo stato del passo SENZA riscrivere richiesta_stop (il pulsante «Ferma» la imposta da un altro processo: un salvataggio
+    completo la cancellerebbe) e senza ricreare la riga se nel frattempo è stata cancellata (update_fields fallisce)."""
+    r.aggiornata = timezone.now()
+    r.save(update_fields=CAMPI_PASSO)
+
+
 def passo(pk):
     """Un passo breve. Restituisce True se bisogna rimettere in coda il passo successivo."""
     from .models import ImportAntenati, RaccoltaAntenati
@@ -146,7 +159,7 @@ def passo(pk):
                 if r.errori >= 5:
                     r.stato = 'errore'
                     break
-                r.save()
+                _salva(r)
                 time.sleep(5 * r.errori)
                 continue
             r.errori = 0
@@ -165,10 +178,10 @@ def passo(pk):
                 r.pagina += 1
             if r.idx < len(r.unita) or u['t'] != 'tutto':
                 r.messaggio = f'{u["t"]} {u["v"]}'
-            r.save()
+            _salva(r)
             fatte += 1
             time.sleep(r.pausa)
-        r.save()
+        _salva(r)
         ImportAntenati.objects.filter(pk=r.import_id).update(ricevuti=r.visti, nuovi=r.nuovi, aggiornati=r.aggiornati)
         return r.stato == 'in_corso'
     finally:

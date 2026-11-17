@@ -206,6 +206,13 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Preferito `raccogli_catalogo_antenati.js` (alternativa nel browser, produce un file JSON per «Importa elenco») provato in jsdom con un
   sito finto, NON sul portale vero. Il preferito di scarico (`scarica_registri_antenati.js`) ora importa anche la coda preparata nel
   Catalogo («Prepara la coda di scarico»). Lo scarico degli zip dal server (`scarica_lista.py`) non è mai stato usato né provato.
+- **Per archivio / Lombardia** (decisione del proprietario: l'intero portale, 1.975.005 registri, ~1,1 GB, non serve): filtro
+  `s_facet_query=conservatore_s:"Archivio di Stato di X"` con `localita=*`. Verificati il 17/11: Bergamo 97.928, Brescia 9.939,
+  Como 10.281, Cremona 53.196, Mantova 32.970, Milano 23.517, Sondrio 7.119 (totale ~235.000, ~130 MB, ~2 ore). Lecco, Lodi, Monza,
+  Pavia e Varese danno 0 con quel nome esatto: non pubblicati o nome diverso (il portale propone solo i 5 archivi più grandi nelle
+  faccette; i nomi veri si vedono nella colonna «Conservato da» del catalogo). Pulsante «Lombardia» nella scheda Raccolta.
+- Corretto (17/11): il passo salvava anche `richiesta_stop` (cancellava il «Ferma» in una gara) e ricreava la riga se cancellata;
+  ora `_salva` usa `update_fields`. Verificato con tre stop in momenti diversi.
 - «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
