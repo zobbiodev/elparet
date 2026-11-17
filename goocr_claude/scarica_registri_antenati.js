@@ -106,8 +106,8 @@
     if (!lista.length) { $('azd-stima').textContent = ''; return; }
     let pagine = 0;
     lista.forEach(r => { pagine += corrente === r ? Math.max(0, pagineAttese(r) - (r.fatte || 0)) : pagineAttese(r); });
-    // dimensione: media reale delle pagine già scaricate; prima delle prime 3 una stima di 2,5 MB a pagina
-    const mbPag = statPag >= 3 ? statByte / statPag / 1048576 : 2.5;
+    // dimensione: media reale delle pagine già scaricate; prima delle prime 3 una stima di 1,3 MB a pagina (misurato il 17/11: 9,2 MB per 7 pagine)
+    const mbPag = statPag >= 3 ? statByte / statPag / 1048576 : 1.3;
     const mb = pagine * mbPag;
     const peso = mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
     $('azd-stima').textContent = prefisso + lista.length + ' · ' + pagine + ' pagine · circa ' + peso + (statPag >= 3 ? '' : ' (stima)') + ' · circa ' + durata(pagine * secPag);
