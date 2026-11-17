@@ -153,6 +153,14 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   mostrato come GPU/CPU non viene da `dispositivo.reale()`, è un bug. Per verificare a mano:
   `select substring(messages from 'goocr: eseguito su [^\n]*') from reporting_taskreport where task_id='…'`.
 
+## Rete «mirrored» di WSL2 — PREPARATA, non eseguita (17/11/2026)
+- `strumenti/rete_mirrored.ps1` (amministratore, quando nessuno lavora: 1-3 minuti di fermo totale): mette
+  `networkingMode=mirrored` in `.wslconfig` (copia in `.wslconfig.prima`), toglie l'inoltro 8080, aggiunge la regola
+  del firewall Hyper-V per WSL, `wsl --shutdown`, `docker compose up -d`, verifica `localhost:8080` e l'IP del PC.
+  Dopo: la rete locale usa l'IP del PC Windows, senza inoltri da rifare a ogni riavvio.
+- `strumenti/rete_mirrored_annulla.ps1`: torna indietro (ripristina `.wslconfig`, rifà l'inoltro con `rete_windows.ps1`).
+- Non provata su questa macchina: se Docker in WSL desse problemi di rete in mirrored, annullare.
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
