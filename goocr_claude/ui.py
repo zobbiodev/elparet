@@ -144,6 +144,12 @@ function aspetto(){var t=ls('elp_tema','grigio'),d=+ls('elp_dens','4');if(!T[t])
  document.querySelectorAll('.sw').forEach(function(b){b.classList.toggle('on',b.dataset.t===t)});
  var tn=document.getElementById('tema-n');if(tn)tn.textContent=T[t][0]}
 window.ELP={ls:ls,ss:ss,
+ /* tre gruppi di colonne (SPECIFICHE A): ELP.G va in `gruppi`; ELP.tre(cols,{chiave:'in'|'par'|'out'}) assegna il gruppo
+    (le colonne non citate sono OUTPUT) e le riordina in modo che ogni gruppo sia contiguo. */
+ G:[{k:'in',n:'INPUT',colore:'#5f6368'},{k:'par',n:'PARAMETRI',colore:'#8e44ad'},{k:'out',n:'OUTPUT',colore:'var(--p)'}],
+ tre:function(cols,m){var ord={in:0,par:1,out:2};return cols.map(function(c,i){return Object.assign({},c,{g:m[c.k]||'out',_o:i})})
+  .sort(function(a,b){return ord[a.g]-ord[b.g]||a._o-b._o})},
+ trePos:function(cols,nIn,nPar){return cols.map(function(c,i){return Object.assign({},c,{g:i<nIn?'in':i<nIn+(nPar||0)?'par':'out'})})},
  csrf:function(){return (document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||'%CSRF%'},
  esc:function(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})},
  post:function(u,dati){return fetch(u,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify(dati)}).then(function(r){return r.json()})}};

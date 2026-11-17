@@ -467,7 +467,7 @@ def interesse(request):
 var E=ELP.esc,msg=document.getElementById('msg');
 var COLS=[{k:'stelle',n:'Livello'},{k:'segno',n:'A mano'},{k:'nome',n:'Nome',cls:'p'},{k:'cognome',n:'Cognome',cls:'p'},{k:'nascita',n:'Data di nascita'},{k:'registro',n:'Registro',cls:'p'},{k:'pagina',n:'Pag.',cls:'num'},{k:'tipo',n:'Tipo pagina'},
  {k:'eventi',n:'Eventi ★★+',cls:'num'},{k:'chi',n:'Perché (automatico)',cls:'wr',html:function(r){return E(r.chi).replace(/ \|\| /g,'<br>')}},{k:'nota',n:'Nota',cls:'wr'},{k:'claude',n:'Letta da Oracolo'},{k:'manuale_t',n:'Corretta a mano'}];
-var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'liv',dir:-1,conta:document.getElementById('conta'),scelta:true,
+var tab=new ElTab(document.getElementById('tab'),{cols:ELP.tre(COLS,{registro:'in',pagina:'in',tipo:'in',nome:'in',cognome:'in',nascita:'in',eventi:'in',claude:'par',manuale_t:'par'}),gruppi:ELP.G,fisse:0,ordina:'liv',dir:-1,conta:document.getElementById('conta'),scelta:true,
  azioni:function(r){return '<button class="icon-btn" data-azione="si" title="Segna a mano">★</button><button class="icon-btn" data-azione="no" title="Escludi: non è interessante">✕</button>'+
   '<button class="icon-btn" data-azione="nota" title="Nota: perché è importante"><span class="ms">edit_note</span></button>'},
  azione:function(a,r){var o={parte:r.id};if(a==='nota'){var n=prompt('Perché questa pagina è importante?',r.nota||'');if(n===null)return;o.nota=n}
