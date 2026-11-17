@@ -16,6 +16,7 @@ urlpatterns = [
     path('fase/<str:chiave>/', fase.pagina, name='goocr-fase'),
     path('fase/<str:chiave>/registri.json', fase.registri_json, name='goocr-fase-registri'),
     path('fase/<str:chiave>/righe.json', fase.righe_json, name='goocr-fase-righe'),
+    path('fase/<str:chiave>/azione.json', fase.azione_json, name='goocr-fase-azione'),
     path('tempi.json', tempi_fasi.tempi, name='goocr-tempi'),
     path('segmentazioni.json', segmentazioni.segmentazioni, name='goocr-segmentazioni'),
     path('prova/', prova_onnx.pagina, name='goocr-prova'),

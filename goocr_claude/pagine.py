@@ -919,16 +919,35 @@ def anteprima(request, part_pk):
     except DocumentPart.DoesNotExist:
         raise Http404
     grande = request.GET.get('w') == 'g'
-    chiave = f'elparet:anteprima:{part.pk}:{"g" if grande else "p"}'
+    linee = request.GET.get('linee') == '1'          # fase 8: le baseline disegnate sulla miniatura
+    sfx = ''
+    if linee:
+        from django.db.models import Count, Max
+        from core.models import Line
+        a = Line.objects.filter(document_part=part).aggregate(n=Count('pk'), m=Max('pk'))
+        sfx = f':l{a["n"]}-{a["m"]}'                 # cambia se la pagina viene risegmentata
+    chiave = f'elparet:anteprima:{part.pk}:{"g" if grande else "p"}{sfx}'
     dati = cache.get(chiave)
     if dati is None:
-        from PIL import Image
+        from PIL import Image, ImageDraw
         lato = (1400, 1400) if grande else (300, 420)
         with part.image.open('rb') as f:
             im = Image.open(f)
+            ow, oh = im.size
             im.draft('RGB', (lato[0] * 2, lato[1] * 2))
             im = im.convert('RGB')
             im.thumbnail(lato)
+            if linee and ow:
+                from core.models import Line
+                k = im.size[0] / ow
+                d = ImageDraw.Draw(im)
+                for (b,) in Line.objects.filter(document_part=part).exclude(baseline=None).values_list('baseline'):
+                    try:
+                        pts = [(float(x) * k, float(y) * k) for x, y in (json.loads(b) if isinstance(b, str) else b)]
+                    except (ValueError, TypeError):
+                        continue
+                    if len(pts) >= 2:
+                        d.line(pts, fill=(230, 30, 30), width=3 if grande else 1)
             buf = io.BytesIO()
             im.save(buf, 'JPEG', quality=72)
         dati = buf.getvalue()

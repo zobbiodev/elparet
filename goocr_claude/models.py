@@ -123,6 +123,17 @@ class InteresseEvento(models.Model):
     persona = models.CharField(max_length=40, blank=True)   # id GEDCOM
 
 
+class ControlloPagina(models.Model):
+    """Esito del controllo umano della segmentazione di una pagina (fase 8): ok, da risegmentare, nota.
+    «risegmenta» è solo un segno: riscrivere le righe cancellerebbe le trascrizioni, quindi non accoda nulla da solo."""
+    ESITI = [('ok', 'Ok'), ('risegmenta', 'Da risegmentare'), ('nota', 'Nota')]
+    parte_id = models.IntegerField(unique=True)
+    esito = models.CharField(max_length=12, choices=ESITI)
+    nota = models.TextField(blank=True)
+    utente = models.CharField(max_length=150, blank=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
 class Esportazione(models.Model):
     """Una esportazione fatta da elParet (CSV, Excel, Word): chi, cosa, quando. Fase 20 del flusso (registro di fase)."""
     utente = models.CharField(max_length=150, blank=True)
