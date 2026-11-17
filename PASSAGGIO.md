@@ -226,11 +226,18 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   di elParet (provato con Chrome senza finestra e registro di rete: risposta 403 «Attention Required», nessun header CORS) o da una visita diretta.
   Ipotesi (non verificata): il sito accetta solo richieste che arrivano dal sito Antenati (origine/referer), per questo il preferito funziona.
   Non provare a falsificare origine o client. **Cosa funziona**: il preferito sul sito Antenati scarica e manda le pagine a elParet.
-  Giro: Catalogo -> «Metti in coda per lo scarico» (righe scelte in `localStorage` `elp_coda_scarico`) -> su Antenati, preferito «Scarica registri» ->
-  «Collega elParet» (apre `/goocr/claude/antenati/ricevi/`, finestra che riceve con `ricevi_da_antenati.js`, accetta messaggi solo da
-  antenati.cultura.gov.it / antenati.san.beniculturali.it) -> «Scarica tutti». Il preferito invia ogni pagina con postMessage e aspetta l'ack;
-  la finestra la carica con `registro/pagina.json` (sessione dell'utente); a registro completo il server compone `<registro>_pag1-N.zip` nel
-  lotto e scrive `<...>.json` con archivio, fondo, segnatura, link veri: `lotto_antenati.analizza` li usa (prima erano fissi su Brescia / napoleonico).
+  Giro: Catalogo (o Verifica) -> «Metti in coda per lo scarico» (righe scelte in `localStorage` `elp_coda_scarico`) -> su Antenati, preferito «Scarica registri» ->
+  «Collega elParet» (apre `/goocr/claude/antenati/ricevi/`, finestra che riceve con `ricevi_da_antenati.js`, accetta messaggi solo da antenati.cultura.gov.it /
+  antenati.san.beniculturali.it) -> «Scarica tutti» (o «Conta pagine»). Il preferito invia ogni pagina con postMessage e aspetta l'ack; la finestra la carica con
+  `registro/pagina.json` (sessione dell'utente). **A registro completo non si fa più lo zip**: la cartella di pagine diventa `<registro>_pag1-N/` nel lotto con accanto
+  `<...>.json` (archivio, fondo, segnatura, link, **progetto**), e `antenati_import.avvia_se_serve` lancia `lotto_antenati.py --solo-importa --progetto-automatico
+  --cancella-zip` in sottofondo (stesso meccanismo di `lotto_avvia`). Il comune (`progetto_per`) è il progetto esistente che corrisponde alla località del catalogo
+  («Lumezzane Pieve (oggi Lumezzane)» -> «Lumezzane»), altrimenti viene **creato** con il nome attuale («oggi …») o la località. Il lotto importa il documento con i
+  metadati veri, cancella cartella e .json; segmentazione e trascrizione restano all'autopilota (acceso) o a «Recupera». Lavoro periodico
+  `goocr_claude.importa_antenati` ogni 2 minuti (beat `elparet-importa-antenati`, apps.py) riprende ciò che fosse rimasto (importazione già in corso, riavvio). Il lotto
+  legge ancora gli zip (`elementi`, `apri`, `CartellaZip`). Doppioni: `registro/stato.json` dice «pronto» se il registro è già nel lotto o già un documento di elParet.
+  **Provato sul portale vero**: Castro 1866 Cittadinanze (7 pagine, 9,2 MB) importato da solo, comune «Castro» creato, documento 588, Verifica «completo» abbinato per ark.
+  Prova sintetica senza zip: pagine -> cartella -> importazione automatica -> comune creato (poi ripulito). Dopo modifiche a `tasks.py`/`apps.py` riavviare celerybeat e celery-low-priority.
   Ripresa: `registro/stato.json`. L'indirizzo di elParet è scritto nel preferito quando viene trascinato dalla scheda Antenati (`__ELPARET__`):
   va ritrascinato se si accede da un altro indirizzo. Il sito Antenati non manda COOP/CSP (verificato), quindi il canale tra finestre dovrebbe
   funzionare. Provato: due finestre simulate (jsdom) con portale e server finti; server con pagine finte. **NON provato sul portale vero.**
