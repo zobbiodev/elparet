@@ -306,3 +306,6 @@ né sull'host.
 - Fase 4 Classificazione pagina (`class`): fatta. Unità pagina; INPUT registro, pagina, file originale (anteprima al
   passaggio); OUTPUT tipo assegnato, corretto a mano (tipo nell'editor diverso da quello automatico), esito, aggiornato.
   Verificato: 236 pagine in 0,03 s.
+- Fase 3 Conversione (`conv`): fatta. Unità pagina; INPUT registro, pagina, file originale, MB; PARAMETRI passo
+  (conversione / compressione / miniatura), dispositivo CPU, durata; OUTPUT esito, quando. Le pagine senza record in
+  `TaskReport` mostrano «nessun lavoro registrato»: i record vecchi possono essere stati ripuliti (ritenzione).
