@@ -53,7 +53,7 @@
     '<input id="azd-flt" placeholder="filtra" style="flex:1"><label><input type="checkbox" id="azd-nasc"> nascondi fatti</label></div>' +
     '<div class="f"><span id="azd-stima" class="stima"></span><span id="azd-info" class="m" style="flex:1"></span>' +
     '<span id="azd-cont" class="m"></span><button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button>' +
-    '<input type="file" id="azd-file" accept=".json" hidden><label id="azd-solo-l" style="display:none" title="Mostra e scarica solo i registri messi in coda dal Catalogo"><input type="checkbox" id="azd-solo"> solo coda elParet</label><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-tutti">Scarica tutti</button></div>' +
+    '<input type="file" id="azd-file" accept=".json" hidden><label id="azd-solo-l" style="display:none" title="Mostra e scarica solo i registri messi in coda dal Catalogo"><input type="checkbox" id="azd-solo"> solo coda elParet</label><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-conta" style="display:none" title="Legge solo il numero di pagine dei registri in coda (senza scaricare immagini) e lo manda a elParet, per la scheda Verifica">Conta pagine</button><button id="azd-tutti">Scarica tutti</button></div>' +
     '<div class="l"><table id="azd-tab"><thead><tr><th>Registro</th><th>Fondo</th><th>Segnatura</th><th>Pagine</th><th>Stato</th><th></th><th></th></tr></thead><tbody id="azd-corpo-tab"></tbody></table></div></div>';
   document.body.appendChild(box);
 
@@ -379,11 +379,36 @@
       });
       n = registri.filter(r => r.daElp).length;
       $('azd-solo-l').style.display = '';
+      $('azd-conta').style.display = '';
       $('azd-solo').checked = true;                       // mostra solo la coda: i 1500 risultati della ricerca restano nascosti
       filtra();
       $('azd-info').textContent = 'Collegato a elParet: ' + n + ' in coda (mostro solo quelli). «Scarica tutti» o «Scarica» sulla riga: le pagine vanno a elParet, non nei Download.';
       aggiornaStima();
     } catch (err) { $('azd-info').textContent = err.message; }
+  };
+  $('azd-conta').onclick = async () => {        // numero di pagine dei registri in coda -> elParet (scheda Verifica), senza scaricare immagini
+    const lista = registri.filter(r => r.daElp);
+    if (!lista.length) { $('azd-info').textContent = 'La coda di elParet è vuota.'; return; }
+    $('azd-conta').disabled = true;
+    let n = 0, errori = 0;
+    for (const r of lista) {
+      try {
+        const link = (await fetch('/ark:/12657/' + r.ark).then(x => x.text())).match(/https?:\/\/dam-antenati[^"'\s<]*\/manifest/);
+        if (!link) throw new Error('manifest non trovato');
+        const man = await fetch(link[0]).then(x => x.json());
+        r.tot = man.sequences[0].canvases.length;
+        const ack = await chiedi({ tipo: 'conteggio', ark: r.ark, tot: r.tot }, null, 30000);
+        if (!ack.ok) throw new Error(ack.errore || 'elParet non risponde');
+        n++;
+        r.msg.className = 'st';
+        r.msg.textContent = r.tot + ' pagine su Antenati';
+      } catch (err) { errori++; r.msg.className = 'e'; r.msg.textContent = 'conteggio non riuscito: ' + err.message; }
+      $('azd-info').textContent = 'Conto le pagine… ' + (n + errori) + ' di ' + lista.length;
+      await pausa(700);
+    }
+    $('azd-info').textContent = 'Pagine contate: ' + n + (errori ? ', ' + errori + ' non riusciti' : '') + '. In elParet, scheda Verifica, riapri il comune.';
+    aggiornaStima();
+    $('azd-conta').disabled = false;
   };
   $('azd-x').onclick = () => { box.style.display = 'none'; };
   $('azd-min').onclick = () => { const c = $('azd-corpo'); c.style.display = c.style.display === 'none' ? 'contents' : 'none'; };

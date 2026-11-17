@@ -118,4 +118,6 @@ def pagina(request):
         pass
     os.replace(destinazione + '.part', destinazione)
     shutil.rmtree(parti, ignore_errors=True)
+    from .models import RegistroAntenati
+    RegistroAntenati.objects.filter(ark=ark).update(tot_pagine=tot)      # il manifest ha dato il numero esatto di pagine
     return JsonResponse({'zip': file, 'presenti': tot})

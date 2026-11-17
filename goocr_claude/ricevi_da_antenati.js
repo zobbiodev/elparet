@@ -4,7 +4,7 @@
  a chiunque altro, anche al tuo browser se la richiesta parte da elParet). Il preferito gira sul sito giusto, scarica le immagini e le manda
  qui con postMessage; questa pagina, che ha la tua sessione di elParet, le carica sul server una alla volta. Si accettano messaggi solo
  dai siti Antenati. Messaggi: «coda» (restituisce i registri messi in coda nel Catalogo), «stato» (pagine già ricevute per un registro),
- «pagina» (una pagina JPEG), «fine» (solo per il registro a video).
+ «pagina» (una pagina JPEG), «conteggio» (numero di pagine di un registro, per la scheda Verifica).
 */
 (function () {
   var ORIGINI = ['https://antenati.cultura.gov.it', 'https://antenati.san.beniculturali.it'];
@@ -48,6 +48,11 @@
     try {
       if (m.tipo === 'coda') { var c = coda(); stato('Coda consegnata: ' + c.length + ' registri'); rispondi({ ok: true, coda: c }); return; }
       if (m.tipo === 'stato') { var s = await serverGet({ ark: m.ark, nome: m.nome, tot: m.tot }); rispondi({ ok: true, pronto: s.pronto, presenti: s.presenti || [] }); return; }
+      if (m.tipo === 'conteggio') {
+        var rc = await fetch(BASE + 'conteggio.json', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, body: JSON.stringify({ ark: m.ark, tot: m.tot }) });
+        if (!rc.ok) throw new Error('elParet ha risposto ' + rc.status);
+        tot.conteggi = (tot.conteggi || 0) + 1; stato('Pagine lette: ' + tot.conteggi + ' registri'); rispondi({ ok: true }); return;
+      }
       if (m.tipo === 'pagina') {
         var r = righe[m.ark] = righe[m.ark] || { nome: m.nome, tot: m.tot, fatte: 0 };
         var j = await serverInvia({ ark: m.ark, nome: m.nome, tot: m.tot, n: m.n, meta: m.meta || '' }, m.buffer);

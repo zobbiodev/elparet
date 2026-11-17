@@ -584,7 +584,7 @@ def pagina(request):
     s = _sommario()
     origine = request.build_absolute_uri('/')[:-1]
     corpo = PAGINA_HTML.replace('%PREF_RACCOGLI%', _preferito('raccogli_catalogo_antenati.js')).replace('%PREF_SCARICA%', _preferito('scarica_registri_antenati.js', origine))
-    js = JS.replace('%INIZIALE%', json.dumps('catalogo' if s['totale'] else 'raccolta')).replace('%PORTALE%', PORTALE)
+    js = JS.replace('%VERIFICA_JS%', _modulo('verifica_antenati.js')).replace('%INIZIALE%', json.dumps('catalogo' if s['totale'] else 'raccolta')).replace('%PORTALE%', PORTALE)
     return guscio(request, 'Antenati', 'scarico', corpo, js)
 
 
@@ -594,7 +594,7 @@ PAGINA_HTML = r"""
 <a class="btn btn-o btn-s" href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Apri il portale</a>
 <span class="grow"></span><span class="small muted" id="an-somm"></span></div>
 <div class="seg" id="an-schede" style="align-self:flex-start">
-<button data-s="installa">Come si installa</button><button data-s="raccolta">Raccolta dal portale</button><button data-s="catalogo">Catalogo</button><button data-s="importa">Importa elenco</button>
+<button data-s="installa">Come si installa</button><button data-s="raccolta">Raccolta dal portale</button><button data-s="catalogo">Catalogo</button><button data-s="verifica">Verifica</button><button data-s="importa">Importa elenco</button>
 <button data-s="scarico">Scarico</button><button data-s="storico">Storico</button></div>
 
 <div id="s-installa" class="an-s">
@@ -685,6 +685,24 @@ e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cos
 <button class="btn btn-o btn-s" id="f-tutti" style="display:none">Tutte le righe</button></div></div>
 <div class="card flat" id="t-cat"></div></div>
 
+<div id="s-verifica" class="an-s" style="display:none">
+<div class="card flat" style="padding:10px 14px;max-width:1000px"><b>Cosa manca rispetto ad Antenati</b>
+<p class="small muted" style="margin:2px 0 0">Per ogni tuo comune confronta i registri del catalogo con i documenti già in elParet. <b>Nuovi</b>: ci sono su Antenati e non in elParet (in molti comuni sono seconde copie e allegati: li nascondo, si possono mostrare).
+<b>Pagine mancanti o in più</b>: le pagine di elParet contro quelle attese. Le attese vengono dal numero di pagine di Antenati, se il preferito lo ha letto («Conta pagine»), altrimenti da quelle dello zip con cui il documento fu importato: in quel caso trova solo importazioni incomplete,
+non pagine aggiunte dopo da Antenati. Il confronto è fatto sul catalogo salvato, senza interrogare il portale: per vedere registri comparsi da poco aggiorna il catalogo del comune. Clic su un comune per il dettaglio.</p></div>
+<div class="card flat" id="v-pan"></div>
+<div id="v-det" style="display:none">
+<div class="card flat" style="padding:8px 12px"><div class="row wrap small" style="gap:10px;align-items:center">
+<b id="v-com"></b><span class="muted" id="v-riep"></span><span class="grow"></span><span class="muted" id="v-info"></span></div>
+<div class="row wrap small" style="gap:10px;align-items:center;margin-top:6px">
+<label class="muted">Stato <select id="v-stato"><option value="">tutti</option><option>nuovo</option><option>mancano pagine</option><option>più pagine</option><option>da verificare</option><option>completo</option><option>solo in elParet</option></select></label>
+<label class="muted"><input type="checkbox" id="v-extra"> anche seconde copie e allegati</label><label class="muted"><input type="checkbox" id="v-nov"> solo comparsi negli ultimi 30 giorni</label></div>
+<div class="row wrap small" style="gap:8px;align-items:center;margin-top:6px"><span class="muted" id="v-sel">Nessuna riga scelta.</span>
+<button class="btn btn-o btn-s" id="v-scegli">Scegli i nuovi e quelli con pagine mancanti</button>
+<button class="btn btn-f btn-s" id="v-coda" disabled>Metti in coda per lo scarico</button>
+<button class="btn btn-o btn-s" id="v-agg" title="Rilegge dal portale i registri di questo comune e aggiorna il catalogo">Aggiorna il catalogo di questo comune</button><span class="small" id="v-msg"></span></div></div>
+<div class="card flat" id="t-ver"></div></div></div>
+
 <div id="s-importa" class="an-s" style="display:none">
 <div class="card flat" style="padding:12px 14px;max-width:900px">
 <b>Carica l'elenco raccolto</b>
@@ -723,7 +741,7 @@ var INIZ=%INIZIALE%,PORTALE='%PORTALE%',tabCat=null,tabSto=null,tabSca=null,tabR
 function scheda(k){document.querySelectorAll('.an-s').forEach(function(d){d.style.display=d.id==='s-'+k?'':'none'});
  document.querySelectorAll('#an-schede button').forEach(function(b){b.classList.toggle('on',b.dataset.s===k)});
  try{history.replaceState(null,'','#'+k)}catch(e){}
- if(k==='catalogo'&&!caricati.cat)catalogo();if(k==='storico'&&!caricati.sto)storico();if(k==='scarico'&&!caricati.sca)scarico();
+ if(k==='catalogo'&&!caricati.cat)catalogo();if(k==='verifica'&&!caricati.ver)verifica();if(k==='storico'&&!caricati.sto)storico();if(k==='scarico'&&!caricati.sca)scarico();
  if(k==='raccolta')raccolta();else if(pollR){clearTimeout(pollR);pollR=null}}
 document.getElementById('an-schede').onclick=function(e){var b=e.target.closest('button');if(b)scheda(b.dataset.s)};
 /* ---- preferiti: copia il codice ---- */
@@ -844,7 +862,8 @@ function storico(){fetch('/goocr/claude/antenati/storico.json',{credentials:'sam
  if(!d.righe.length){el('t-sto').innerHTML='<div class="small muted" style="padding:14px">Nessun import ancora.</div>';return}
  tabSto=new ElTab(el('t-sto'),{cols:ELP.tre([{k:'quando',n:'Quando'},{k:'utente',n:'Chi'},{k:'origine',n:'Origine'},{k:'nome',n:'File',cls:'wr'},{k:'ricevuti',n:'Ricevuti',cls:'num'},{k:'nuovi',n:'Nuovi',cls:'num'},{k:'aggiornati',n:'Aggiornati',cls:'num'},{k:'scartati',n:'Scartati',cls:'num'}],
   {quando:'in',utente:'in',origine:'par',nome:'par'}),gruppi:ELP.G,fisse:0,ordina:'quando',dir:-1});tabSto.dati(d.righe)})}
-var h=(location.hash||'').slice(1);scheda(['installa','raccolta','catalogo','importa','scarico','storico'].indexOf(h)>=0?h:INIZ);
+%VERIFICA_JS%
+var h=(location.hash||'').slice(1);scheda(['installa','raccolta','catalogo','verifica','importa','scarico','storico'].indexOf(h)>=0?h:INIZ);
 if(INIZ==='installa'||h!=='catalogo')ricontaSommario();
 })();
 """
