@@ -126,6 +126,13 @@ def _dispositivo(metodo, messaggi):
     return reale(metodo, messaggi)
 
 
+def _nome_breve(nome):
+    """«Archivio parrocchiale Sale Marasino 1738-1816 Battesimi» → «1738-1816 Battesimi». Il nome completo resta
+    nel selettore del registro; in tabella occupa troppo spazio ripetuto su ogni riga."""
+    m = re.search(r'((?:1[5-9]|20)\d{2}(?![\d]).*)$', nome or '')
+    return m.group(1) if m else (nome or '')
+
+
 def _nome_modello(nome):
     """(modello, origine) dal nome di una Transcription di eScriptorium."""
     from .pagine import PREFISSO_MANUALE
@@ -205,7 +212,7 @@ def _righe_tra_riga(docs, limite):
         testo = (testo or '').strip()
         righe.append({
             'id': f'{riga}-{tr_id}', 'riga': riga, 'parte': parte, 'documento': doc,
-            'registro': nome_doc, 'pagina': ordine + 1, 'n_riga': (n_riga or 0) + 1, 'lung': _lunghezza(baseline),
+            'registro': _nome_breve(nome_doc), 'pagina': ordine + 1, 'n_riga': (n_riga or 0) + 1, 'lung': _lunghezza(baseline),
             'modello': modello, 'origine': origine, 'dispositivo': p['dispositivo'], 'durata': p['durata'],
             'testo': testo, 'conf': round(100 * conf) if conf is not None else '', 'vuota': 'sì' if not testo else '',
             'corretta': 'sì' if riga in corrette else '',
@@ -263,7 +270,7 @@ def _righe_tra_pagina(docs):
                 esito = 'da fare' if linee.get(pk) else 'non segmentata'
             righe.append({
                 'id': f'{pk}-{tr_id or 0}', 'parte': pk, 'documento': p['document_id'],
-                'registro': p['document__name'], 'pagina': p['order'] + 1, 'segmentate': linee.get(pk, 0),
+                'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1, 'segmentate': linee.get(pk, 0),
                 'modello': modello, 'origine': origine, 'dispositivo': par['dispositivo'], 'durata': par['durata'],
                 'esito': esito, 'righe': a['n'] if a else '', 'vuote': (a['n'] - a['piene']) if a else '', 'conf': conf if conf is not None else '',
                 'estratto': ' ⏎ '.join(a['estratto']) if a else '', 'quando': par['quando_lavoro'],
