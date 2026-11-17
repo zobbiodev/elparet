@@ -179,6 +179,7 @@ class RegistroAntenati(models.Model):
     anno_da = models.SmallIntegerField(null=True, blank=True)
     anno_a = models.SmallIntegerField(null=True, blank=True)
     tot_pagine = models.IntegerField(null=True, blank=True)
+    manifest = models.CharField(max_length=200, blank=True)   # link diretto (IIIF) al registro: si ricava aprendo la pagina del registro
     testo = models.CharField(max_length=500, blank=True)
     import_id = models.IntegerField(null=True, blank=True)
     creato = models.DateTimeField(auto_now_add=True)

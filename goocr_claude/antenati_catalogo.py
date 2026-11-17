@@ -95,7 +95,8 @@ def _registro(d):
         return ''
     r = {'ark': ark, 'titolo': prendi('titolo', 'tit', 'registro')[:300], 'segnatura': prendi('segnatura', 'seg')[:100],
          'fondo': prendi('fondo')[:300], 'localita': prendi('localita', 'località', 'comune')[:150],
-         'conservato': prendi('conservato', 'archivio')[:200], 'testo': prendi('testo')[:500], 'tipo': prendi('tipo')[:20]}
+         'conservato': prendi('conservato', 'archivio')[:200], 'testo': prendi('testo')[:500], 'tipo': prendi('tipo')[:20],
+         'manifest': prendi('manifest', 'download')[:200]}
     for k_in, k_out in (('anno_da', 'anno_da'), ('anno_a', 'anno_a'), ('tot', 'tot_pagine'), ('tot_pagine', 'tot_pagine'), ('pagine', 'tot_pagine')):
         v = str(d.get(k_in) or '').strip()
         if v.isdigit():
@@ -141,13 +142,13 @@ def leggi_registri(dati, nome=''):
     return registri, scartati
 
 
-CAMPI = ('titolo', 'segnatura', 'fondo', 'localita', 'conservato', 'testo', 'tipo', 'anno_da', 'anno_a', 'tot_pagine')
+CAMPI = ('titolo', 'segnatura', 'fondo', 'localita', 'conservato', 'testo', 'tipo', 'anno_da', 'anno_a', 'tot_pagine', 'manifest')
 
 
 def salva(registri, import_id=None):
     """Inserisce o aggiorna i registri (per ark). Un dato vuoto in arrivo non cancella uno già noto. Restituisce (nuovi, aggiornati)."""
     from .models import RegistroAntenati
-    testuali = ('titolo', 'segnatura', 'fondo', 'localita', 'conservato', 'testo', 'tipo')
+    testuali = ('titolo', 'segnatura', 'fondo', 'localita', 'conservato', 'testo', 'tipo', 'manifest')
     nuovi = aggiornati = 0
     for i in range(0, len(registri), 2000):
         blocco = registri[i:i + 2000]
@@ -252,7 +253,7 @@ def _filtra(g):
 def _riga(o, presente):
     anni = '' if not o.anno_da else (str(o.anno_da) if not o.anno_a or o.anno_a == o.anno_da else f'{o.anno_da}-{o.anno_a}')
     return {'id': o.ark, 'ark': o.ark, 'localita': o.localita, 'titolo': o.titolo, 'segnatura': o.segnatura, 'fondo': o.fondo,
-            'conservato': o.conservato, 'tipo': o.tipo or '(nessuno)', 'anni': anni, 'anno_da': o.anno_da or '',
+            'conservato': o.conservato, 'manifest': o.manifest, 'tipo': o.tipo or '(nessuno)', 'anni': anni, 'anno_da': o.anno_da or '',
             'stato': 'probabilmente in elParet' if presente else 'da scaricare', 'pagine': o.tot_pagine or '',
             'importato': timezone.localtime(o.creato).strftime('%Y-%m-%d'), 'link': f'{PORTALE}/ark:/12657/{o.ark}'}
 
@@ -305,7 +306,7 @@ def catalogo_csv(request):
     from .esportazioni import registra
     chiavi = _chiavi_elparet(request.user)
     buf = io.StringIO()
-    campi = ['ark', 'link', 'localita', 'titolo', 'segnatura', 'fondo', 'conservato', 'tipo', 'anni', 'pagine', 'stato']
+    campi = ['ark', 'link', 'manifest', 'localita', 'titolo', 'segnatura', 'fondo', 'conservato', 'tipo', 'anni', 'pagine', 'stato']
     w = csv.DictWriter(buf, fieldnames=campi, delimiter=';', extrasaction='ignore')
     w.writeheader()
     n = 0
@@ -373,6 +374,58 @@ def rianalizza():
         cambiate += len(blocco)
     cache.delete('elparet:antenati:sommario')
     return cambiate
+
+
+_RX_MANIFEST = re.compile(r'https?://dam-antenati[^"\'\s<]*/manifest')
+
+
+def ricava_manifest(arks, pausa=1.2):
+    """Per ogni registro senza link diretto apre la sua pagina sul portale (una richiesta ciascuno, con pausa) e salva l'indirizzo del
+    manifest IIIF (elenco delle immagini): non compare tra i risultati di ricerca. Restituisce ({ark: link}, motivo di arresto o '')."""
+    import time
+    import urllib.error
+    import urllib.request
+    from .models import RegistroAntenati
+    trovati, motivo = {}, ''
+    for i, ark in enumerate(a for a in dict.fromkeys(arks) if _RX_ARK.fullmatch(a)):
+        o = RegistroAntenati.objects.filter(ark=ark).first()
+        if o is None:
+            continue
+        if o.manifest:
+            trovati[ark] = o.manifest
+            continue
+        if i:
+            time.sleep(pausa)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(f'{PORTALE}/ark:/12657/{ark}', headers={'User-Agent': 'Mozilla/5.0 (elParet, uso personale di ricerca)'}), timeout=60) as r:
+                m = _RX_MANIFEST.search(r.read().decode('utf-8', 'replace'))
+        except urllib.error.HTTPError as e:
+            motivo = f'il portale ha risposto {e.code}' + (': mi fermo, riprova più tardi' if e.code in (403, 429) else '')
+            if e.code in (403, 429):
+                break
+            continue
+        except Exception as e:
+            motivo = f'{type(e).__name__}: {e}'
+            continue
+        if m:
+            o.manifest = m.group(0)[:200]
+            o.save(update_fields=['manifest', 'aggiornato'])
+            trovati[ark] = o.manifest
+        else:
+            motivo = f'{ark}: link non trovato nella pagina'
+    return trovati, motivo
+
+
+@login_required
+def manifest_json(request):
+    if request.method != 'POST':
+        raise Http404
+    try:
+        arks = [str(x) for x in json.loads(request.body or b'{}').get('arks', [])][:6]
+    except (ValueError, AttributeError):
+        return JsonResponse({'errore': 'dati non validi'}, status=400)
+    trovati, motivo = ricava_manifest(arks)
+    return JsonResponse({'manifest': trovati, 'motivo': motivo})
 
 
 @login_required
@@ -589,6 +642,7 @@ e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cos
 <div class="row wrap small" style="gap:8px;align-items:center;margin-top:6px">
 <span class="muted" id="f-sel">Nessuna riga scelta.</span>
 <button class="btn btn-o btn-s" id="f-link" disabled>Copia i link</button>
+<button class="btn btn-o btn-s" id="f-man" disabled title="Apre la pagina di ciascun registro scelto sul portale e salva il link diretto di scarico">Ricava i link di scarico</button><span class="small muted" id="f-man-i"></span>
 <button class="btn btn-f btn-s" id="f-coda" disabled title="Un file da dare al preferito «Scarica registri» (pulsante Importa)">Prepara la coda di scarico</button>
 <button class="btn btn-o btn-s" id="f-tutti" style="display:none">Tutte le righe</button></div></div>
 <div class="card flat" id="t-cat"></div></div>
@@ -645,10 +699,11 @@ function colonneCat(){return ELP.tre([
  {k:'localita',n:'Località',cls:'b'},{k:'titolo',n:'Titolo',cls:'wr'},{k:'segnatura',n:'Segnatura'},{k:'fondo',n:'Fondo',cls:'wr'},{k:'conservato',n:'Conservato da'},
  {k:'tipo',n:'Tipo'},{k:'anni',n:'Anni',tipo:'num'},
  {k:'stato',n:'Stato'},{k:'pagine',n:'Pagine',cls:'num'},{k:'importato',n:'Importato'},
- {k:'link',n:'Portale',html:function(r){return '<a class="ap" target="_blank" rel="noopener" href="'+esc(r.link)+'" title="Apri il registro sul portale">↗</a>'}}],
+ {k:'link',n:'Portale',html:function(r){return '<a class="ap" target="_blank" rel="noopener" href="'+esc(r.link)+'" title="Apri il registro sul portale">↗</a>'}},
+ {k:'manifest',n:'Link di scarico',html:function(r){return r.manifest?'<a class="ap" target="_blank" rel="noopener" href="'+esc(r.manifest)+'" title="'+esc(r.manifest)+'">⬇ manifest</a>':'<span class="muted">da ricavare</span>'}}],
  {localita:'in',titolo:'in',segnatura:'in',fondo:'in',conservato:'in',tipo:'par',anni:'par'})}
 function filtri(){var p=new URLSearchParams();[['localita','f-loc'],['tipo','f-tipo'],['anno_da','f-da'],['anno_a','f-a'],['stato','f-stato'],['q','f-q']].forEach(function(x){var v=el(x[1]).value.trim();if(v)p.set(x[0],v)});return p}
-function selezione(){var r=tabCat?tabCat.scelte():[];el('f-sel').textContent=r.length?r.length+' righe scelte.':'Nessuna riga scelta.';el('f-link').disabled=el('f-coda').disabled=!r.length;return r}
+function selezione(){var r=tabCat?tabCat.scelte():[];el('f-sel').textContent=r.length?r.length+' righe scelte.':'Nessuna riga scelta.';el('f-link').disabled=el('f-coda').disabled=el('f-man').disabled=!r.length;return r}
 function catalogo(){var p=filtri();p.set('limite',limite);el('f-info').textContent='carico…';
  fetch('/goocr/claude/antenati/catalogo.json?'+p,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){caricati.cat=1;
   var s=d.sommario,t=Object.keys(s.tipi).map(function(k){return k+' '+s.tipi[k]}).join(' · ');
@@ -662,10 +717,21 @@ el('f-vai').onclick=function(){limite=2000;catalogo()};
 ['f-loc','f-da','f-a','f-q'].forEach(function(i){el(i).onkeydown=function(e){if(e.key==='Enter'){limite=2000;catalogo()}}});
 el('f-tutti').onclick=function(){if(confirm('Caricare tutte le righe? Con un catalogo grande può volerci molto.')){limite=0;catalogo()}};
 el('f-csv').onclick=function(){location.href='/goocr/claude/antenati/catalogo.csv?'+filtri()};
+var ricavando=false;
+el('f-man').onclick=function(){if(ricavando)return;var righe=selezione().filter(function(r){return !r.manifest});
+ if(!righe.length){el('f-man-i').textContent='Le righe scelte hanno già il link.';return}
+ if(righe.length>50&&!confirm('Aprire '+righe.length+' pagine del portale, una alla volta con pausa (circa '+Math.round(righe.length*2.4/60)+' minuti)? Lascia questa pagina aperta.'))return;
+ ricavando=true;var fatti=0,i=0;el('f-man').disabled=true;
+ (function passo(){if(i>=righe.length){ricavando=false;el('f-man').disabled=false;el('f-man-i').textContent='Fatto: '+fatti+' link ricavati.';tabCat.disegna();return}
+  var blocco=righe.slice(i,i+5);i+=5;el('f-man-i').textContent='Ricavo i link… '+Math.min(i,righe.length)+' di '+righe.length;
+  fetch('/goocr/claude/antenati/manifest.json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify({arks:blocco.map(function(r){return r.ark})})})
+  .then(function(r){return r.json()}).then(function(j){blocco.forEach(function(r){if(j.manifest&&j.manifest[r.ark]){r.manifest=j.manifest[r.ark];fatti++}});
+   if(j.motivo&&/mi fermo/.test(j.motivo)){ricavando=false;el('f-man').disabled=false;el('f-man-i').textContent=j.motivo+' ('+fatti+' ricavati)';tabCat.disegna();return}
+   passo()}).catch(function(e){ricavando=false;el('f-man').disabled=false;el('f-man-i').textContent='errore: '+e.message})})()};
 el('f-link').onclick=function(){var t=selezione().map(function(r){return r.link}).join('\n');
  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(function(){el('f-info').textContent='Link copiati.'});else prompt('Copia con Ctrl+C:',t)};
 el('f-coda').onclick=function(){var r=selezione();if(!r.length)return;
- var coda={da:'elParet',quando:new Date().toISOString(),coda:r.map(function(x){return {ark:x.ark,tit:x.titolo,seg:x.segnatura,fondo:x.fondo}})};
+ var coda={da:'elParet',quando:new Date().toISOString(),coda:r.map(function(x){return {ark:x.ark,tit:x.titolo,seg:x.segnatura,fondo:x.fondo,manifest:x.manifest||''}})};
  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(coda,null,1)],{type:'application/json'}));a.download='coda_scarico_antenati_'+new Date().toISOString().slice(0,10)+'.json';
  document.body.appendChild(a);a.click();a.remove();el('f-info').textContent='File della coda salvato: nel preferito «Scarica registri» premi Importa e scegli questo file.'};
 /* ---- importa ---- */
