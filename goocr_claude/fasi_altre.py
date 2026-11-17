@@ -8,7 +8,7 @@ Fasi qui: 10 Indicizzazione (ind). Le altre seguono nell'ordine della sezione C.
 """
 from django.db.models import Count, Max, Q
 
-from .fase import CONTEGGI, FORNITORI, LIMITE_RIGHE, STATI, _lavori, _nome_breve, _ora, _parametri_lavoro
+from .fase import AZIONI, CONTEGGI, FORNITORI, LIMITE_RIGHE, STATI, _lavori, _nome_breve, _ora, _parametri_lavoro
 
 
 # ---------------------------------------------------------------- 10 Indicizzazione (ind)
@@ -851,3 +851,79 @@ def _righe_modelli(user, docs, opz):
 
 FORNITORI['modelli'] = _righe_modelli
 CONTEGGI['modelli'] = _conteggi_vuoti
+
+
+# ---------------------------------------------------------------- 8 Controllo segmentazione (ctrl)
+# Unità: la pagina segmentata, da guardare con le linee disegnate (anteprima ?linee=1). Fase umana: i pulsanti di riga
+# segnano ok, «da risegmentare» o una nota (tabella ControlloPagina). «Da risegmentare» è solo un segno: riscrivere le
+# righe cancellerebbe le trascrizioni, quindi nessun lavoro viene accodato da qui (decisione del proprietario).
+# INPUT registro, pagina, righe trovate; PARAMETRI dispositivo e durata della segmentazione; OUTPUT esito, nota, chi, quando.
+
+ESITI_CTRL = {'ok': 'ok', 'risegmenta': 'da risegmentare', 'nota': 'nota'}
+
+
+def _conteggi_ctrl(docs):
+    """Per registro: pagine con un esito di controllo / pagine segmentate."""
+    from core.models import Line
+    from .models import ControlloPagina
+    seg = dict(Line.objects.filter(document_part__document__in=docs).order_by().values('document_part__document_id')
+               .annotate(n=Count('document_part_id', distinct=True)).values_list('document_part__document_id', 'n'))
+    fatti = {}
+    pagine = ControlloPagina.objects.values_list('parte_id', flat=True)
+    from core.models import DocumentPart
+    for d, n in (DocumentPart.objects.filter(document__in=docs, pk__in=list(pagine)).order_by()
+                 .values_list('document_id').annotate(n=Count('pk'))):
+        fatti[d] = n
+    return {d: (min(fatti.get(d, 0), n), n) for d, n in seg.items()}
+
+
+def _righe_ctrl(user, docs, opz):
+    from core.models import DocumentPart, Line
+    from .models import ControlloPagina
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    righe_per_parte = dict(Line.objects.filter(document_part__document__in=docs).order_by().values('document_part_id')
+                           .annotate(n=Count('pk')).values_list('document_part_id', 'n'))
+    parti = [p for p in DocumentPart.objects.filter(document__in=docs).order_by('document__name', 'order')
+             .values('pk', 'order', 'document_id', 'document__name') if righe_per_parte.get(p['pk'])]
+    altre = bool(limite) and len(parti) > limite
+    parti = parti[:limite] if limite else parti
+    controlli = {c.parte_id: c for c in ControlloPagina.objects.filter(parte_id__in=[p['pk'] for p in parti])}
+    lavori = _lavori(docs, 'core.tasks.segment')
+    righe = []
+    for p in parti:
+        c = controlli.get(p['pk'])
+        par = _parametri_lavoro(lavori.get((p['pk'], '')))
+        righe.append({
+            'id': str(p['pk']), 'parte': p['pk'], 'documento': p['document_id'], 'registro': _nome_breve(p['document__name']),
+            'pagina': p['order'] + 1, 'righe': righe_per_parte[p['pk']], 'dispositivo': par['dispositivo'], 'durata': par['durata'],
+            'esito': ESITI_CTRL.get(c.esito, c.esito) if c else 'da controllare', 'nota': c.nota if c else '',
+            'chi': c.utente if c else '', 'quando': _ora(c.aggiornato) if c else '',
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'}, {'k': 'righe', 'n': 'Righe', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'dispositivo', 'n': 'Disp.'}, {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
+        'colonne_output': [{'k': 'esito', 'n': 'Esito controllo'}, {'k': 'nota', 'n': 'Nota', 'cls': 'wr'}, {'k': 'chi', 'n': 'Chi'},
+                           {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima', 'linee': True,
+        'azioni': [{'k': 'ok', 'n': '✓', 't': 'Segmentazione corretta'}, {'k': 'risegmenta', 'n': '↻', 't': 'Segna da risegmentare (non accoda nulla)'},
+                   {'k': 'nota', 'n': '✎', 't': 'Scrivi una nota'}],
+    }
+
+
+def _azione_ctrl(user, dati):
+    from .models import ControlloPagina
+    esito = dati.get('azione')
+    if esito not in ESITI_CTRL:
+        raise ValueError('azione non valida')
+    c, _ = ControlloPagina.objects.get_or_create(parte_id=dati['parte'], defaults={'esito': esito})
+    c.esito = esito
+    if esito == 'nota':
+        c.nota = str(dati.get('nota') or '')[:2000]
+    c.utente = user.username
+    c.save()
+    return {'esito': ESITI_CTRL[esito], 'nota': c.nota, 'chi': c.utente, 'quando': _ora(c.aggiornato)}
+
+
+FORNITORI['ctrl'] = _righe_ctrl
+CONTEGGI['ctrl'] = _conteggi_ctrl
+AZIONI['ctrl'] = _azione_ctrl

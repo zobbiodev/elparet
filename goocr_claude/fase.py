@@ -63,6 +63,7 @@ NOME_TIPO = {'core.tasks.transcribe': 'Trascrizione', 'core.tasks.segment': 'Seg
              'goocr_claude.pulizia': 'Pulizia', 'goocr_claude.indicizza': 'Indicizzazione'}
 
 FORNITORI = {}    # chiave -> funzione(user, docs, opz)
+AZIONI = {}       # chiave -> funzione(user, dati) -> dict con i campi della riga da aggiornare (fasi umane: pulsanti di riga)
 CONTEGGI = {}     # chiave -> funzione(docs) -> {doc_id: (fatte, totali)}
 LIVELLI = {}      # chiave -> [(valore, etichetta)], il primo è il predefinito
 STATI = {0: 'in coda', 1: 'in corso', 2: 'errore', 3: 'fatto', 4: 'annullato'}
@@ -363,6 +364,28 @@ def righe_json(request, chiave):
 
 
 @login_required
+def azione_json(request, chiave):
+    """Pulsante di riga di una fase umana: POST {azione, parte, nota?}; la funzione di AZIONI[chiave] fa il lavoro e
+    restituisce i campi aggiornati della riga. La pagina deve essere tra quelle visibili all'utente."""
+    _fase(chiave)
+    f = AZIONI.get(chiave)
+    if f is None or request.method != 'POST':
+        raise Http404
+    try:
+        dati = json.loads(request.body or b'{}')
+        parte = int(dati.get('parte'))
+    except (ValueError, TypeError):
+        return JsonResponse({'errore': 'dati non validi'}, status=400)
+    from core.models import DocumentPart
+    if not DocumentPart.objects.filter(pk=parte, document__in=_documenti(request.user)).exists():
+        return JsonResponse({'errore': 'pagina non trovata'}, status=404)
+    try:
+        return JsonResponse({'riga': f(request.user, dict(dati, parte=parte))})
+    except ValueError as e:
+        return JsonResponse({'errore': str(e)}, status=400)
+
+
+@login_required
 def pagina(request, chiave):
     from .ui import guscio
     fase = _fase(chiave)
@@ -443,11 +466,16 @@ function disegna(d){
  var cols=g(d.colonne_input,'in').concat(g(d.colonne_parametri||[],'par'),g(d.colonne_output,'out')),striscia=d.immagine==='striscia';
  el('fs-img-l').textContent=striscia?'strisce in tabella':'anteprime in tabella';el('fs-img').parentNode.style.display=conImg(d)?'':'none';
  if(conImg(d)&&el('fs-img').checked)cols.splice(striscia?3:0,0,striscia?{k:'riga',n:'Striscia',g:'in',html:function(r){return '<img class="fs-str" loading="lazy" src="/archivio/riga/'+r.riga+'.png" alt="">'}}
-  :{k:'parte',n:'Anteprima',g:'in',html:function(r){return '<img class="fs-mini" loading="lazy" src="/anteprima/'+r.parte+'.jpg" alt="">'}});
+  :{k:'parte',n:'Anteprima',g:'in',html:function(r){return '<img class="fs-mini" loading="lazy" src="/anteprima/'+r.parte+'.jpg'+(d.linee?'?linee=1':'')+'" alt="">'}});
  el('fs-tab').innerHTML='';
- tab=new ElTab(el('fs-tab'),{cols:cols,gruppi:GRUPPI,ordina:d.ordina||'pagina',dir:d.dir||1,fisse:1,clic:function(r){dettaglio(r,d)}});tab.dati(d.righe)}
+ var lin=d.linee?'?linee=1':'',opt={cols:cols,gruppi:GRUPPI,ordina:d.ordina||'pagina',dir:d.dir||1,fisse:1,clic:function(r){dettaglio(r,d)}};
+ if(d.azioni&&d.azioni.length){opt.azioni=function(r){return d.azioni.map(function(a){return '<button class="icon-btn" data-azione="'+a.k+'" title="'+esc(a.t)+'">'+a.n+'</button>'}).join('')};
+  opt.azione=function(a,r){var o={azione:a,parte:r.parte};if(a==='nota'){var n=prompt('Nota su questa pagina:',r.nota||'');if(n===null)return;o.nota=n}
+   fetch('/goocr/claude/fase/'+CH+'/azione.json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify(o)})
+   .then(function(x){return x.json()}).then(function(x){if(x.errore){el('fs-info').textContent=x.errore;return}Object.assign(r,x.riga);tab.disegna()})}}
+ tab=new ElTab(el('fs-tab'),opt);tab.dati(d.righe)}
 function dettaglio(r,d){var b=el('fs-dett');b.style.display='';
- var img=!conImg(d)?'':d.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="max-width:100%;max-height:160px;border-radius:4px;background:#fff">':'<img src="/anteprima/'+r.parte+'.jpg?w=g" style="max-height:360px;border-radius:4px">';
+ var img=!conImg(d)?'':d.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="max-width:100%;max-height:160px;border-radius:4px;background:#fff">':'<img src="/anteprima/'+r.parte+'.jpg?w=g'+(d.linee?'&linee=1':'')+'" style="max-height:360px;border-radius:4px">';
  var altri='';if(d.hover==='riga'){var vs=d.righe.filter(function(x){return x.riga===r.riga});
   altri='<table class="small" style="width:auto"><thead><tr><th>Modello</th><th>Testo</th><th>Conf.</th></tr></thead><tbody>'+vs.map(function(x){return '<tr'+(x.id===r.id?' style="font-weight:600"':'')+'><td>'+esc(x.modello)+'</td><td>'+esc(x.testo)+'</td><td class="num">'+esc(x.conf)+'</td></tr>'}).join('')+'</tbody></table>'}
  b.innerHTML='<div class="col" style="gap:8px"><b>'+esc(r.registro||'')+(r.pagina!=null&&r.pagina!==''?' · pagina '+esc(r.pagina):'')+(r.n_riga?' · riga '+esc(r.n_riga):'')+'</b>'+img+altri
@@ -459,7 +487,7 @@ function dettaglio(r,d){var b=el('fs-dett');b.style.display='';
 var hv=el('fs-hover'),hvK=null;
 el('fs-tab').addEventListener('mouseover',function(e){var tr=e.target.closest('tr[data-i]');if(!tr||!tab||!ultimo||!conImg(ultimo)){hv.style.display='none';return}
  var r=tab.righe[+tr.dataset.i];if(!r)return;var k=ultimo.hover==='riga'?'r'+r.riga:'p'+r.parte;
- if(hvK!==k){hvK=k;hv.innerHTML=ultimo.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="display:block;max-width:min(900px,90vw);max-height:160px">':'<img src="/anteprima/'+r.parte+'.jpg" style="display:block;max-height:300px">'}
+ if(hvK!==k){hvK=k;hv.innerHTML=ultimo.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="display:block;max-width:min(900px,90vw);max-height:160px">':'<img src="/anteprima/'+r.parte+'.jpg'+(ultimo.linee?'?linee=1':'')+'" style="display:block;max-height:300px">'}
  hv.style.display='block';posiziona(e)});
 el('fs-tab').addEventListener('mousemove',posiziona);
 el('fs-tab').addEventListener('mouseleave',function(){hv.style.display='none'});
