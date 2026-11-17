@@ -137,10 +137,30 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
   FLUSSO/MENU_FASE/MACRO/EDGES), guscio elParet sulle pagine eScriptorium (middleware in stato.py:
   PannelloMiddleware aggiunge già il pannello; estenderlo a barra+menù), poi i fornitori delle altre fasi.
 
-## Segmentazione in parallelo (17/11/2026, ore 03:18 locali) — attiva, da verificare
-- `.env` (non tracciato da git, in `.gitignore`): `CELERY_MAIN_CONC=1` → `2`. Ricreato solo `goocr-celery-main-1`
-  con `docker compose up -d celery-main`. Il worker `default` esegue segmentazione e trascrizione (le rotte non le
-  assegnano a una coda diversa).
-- Verifica subito dopo: due processi figli in trascrizione, memoria disponibile 4,8 GB, PSI memoria avg10 ~0,15.
-- Da verificare: durante una segmentazione, picco per figlio (`storico.memoria_segmentazione`) e PSI. Per tornare
-  indietro: `CELERY_MAIN_CONC=1` in `.env` e `docker compose up -d celery-main`.
+## Segmentazione in parallelo (17/11/2026) — provata e RIPRISTINATA a 1
+- Provata `CELERY_MAIN_CONC=2` (`.env`, non tracciato da git): dopo il riavvio due figli in trascrizione, nessuna
+  segmentazione eseguita in quella finestra (vedi sotto). Verificata la memoria a livello di container.
+- Esito: **non sicura** con il margine attuale. RSS dei container celery insieme ~7,3 GB (main 2,8, live 2,6, gpu
+  0,7, low-priority 0,7, intensive 0,5); memoria disponibile 4,6 GB, RAM libera 122 MB. Due segmentazioni con
+  picco 2,2 GB ciascuna superano il margine. Il rapporto precedente contava solo il worker `default`: sbagliato.
+- Ripristinato `CELERY_MAIN_CONC=1` e ricreato `celery-main`: 1 figlio attivo, memoria disponibile 5,8 GB.
+- Code reali (Redis, 17/11): `default` 11.973 messaggi (7.116 trascrizioni, 4.736 segmentazioni, 115 conversioni),
+  `live` 11.595 (trascrizioni). Le 78 segmentazioni e 3.118 trascrizioni «in corso» nel DB sono record vecchi
+  (14/11) rimasti attivi dopo i riavvii: non sono lavoro reale.
+- Per riprovare: con `CELERY_LIVE_CONC=1` (libera circa 1,3 GB) oppure a coda `live` vuota; poi `CELERY_MAIN_CONC=2`
+  e verificare il picco reale delle segmentazioni contemporanee prima di tenerlo.
+
+## Code e record orfani (17/11/2026, verificato su DB e Redis) — da decidere
+- Stati di `TaskReport`: 0 in coda, 1 in lavorazione, 2 **errore**, 3 completato, 4 annullato.
+  Il rapporto precedente chiamava «in corso» i 78 segmentazioni e 3.118 trascrizioni dello stato 2: sono **errori**
+  del 14/11. Trascrizioni: il file del modello `autopilota-20261113-2133.safetensors` non esisteva più («is not a
+  regular file»). Segmentazioni: 73 sospese da oltre un'ora, 4 idem, 1 «CUDA out of memory». `chiudi_orfani` non li
+  tocca (agisce solo sullo stato 0). Chiuderli come annullati cambierebbe la storia degli errori: decisione del
+  proprietario.
+- `chiudi_orfani(30)` eseguito: 2 record chiusi (stato 0 senza messaggio in Redis).
+- Redis `default`: 11.869 messaggi. Trascrizioni 7.018 (id unici): nel DB 4.309 in coda, **2.704 già annullati
+  (stato 4)**, 5 completati. Spostarle tutte in `live` rieseguirebbe lavori annullati: NON fatto. Se si sposta, solo
+  le 4.309 in coda, a worker fermi, e le 2.704 annullate vanno tolte da Redis.
+- Segmentazioni in `default`: 4.736, tutte in stato 0, dietro le trascrizioni. Non si sbloccano con la concorrenza.
+  Opzioni: spostamento selettivo (sopra) oppure coda `segment` dedicata per i messaggi nuovi.
+- `CELERY_MAIN_CONC=1` (ripristinato). `CELERY_LIVE_CONC` non toccato.
