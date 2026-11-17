@@ -7,8 +7,8 @@ from django.contrib.auth import get_user_model
 from core.models import Document
 u = get_user_model().objects.filter(is_superuser=True).first()
 c = Client(); c.force_login(u)
-nome = "Morti 1812"
-d = Document.objects.filter(name__icontains=nome).first() if nome else Document.objects.first()
+nome = "Battesimi"   # parte del nome del registro; se non trovato, il primo
+d = (Document.objects.filter(name__icontains=nome).first() if nome else None) or Document.objects.first()
 CH = "tra"
 print('doc', d.pk, d.name, 'project', d.project_id)
 r = c.get(f'/goocr/claude/fase/{CH}/'); print('pagina', r.status_code, len(r.content), 'fs-livello' in r.content.decode())
