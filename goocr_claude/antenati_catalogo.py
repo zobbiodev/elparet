@@ -565,7 +565,11 @@ def ricevi(request):
              '<div class="card flat" style="padding:10px 14px"><div id="rx-stato" class="small"></div><div id="rx-tot" class="small muted" style="margin-top:4px"></div>'
              '<div class="small" id="rx-log" style="max-height:340px;overflow:auto;margin-top:8px"></div></div>'
              '<div class="small muted">Lascia aperta questa finestra mentre il preferito scarica. I registri completi finiscono come zip nel lotto: poi apri il <a href="/lotto/">Lotto</a> e importa.</div></div>')
-    return guscio(request, 'Ricevo da Antenati', 'scarico', corpo, _modulo('ricevi_da_antenati.js'))
+    resp = guscio(request, 'Ricevo da Antenati', 'scarico', corpo, _modulo('ricevi_da_antenati.js'))
+    # Django manda «Cross-Origin-Opener-Policy: same-origin» (SecurityMiddleware, setdefault): su localhost (contesto sicuro) il browser
+    # taglia il legame con la finestra che l'ha aperta, window.opener resta null e il preferito non riesce a parlarle. Solo qui si toglie.
+    resp['Cross-Origin-Opener-Policy'] = 'unsafe-none'
+    return resp
 
 
 def _modulo(nome_file):
