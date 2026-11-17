@@ -55,6 +55,16 @@ Vedi `SPECIFICHE.md` sezione H: trascrizione mai su GPU in eScriptorium 1.0; pat
 esplicita «gpu» (riga per riga la GPU è più lenta); cache dei modelli attiva; H.3 fatto in forma minima (`trascrizione.py`: una chiamata per pagina, +50 % righe/s);
 resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU.
 
+## Risposta di Fable (17/11/2026): commit fatto, memoria per figlio già misurata
+- Commit `371717e4` con `gpu.ULTIMO`, «tra eseguita su», `storico.righe_al_secondo`.
+- Non serve una nuova misura: ogni lavoro di segmentazione scrive già `memoria=… MB` (picco `ru_maxrss` del
+  processo) e `storico.memoria_segmentazione(giorni=7)` dice: mediana 1.398 MB, massimo 2.213 MB su 9.097 campioni.
+  Memoria disponibile ~6,4 GB: concorrenza 2 su `celery-main` è sicura (peggio +2,2 GB); 3 è al limite, da provare
+  solo guardando PSI memoria. Il picco è del processo, non del lavoro: con la cache dei modelli i figli non tornano giù.
+- Conferma 24 h in righe/s (dispositivo reale): CPU 3,38 (mediana 3,71), GPU 6,64 (mediana 9,31). GPU ≈ 2×.
+- Via libera alla segmentazione in parallelo (LAVORI.md voce C) con `-c2` sul worker che la esegue, dopo aver
+  verificato la memoria della GPU libera (la rete ci va in parallelo).
+
 ## Rapporto per Fable (17/11/2026): cosa è stato scoperto
 1. La misura «GPU» di `confronto_dispositivi` per la trascrizione era falsa: il tag «dispositivo» registrava la scelta
    (cuda, in auto), non l'esecuzione (CPU). Corretto: `gpu.py` (`ULTIMO`) e `fasi_segmentazione.predict_r` scrivono
