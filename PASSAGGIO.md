@@ -121,6 +121,19 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - **Per le altre 19 fasi**: `SPECIFICHE.md` sezione C, «La ricetta, fase per fase» (7 passi) + tabella delle
   colonne per fase; la fase 9 è il modello da copiare. Verifica visiva del proprietario ancora da fare.
 
+## Deploy senza 502 e accesso dalla rete locale (17/11/2026) — fatto
+- uWSGI con master, 2 processi, lazy-apps e chain reload: per il codice Python basta `touch goocr_claude/.ricarica`
+  (misurato: zero 502). `docker restart`/`up -d web` restano 50-60 s di 502: solo per compose/.env/settings.
+  Dettagli in `SPECIFICHE.md` F.
+- Rete locale: la porta 8080 è già inoltrata da Windows (`netsh portproxy` 0.0.0.0:8080 → 127.0.0.1:8080) e aperta
+  nel firewall (regola «elParet 8080»). Dai dispositivi in Wi-Fi: `http://<IP-WIFI>:8080/` (IP Wi-Fi del PC
+  Windows; l'IP Ethernet <IP-ETHERNET> non è attivo). Provato da Windows: raggiungibile. L'IP può cambiare
+  con il DHCP: fissarlo nel router o usare `http://eos.local:8080/` (mDNS) dai telefoni e tablet.
+- Pagina per gli aiutanti: `/goocr/claude/lavora/` (trascrizione nel browser con ONNX): mostra il dispositivo usato
+  (WebGPU se c'è, altrimenti processore), casella «solo processore», righe al secondo; corretto il salvataggio
+  (`ELP.csrf` non esisteva in quella pagina: ora `csrf()` dal cookie o dal server). Serve un account per
+  dispositivo o uno condiviso: oggi esiste solo «admin» (scelta del proprietario, chiesta il 17/11).
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

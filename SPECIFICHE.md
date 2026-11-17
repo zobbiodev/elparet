@@ -234,7 +234,20 @@ funziona (segmentazione e trascrizione modificabili), nessun errore in console; 
 
 ---
 
-## F. Web irraggiungibile per qualche secondo (502 sporadici)
+## F. Web irraggiungibile per qualche secondo (502 sporadici)   `[x]` fatto il 17/11
+
+**Com'è stato fatto e come si fa un deploy senza 502** (`docker-compose.yml`, servizio `web`): `UWSGI_MASTER=1`,
+`UWSGI_PROCESSES=2`, `UWSGI_LAZY_APPS=1`, `UWSGI_TOUCH_CHAIN_RELOAD=/usr/src/app/apps/goocr_claude/.ricarica`.
+- **Codice Python modificato** (tutto `goocr_claude/`, montato nel container): `touch goocr_claude/.ricarica` dal
+  repo. uWSGI ricarica un processo alla volta («chain reload»), l'altro continua a servire. Misurato: 120 richieste
+  ogni 0,5 s durante il reload, 120 risposte 200, tempo massimo 0,85 s. Il reload completo dura ~15 s per processo.
+- **`HUP` al master** (`docker kill -s HUP goocr-web-1`): riavvia tutti i figli insieme: 1 risposta 502 e picchi di
+  13 s. Non usarlo.
+- **`docker restart` o `docker compose up -d web`** (modifiche a `docker-compose.yml`, `.env`, `settings.py`,
+  immagine): 50-60 s di 502, inevitabili: il container viene ricreato. Da fare quando nessuno lavora.
+- Modifiche ai worker celery (`tasks.py`, patch kraken): riavvio del worker interessato, il web non c'entra.
+- Costo: due processi da ~950 MB di RSS invece di uno (misurato subito dopo l'avvio).
+- La vecchia analisi (sotto) resta per il contesto.
 
 **Causa.** Il processo uWSGI è uno solo (`uwsgi.ini` nell'immagine: nessun `processes`). Ogni riciclo
 (`UWSGI_MAX_REQUESTS=300`, `UWSGI_RELOAD_ON_RSS=1500`, introdotti il 16/11 per contenere la memoria) e ogni
