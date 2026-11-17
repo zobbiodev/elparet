@@ -323,3 +323,78 @@ FORNITORI['rete'] = _righe_rete
 CONTEGGI['rete'] = _conteggi_rete
 FORNITORI['vett'] = _righe_vett
 CONTEGGI['vett'] = _conteggi_vett
+
+
+# ---------------------------------------------------------------- 11 Correzione a mano (corr)
+# Unità: la riga corretta a mano. INPUT: registro, pagina, riga, lettura automatica (testo, confidenza), striscia
+# (hover). PARAMETRI: modello della lettura automatica, chi ha corretto. OUTPUT: testo corretto, differenza, quando.
+# La coppia è la LineTranscription «Manuale - …» e quella automatica più recente della stessa riga.
+
+def _conteggi_corr(docs):
+    """Per registro: righe con una correzione a mano / righe segmentate."""
+    from core.models import Line, LineTranscription
+    from .pagine import PREFISSO_MANUALE
+    tot = dict(Line.objects.filter(document_part__document__in=docs, baseline__isnull=False).order_by()
+               .values('document_part__document_id').annotate(n=Count('pk'))
+               .values_list('document_part__document_id', 'n'))
+    fatte = {}
+    for d, riga in (LineTranscription.objects.filter(transcription__document__in=docs,
+                                                     transcription__name__startswith=PREFISSO_MANUALE)
+                    .exclude(content='').order_by()
+                    .values_list('transcription__document_id', 'line_id').distinct()):
+        fatte[d] = fatte.get(d, 0) + 1
+    return {d: (fatte.get(d, 0), n) for d, n in tot.items()}
+
+
+def _righe_corr(user, docs, opz):
+    import difflib
+    from core.models import LineTranscription
+    from .pagine import PREFISSO_MANUALE
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    manuali = (LineTranscription.objects.filter(transcription__document__in=docs,
+                                                transcription__name__startswith=PREFISSO_MANUALE)
+               .exclude(content='').select_related('line__document_part__document', 'transcription')
+               .order_by('line__document_part__document__name', 'line__document_part__order', 'line__order')
+               .values('pk', 'line_id', 'content', 'version_updated_at', 'version_author', 'transcription_id',
+                       'line__document_part_id', 'line__document_part__order', 'line__document_part__document_id',
+                       'line__document_part__document__name', 'line__order'))
+    manuali = list(manuali[:limite + 1] if limite else manuali)
+    altre = bool(limite) and len(manuali) > limite
+    manuali = manuali[:limite] if limite else manuali
+
+    linee = [m['line_id'] for m in manuali]
+    automatiche = {}
+    for lt in (LineTranscription.objects.filter(line_id__in=linee).exclude(transcription__name__startswith=PREFISSO_MANUALE)
+               .order_by('line_id', '-version_updated_at').values('line_id', 'content', 'avg_confidence', 'transcription__name')):
+        automatiche.setdefault(lt['line_id'], lt)     # la più recente per riga
+
+    righe = []
+    for m in manuali:
+        auto = automatiche.get(m['line_id'], {})
+        testo_auto = auto.get('content') or ''
+        rapporto = difflib.SequenceMatcher(None, testo_auto, m['content']).ratio()
+        from .fase import _nome_modello
+        modello = _nome_modello(auto.get('transcription__name') or '')[0]
+        righe.append({
+            'id': f"{m['line_id']}-{m['transcription_id']}", 'riga': m['line_id'], 'parte': m['line__document_part_id'],
+            'documento': m['line__document_part__document_id'],
+            'registro': _nome_breve(m['line__document_part__document__name']),
+            'pagina': m['line__document_part__order'] + 1, 'n_riga': m['line__order'] + 1,
+            'automatica': testo_auto[:120], 'confidenza': round(auto['avg_confidence']) if auto.get('avg_confidence') is not None else '',
+            'modello': modello, 'chi': m['version_author'] or '',
+            'corretta': m['content'][:120], 'differenza': f"{round((1 - rapporto) * 100)}%" if testo_auto else 'nuova',
+            'quando': f"{m['version_updated_at']:%d/%m %H:%M}" if m['version_updated_at'] else '',
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                          {'k': 'n_riga', 'n': 'Riga', 'cls': 'num'}, {'k': 'automatica', 'n': 'Lettura automatica'},
+                          {'k': 'confidenza', 'n': 'Conf. %', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'chi', 'n': 'Chi'}],
+        'colonne_output': [{'k': 'corretta', 'n': 'Testo corretto'}, {'k': 'differenza', 'n': 'Differenza', 'cls': 'num'},
+                           {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'riga', 'immagine': 'striscia',
+    }
+
+
+FORNITORI['corr'] = _righe_corr
+CONTEGGI['corr'] = _conteggi_corr

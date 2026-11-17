@@ -297,3 +297,6 @@ né sull'host.
   Da fare nel registro: «linee prima» è quelle attuali (non si conserva il numero prima della pulizia).
 - Fasi 5 Rete neurale (`rete`) e 6 Vettorizzazione (`vett`): fatte, stesso lavoro di segmentazione letto due volte.
   Tempi e dimensioni dai messaggi (dal 17/11; le pagine più vecchie mostrano celle vuote). Verificato: 236 pagine in 0,3 s.
+- Fase 11 Correzione a mano (`corr`): fatta. Unità riga corretta; INPUT registro, pagina, riga, lettura automatica
+  con confidenza; PARAMETRI modello, chi; OUTPUT testo corretto, differenza, quando. Hover e striscia dalla riga.
+  Verificato su un registro con 4 correzioni (0,03 s).
