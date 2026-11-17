@@ -166,8 +166,9 @@ resta da rimisurare la GPU con la chiamata unica e provare batch > 1 solo su GPU
 - `CELERY_MAIN_CONC=1` (ripristinato). `CELERY_LIVE_CONC` non toccato.
 
 ## Code ripulite (17/11/2026, ore 04:08 locali) — eseguito
-- Backup prima di tutto: `scratchpad/coda_backup_1794884828.json` (base64, ricostruibile con RPUSH nell'ordine salvato).
-  Contiene default 11.771 e live 11.168 messaggi al momento del backup.
+- Backup prima della scrittura: `scratchpad/coda_backup_1794884898.json` (base64, ricostruibile con RPUSH nell'ordine salvato).
+  Contiene default 11.771 e live 11.168 messaggi al momento del backup. Esiste anche `coda_backup_1794884828.json`, fatto
+  dalla prova a secco (stesso contenuto, poco prima).
 - `celery-main` fermato con `docker stop -t 600` (chiusura ordinata) e riavviato dopo.
 - Eseguito: `default` riscritta con 4.736 segmentazioni in stato 0 e **115 conversioni** (`core.tasks.convert`, senza
   record in stato); 4.309 trascrizioni in stato 0 spostate in `live` (LPUSH, stesso ordine). Scartate in `default`
