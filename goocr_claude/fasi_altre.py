@@ -454,3 +454,63 @@ def _righe_addes(user, docs, opz):
 
 FORNITORI['addes'] = _righe_addes
 CONTEGGI['addes'] = _conteggi_addes
+
+
+# ---------------------------------------------------------------- 4 Classificazione pagina (class)
+# Unità: la pagina. INPUT: registro, pagina, file originale (hover = anteprima). PARAMETRI: regola di categorie.py
+# (nome del file, posizione nel registro: il tipo viene dal sistema di classificazione). OUTPUT: tipo di pagina
+# (PaginaAuto.tipo), corretto a mano (il tipo nell'editor è diverso da quello automatico), aggiornato.
+
+def _conteggi_class(docs):
+    """Per registro: pagine classificate (PaginaAuto) / pagine totali."""
+    from core.models import DocumentPart
+    from .models import PaginaAuto
+    tot = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id')
+               .annotate(n=Count('pk')).values_list('document_id', 'n'))
+    fatte = dict(PaginaAuto.objects.filter(parte__document__in=docs).order_by()
+                 .values('parte__document_id').annotate(n=Count('pk')).values_list('parte__document_id', 'n'))
+    return {d: (fatte.get(d, 0), n) for d, n in tot.items()}
+
+
+def _righe_class(user, docs, opz):
+    from core.models import DocumentPart
+    from .models import PaginaAuto
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = (DocumentPart.objects.filter(document__in=docs).order_by('document__name', 'order')
+          .values('pk', 'order', 'document_id', 'document__name', 'original_filename', 'typology__name'))
+    parti = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(parti) > limite
+    parti = parti[:limite] if limite else parti
+    auto = {x['parte_id']: x for x in PaginaAuto.objects.filter(parte__document__in=docs)
+            .values('parte_id', 'tipo', 'aggiornato')}
+    righe = []
+    for p in parti:
+        a = auto.get(p['pk'])
+        tipo_auto = a['tipo'] if a else ''
+        tipo_editor = p['typology__name'] or ''
+        if not a:
+            esito = 'da classificare'
+            corretto = ''
+        else:
+            corretto = 'sì' if tipo_editor and tipo_editor != tipo_auto else 'no'
+            esito = 'classificata'
+        righe.append({
+            'id': str(p['pk']), 'parte': p['pk'], 'documento': p['document_id'],
+            'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1,
+            'file': p['original_filename'] or '',
+            'regola': 'nome file e posizione nel registro' if a else '',
+            'tipo_auto': tipo_auto, 'corretto': corretto, 'esito': esito,
+            'aggiornato': f"{a['aggiornato']:%d/%m %H:%M}" if a else '',
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                          {'k': 'file', 'n': 'File originale'}],
+        'colonne_parametri': [{'k': 'regola', 'n': 'Regola'}],
+        'colonne_output': [{'k': 'tipo_auto', 'n': 'Tipo di pagina', 'cls': 'b'}, {'k': 'corretto', 'n': 'Corretto a mano'},
+                           {'k': 'esito', 'n': 'Esito'}, {'k': 'aggiornato', 'n': 'Aggiornato'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+FORNITORI['class'] = _righe_class
+CONTEGGI['class'] = _conteggi_class
