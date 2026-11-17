@@ -179,3 +179,147 @@ FORNITORI['ind'] = _righe_ind
 CONTEGGI['ind'] = _conteggi_ind
 FORNITORI['pul'] = _righe_pul
 CONTEGGI['pul'] = _conteggi_pul
+
+
+# ---------------------------------------------------------------- 5 Rete neurale (rete) e 6 Vettorizzazione (vett)
+# Stessa segmentazione vista da due lati. Il lavoro di segmentazione scrive nei messaggi i tempi delle due sottofasi
+# («tempi rete=… s vettorizzazione=… s»), la memoria e le dimensioni dell'immagine; il dispositivo reale lo legge
+# dispositivo.reale. Per pagina conta il lavoro più recente.
+
+_RX_TEMPI = None
+
+
+def _tempi_segmentazione(messaggi):
+    """(rete s, vettorizzazione s, dimensioni 'W×H') dai messaggi del lavoro di segmentazione."""
+    import re
+    global _RX_TEMPI
+    if _RX_TEMPI is None:
+        _RX_TEMPI = (re.compile(r'tempi rete=([\d.]+) s vettorizzazione=([\d.]+) s'),
+                     re.compile(r'immagine=\((\d+), (\d+)\)'))
+    t, im = _RX_TEMPI
+    m, mi = t.search(messaggi or ''), im.search(messaggi or '')
+    return (float(m.group(1)) if m else '', float(m.group(2)) if m else '',
+            f'{mi.group(1)}×{mi.group(2)}' if mi else '')
+
+
+def _segmentazione_per_pagina(docs):
+    """Il lavoro di segmentazione più recente per pagina (qualunque modello)."""
+    best = {}
+    for (parte_id, _modello), lav in _lavori(docs, 'core.tasks.segment').items():
+        cur = best.get(parte_id)
+        if cur is None or (lav['queued_at'] or 0) > (cur['queued_at'] or 0):
+            best[parte_id] = lav
+    return best
+
+
+def _conteggi_rete(docs):
+    """Per registro: pagine segmentate (StatoPagina.segmentata_il) / pagine totali."""
+    from core.models import DocumentPart
+    from .models import StatoPagina
+    tot = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id')
+               .annotate(n=Count('pk')).values_list('document_id', 'n'))
+    fatte = dict(StatoPagina.objects.filter(parte__document__in=docs, segmentata_il__isnull=False).order_by()
+                 .values('parte__document_id').annotate(n=Count('pk')).values_list('parte__document_id', 'n'))
+    return {d: (fatte.get(d, 0), n) for d, n in tot.items()}
+
+
+def _righe_segmentazione(docs, opz, fase):
+    """fase 'rete' (5) o 'vett' (6): stessa unità, colonne diverse."""
+    from core.models import Block, DocumentPart, Line
+    from .models import StatoPagina
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = (DocumentPart.objects.filter(document__in=docs).order_by('document__name', 'order')
+          .values('pk', 'order', 'document_id', 'document__name'))
+    parti = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(parti) > limite
+    parti = parti[:limite] if limite else parti
+
+    linee = {x['document_part_id']: x for x in (
+        Line.objects.filter(document_part__document__in=docs).order_by()
+        .values('document_part_id').annotate(tot=Count('pk'), base=Count('pk', filter=Q(baseline__isnull=False)),
+                                             poligoni=Count('pk', filter=Q(mask__isnull=False))))}
+    regioni = dict(Block.objects.filter(document_part__document__in=docs).order_by()
+                   .values('document_part_id').annotate(n=Count('pk')).values_list('document_part_id', 'n'))
+    stato = dict(StatoPagina.objects.filter(parte__document__in=docs).values_list('parte_id', 'segmentata_il'))
+    lavori = _segmentazione_per_pagina(docs)
+    from .fase import _parametri_lavoro
+    from .fase import _nome_modello
+
+    righe = []
+    for p in parti:
+        pk = p['pk']
+        lin = linee.get(pk, {})
+        lav = lavori.get(pk)
+        par = _parametri_lavoro(lav)
+        rete_s, vett_s, dim = _tempi_segmentazione(lav['messages'] if lav else '')
+        modello = _nome_modello(lav['ocr_model__name'] or '')[0] if lav and lav.get('ocr_model__name') else ''
+        if lav and lav['workflow_state'] == 2:
+            esito = 'errore'
+        elif lav and lav['workflow_state'] in (0, 1):
+            esito = STATI[lav['workflow_state']]
+        elif stato.get(pk):
+            esito = 'fatta'
+        elif lin.get('tot'):
+            esito = 'da fare'
+        else:
+            esito = 'da fare'
+        base = {'id': str(pk), 'parte': pk, 'documento': p['document_id'],
+                'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1,
+                'baseline': lin.get('base', 0), 'quando': f"{stato[pk]:%d/%m %H:%M}" if stato.get(pk) else par['quando_lavoro'],
+                'esito': esito}
+        if fase == 'rete':
+            base.update({'dimensioni': dim, 'modello': modello, 'dispositivo': par['dispositivo'],
+                         'regioni': regioni.get(pk, 0), 'rete_s': rete_s, 'durata': par['durata']})
+        else:
+            base.update({'modello': 'Vettorizzazione kraken', 'dispositivo': 'CPU', 'vett_s': vett_s,
+                         'linee': lin.get('tot', 0), 'poligoni': lin.get('poligoni', 0), 'durata': par['durata']})
+        righe.append(base)
+
+    if fase == 'rete':
+        colonne = {
+            'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                              {'k': 'dimensioni', 'n': 'Immagine px'}],
+            'colonne_parametri': [{'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'dispositivo', 'n': 'Disp.'},
+                                  {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
+            'colonne_output': [{'k': 'regioni', 'n': 'Regioni', 'cls': 'num'}, {'k': 'baseline', 'n': 'Baseline', 'cls': 'num'},
+                               {'k': 'rete_s', 'n': 'Rete s', 'cls': 'num'}, {'k': 'esito', 'n': 'Esito'},
+                               {'k': 'quando', 'n': 'Quando'}],
+        }
+    else:
+        colonne = {
+            'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                              {'k': 'baseline', 'n': 'Baseline', 'cls': 'num'}],
+            'colonne_parametri': [{'k': 'modello', 'n': 'Metodo'}, {'k': 'dispositivo', 'n': 'Disp.'},
+                                  {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
+            'colonne_output': [{'k': 'linee', 'n': 'Linee', 'cls': 'num'}, {'k': 'poligoni', 'n': 'Poligoni', 'cls': 'num'},
+                               {'k': 'vett_s', 'n': 'Vettorizzazione s', 'cls': 'num'}, {'k': 'esito', 'n': 'Esito'},
+                               {'k': 'quando', 'n': 'Quando'}],
+        }
+    colonne.update({'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima'})
+    return colonne
+
+
+def _righe_rete(user, docs, opz):
+    return _righe_segmentazione(docs, opz, 'rete')
+
+
+def _righe_vett(user, docs, opz):
+    return _righe_segmentazione(docs, opz, 'vett')
+
+
+def _conteggi_vett(docs):
+    """Per registro: pagine con almeno un poligono / pagine totali."""
+    from core.models import DocumentPart, Line
+    tot = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id')
+               .annotate(n=Count('pk')).values_list('document_id', 'n'))
+    con = {}
+    for d, parte in (Line.objects.filter(document_part__document__in=docs, mask__isnull=False).order_by()
+                     .values_list('document_part__document_id', 'document_part_id').distinct()):
+        con.setdefault(d, set()).add(parte)
+    return {d: (len(con.get(d, ())), n) for d, n in tot.items()}
+
+
+FORNITORI['rete'] = _righe_rete
+CONTEGGI['rete'] = _conteggi_rete
+FORNITORI['vett'] = _righe_vett
+CONTEGGI['vett'] = _conteggi_vett
