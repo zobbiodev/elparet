@@ -88,5 +88,94 @@ def _righe_ind(user, docs, opz):
     }
 
 
+
+
+# ---------------------------------------------------------------- 7 Pulizia pagina (pul)
+# Unità: la pagina. INPUT: registro, pagina, linee, ritaglio salvato (origine). PARAMETRI: opzioni del progetto
+# (ritaglio, strisce), dispositivo (CPU), durata del lavoro. OUTPUT: esito (pulita / da rifare se le opzioni sono
+# cambiate da allora / in coda / errore / da fare), linee dopo la pulizia, quando.
+
+def _opzioni_progetti(docs):
+    """progetto -> firma delle opzioni attuali (come coerenza.firma) e testo leggibile."""
+    from .coerenza import firma
+    from .models import OpzioniProgetto
+    ids = set(docs.values_list('project_id', flat=True))
+    opz = {o.progetto_id: o for o in OpzioniProgetto.objects.filter(progetto_id__in=ids)}
+    out = {}
+    for pid in ids:
+        o = opz.get(pid)
+        rit = bool(o and o.ritagli)
+        stri = bool(o and o.strisce)
+        out[pid] = (firma(pid), f"ritaglio {'sì' if rit else 'no'} · strisce {'sì' if stri else 'no'}")
+    return out
+
+
+def _conteggi_pul(docs):
+    """Per registro: pagine pulite (StatoPagina.pulita_il) / pagine totali."""
+    from core.models import DocumentPart
+    from .models import StatoPagina
+    tot = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id')
+               .annotate(n=Count('pk')).values_list('document_id', 'n'))
+    fatte = dict(StatoPagina.objects.filter(parte__document__in=docs, pulita_il__isnull=False).order_by()
+                 .values('parte__document_id').annotate(n=Count('pk')).values_list('parte__document_id', 'n'))
+    return {d: (fatte.get(d, 0), n) for d, n in tot.items()}
+
+
+def _righe_pul(user, docs, opz):
+    from core.models import DocumentPart, Line
+    from .models import Ritaglio, StatoPagina
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = (DocumentPart.objects.filter(document__in=docs).order_by('document__name', 'order')
+          .values('pk', 'order', 'document_id', 'document__name', 'document__project_id'))
+    parti = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(parti) > limite
+    parti = parti[:limite] if limite else parti
+
+    linee = dict(Line.objects.filter(document_part__document__in=docs).order_by()
+                 .values('document_part_id').annotate(n=Count('pk')).values_list('document_part_id', 'n'))
+    ritagli = dict(Ritaglio.objects.filter(parte__document__in=docs).values_list('parte_id', 'origine'))
+    stato = {x['parte_id']: x for x in StatoPagina.objects.filter(parte__document__in=docs)
+             .values('parte_id', 'pulita_il', 'pulita_con')}
+    progetti = _opzioni_progetti(docs)
+    lavori = _lavori(docs, 'goocr_claude.pulizia')
+
+    righe = []
+    for p in parti:
+        pk = p['pk']
+        firma_att, testo_opz = progetti.get(p['document__project_id'], ('-', ''))
+        st = stato.get(pk, {})
+        lav = lavori.get((pk, ''))
+        par = _parametri_lavoro(lav)
+        if st.get('pulita_il'):
+            esito = 'pulita' if st.get('pulita_con') == firma_att else 'da rifare (opzioni cambiate)'
+        elif lav and lav['workflow_state'] == 2:
+            esito = 'errore'
+        elif lav and lav['workflow_state'] in (0, 1):
+            esito = STATI[lav['workflow_state']]
+        elif linee.get(pk):
+            esito = 'da fare'
+        else:
+            esito = 'non segmentata'
+        quando = f"{st['pulita_il']:%d/%m %H:%M}" if st.get('pulita_il') else par['quando_lavoro']
+        righe.append({
+            'id': str(pk), 'parte': pk, 'documento': p['document_id'],
+            'registro': _nome_breve(p['document__name']), 'pagina': p['order'] + 1,
+            'linee': linee.get(pk, 0), 'ritaglio': ritagli.get(pk, '') or 'no',
+            'opzioni': testo_opz, 'dispositivo': par['dispositivo'], 'durata': par['durata'],
+            'esito': esito, 'linee_dopo': linee.get(pk, 0) if st.get('pulita_il') else '', 'quando': quando,
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                          {'k': 'linee', 'n': 'Linee prima', 'cls': 'num'}, {'k': 'ritaglio', 'n': 'Ritaglio salvato'}],
+        'colonne_parametri': [{'k': 'opzioni', 'n': 'Opzioni del progetto'}, {'k': 'dispositivo', 'n': 'Disp.'},
+                              {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
+        'colonne_output': [{'k': 'esito', 'n': 'Esito', 'cls': 'b'}, {'k': 'linee_dopo', 'n': 'Linee dopo', 'cls': 'num'},
+                           {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
 FORNITORI['ind'] = _righe_ind
 CONTEGGI['ind'] = _conteggi_ind
+FORNITORI['pul'] = _righe_pul
+CONTEGGI['pul'] = _conteggi_pul
