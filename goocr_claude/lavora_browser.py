@@ -175,15 +175,25 @@ PAGINA = """<!doctype html><html lang="it"><head><meta charset="utf-8">
 <style>body{font-family:system-ui,sans-serif;margin:24px;max-width:760px;line-height:1.5}
 pre{background:#f3f3f3;padding:10px;border-radius:6px;white-space:pre-wrap}</style></head><body>
 <h2>Lavoro dal browser: trascrizione</h2>
-<p>Trascrive una pagina alla volta con il modello SaleMarasino-v5, come il server, e salva il testo nella trascrizione. Lascia la pagina aperta finché vuoi lavorare.</p>
-<button id="avvia">Avvia</button> <button id="ferma" disabled>Ferma</button>
+<p>Trascrive una pagina alla volta con il modello SaleMarasino-v5, come il server, e salva il testo nella trascrizione. Lascia la pagina aperta finché vuoi lavorare. Usa la scheda grafica del dispositivo (WebGPU) se c'è, altrimenti il processore: il testo è lo stesso, cambia solo la velocità.</p>
+<p><button id="avvia">Avvia</button> <button id="ferma" disabled>Ferma</button>
+<label style="margin-left:12px"><input type="checkbox" id="cpu"> solo processore (se la scheda grafica dà problemi)</label></p>
 <pre id="out">fermo</pre>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.all.min.js"></script>
 <script>
-var H=120,run=false,sess=null,fatte=0;
+var H=120,run=false,sess=null,fatte=0,righeFatte=0,secondi=0,prov='',KC='elp_lavora_cpu';
 function log(t){document.getElementById('out').textContent=t}
+/* pagina senza il guscio elParet: il token CSRF viene dal cookie o dal server (prima usava ELP.csrf, che qui non esiste) */
+function csrf(){return (document.cookie.match(/csrftoken=([^;]+)/)||[])[1]||'%CSRF%'}
+var cpu=document.getElementById('cpu');try{cpu.checked=localStorage.getItem(KC)==='1'}catch(e){}
+cpu.onchange=function(){try{localStorage.setItem(KC,this.checked?'1':'0')}catch(e){}sess=null};
+function stato(extra){log('dispositivo: '+(prov||'?')+' · pagine fatte: '+fatte+' · righe: '+righeFatte+(secondi?' · '+(righeFatte/secondi).toFixed(1)+' righe/s':'')+(extra?'\\n'+extra:''))}
 function sessione(){if(sess)return Promise.resolve(sess);ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
-  return ort.InferenceSession.create('modello.onnx',{executionProviders:['webgpu']}).catch(function(){return ort.InferenceSession.create('modello.onnx',{executionProviders:['wasm']})}).then(function(s){sess=s;return s})}
+  ort.env.wasm.numThreads=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
+  var gpu=!cpu.checked&&!!navigator.gpu;
+  var p=gpu?ort.InferenceSession.create('modello.onnx',{executionProviders:['webgpu']}).then(function(s){prov='scheda grafica (WebGPU)';return s})
+   .catch(function(e){console.warn('WebGPU non disponibile, uso il processore',e);return null}):Promise.resolve(null);
+  return p.then(function(s){if(s)return s;return ort.InferenceSession.create('modello.onnx',{executionProviders:['wasm']}).then(function(s){prov='processore (WASM, '+ort.env.wasm.numThreads+' thread)';return s})}).then(function(s){sess=s;stato();return s})}
 function decodifica(o,et){var C=o.dims[1],T=o.dims[3],y=o.data,testo='',prec=-1;
   for(var j=0;j<T;j++){var best=0,bv=-Infinity;for(var c=0;c<C;c++){var v=y[c*T+j];if(v>bv){bv=v;best=c}}
     if(best!==prec&&best!==0){testo+=et[best]}prec=best}return testo}
@@ -193,11 +203,13 @@ async function ciclo(){
     if(!p.pagina){log('nessuna pagina libera. Fatte in questa sessione: '+fatte);run=false;break}
     var s=await sessione();
     var buf=await (await fetch(p.pagina+'/righe.bin',{credentials:'same-origin'})).arrayBuffer();
-    var f=new Float32Array(buf),pos=0,testi={};
+    var f=new Float32Array(buf),pos=0,testi={},t0=performance.now();
+    stato('in corso: '+p.nome+' ('+p.righe.length+' righe)');
     for(var r=0;r<p.righe.length;r++){var w=p.righe[r].w,n=H*w,x=f.subarray(pos,pos+n);pos+=n;
       var res=await s.run({img:new ort.Tensor('float32',x,[1,1,H,w])});testi[p.righe[r].pk]=decodifica(res[Object.keys(res)[0]],p.etichette)}
-    var sv=await fetch(p.pagina+'/risultato.json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify({testi:testi})});
-    fatte++;log('pagine fatte in questa sessione: '+fatte+'\\nultima: '+p.nome+(sv.ok?'':' (salvataggio non riuscito)'));
+    secondi+=(performance.now()-t0)/1000;righeFatte+=p.righe.length;
+    var sv=await fetch(p.pagina+'/risultato.json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf()},body:JSON.stringify({testi:testi})});
+    fatte++;stato('ultima: '+p.nome+(sv.ok?'':' (salvataggio non riuscito)'));
   }
   document.getElementById('avvia').disabled=false;document.getElementById('ferma').disabled=true;
 }
@@ -208,4 +220,5 @@ document.getElementById('ferma').onclick=function(){run=false;this.disabled=true
 
 @login_required
 def pagina(request):
-    return HttpResponse(PAGINA, content_type='text/html; charset=utf-8')
+    from django.middleware.csrf import get_token
+    return HttpResponse(PAGINA.replace('%CSRF%', get_token(request)), content_type='text/html; charset=utf-8')
