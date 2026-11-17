@@ -295,3 +295,5 @@ né sull'host.
   salvato; PARAMETRI opzioni del progetto (ritaglio, strisce), dispositivo, durata; OUTPUT esito (pulita / da rifare se
   le opzioni sono cambiate / in coda / errore / da fare), linee dopo, quando. Verificato: 236 pagine in 0,09 s.
   Da fare nel registro: «linee prima» è quelle attuali (non si conserva il numero prima della pulizia).
+- Fasi 5 Rete neurale (`rete`) e 6 Vettorizzazione (`vett`): fatte, stesso lavoro di segmentazione letto due volte.
+  Tempi e dimensioni dai messaggi (dal 17/11; le pagine più vecchie mostrano celle vuote). Verificato: 236 pagine in 0,3 s.
