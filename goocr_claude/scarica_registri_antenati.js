@@ -119,7 +119,7 @@
     r.btn.textContent = f ? 'Riscarica' : 'Scarica';
     if (!r.stato) {
       r.msg.className = 'e';
-      r.msg.textContent = f ? 'fatto ' + f.data + ' · ' + f.pagine + (f.parziale ? ' parziale' : '') : '';
+      r.msg.textContent = f ? 'fatto ' + f.data + ' · ' + f.pagine + (f.parziale ? ' parziale' : '') : (r.errore || '');   // l'errore resta leggibile
     }
     r.tr.style.display = visibile(r) ? '' : 'none';
   };
@@ -192,11 +192,23 @@
   async function lavora() {
     if (lavorando) return;
     lavorando = true;
+    let fallite = 0;
     while (coda.length) {
       corrente = coda.shift();
-      await scarica(corrente);
+      const r = corrente;
+      await scarica(r);
       corrente = null;
       aggiornaStima();
+      if (r.stato === 'fatto') { fallite = 0; continue; }
+      fallite++;
+      if (fallite >= 3) {      // il portale sta limitando le richieste: meglio fermarsi che far fallire tutta la coda in pochi secondi
+        coda.forEach(x => { x.stato = ''; x.btn.disabled = false; x.msg.className = 'e'; x.msg.textContent = x.errore = 'sospeso: riprova più tardi'; });
+        coda.length = 0;
+        $('azd-info').textContent = 'Fermato dopo 3 registri falliti di fila: il portale sta limitando le richieste. Riprova tra qualche minuto con «Scarica tutti»: riparte da dove era.';
+        break;
+      }
+      $('azd-info').textContent = 'Registro non riuscito: aspetto un minuto prima del prossimo.';
+      await pausa(60000);
     }
     lavorando = false;
     document.title = titoloOriginale;
@@ -246,6 +258,7 @@
   async function scarica(r) {
     const pagine = [];
     let nome = r.ark, da = 1, a = 0, byte = 0;
+    r.errore = '';
     try {
       r.stato = 'in corso';
       r.msg.className = 'st';
@@ -284,18 +297,27 @@
         if (invio && ho[n]) { r.fatte = n - da + 1; continue; }
         const svc = tele[n - 1].images[0].resource.service['@id'];
         let img = null;
-        for (let t = 1; t <= 3 && !img; t++) {
+        for (let t = 1; t <= 4 && !img; t++) {
           try {
             const info = await fetch(svc + '/info.json').then(x => x.json());
             const max = (info.profile.find(p => typeof p === 'object') || {}).maxArea || 1e7;
             const w = Math.min(info.width, Math.floor(Math.sqrt(max * info.width / info.height)));
             const resp = await fetch(svc + '/full/' + w + ',/0/default.jpg');
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
-            img = new Uint8Array(await resp.arrayBuffer());
+            const dati = new Uint8Array(await resp.arrayBuffer());
+            // il portale ogni tanto risponde 200 con altro che un'immagine (pagina di errore, risposta vuota o troncata): non si invia a elParet, si riprova
+            // inizio FF D8 e fine FF D9 (negli ultimi 32 byte): senza la fine il file è troncato
+            const fineOk = dati.slice(-32).some((b, i, v) => b === 0xFF && v[i + 1] === 0xD9);
+            if (dati.length < 100 || dati[0] !== 0xFF || dati[1] !== 0xD8 || !fineOk) {
+              let inizio = '';
+              try { inizio = new TextDecoder().decode(dati.slice(0, 80)).replace(/[^\x20-\x7e]+/g, ' ').trim(); } catch (e) { /* binario */ }
+              throw new Error('risposta non valida o troncata (' + (resp.headers.get('content-type') || '?') + ', ' + dati.length + ' byte' + (inizio ? ': «' + inizio + '»' : '') + ')');
+            }
+            img = dati;
           } catch (err) {
-            if (t === 3) throw new Error('pagina ' + n + ': ' + err.message);
-            r.msg.textContent = 'pagina ' + n + ': errore, riprovo ' + t + '/3';
-            await pausa(5000);
+            if (t === 4) throw new Error('pagina ' + n + ': ' + err.message);
+            r.msg.textContent = 'pagina ' + n + ': ' + err.message + ' · riprovo ' + t + '/4 tra ' + (8 * t) + ' s';
+            await pausa(8000 * t);
           }
         }
         if (invio) {
@@ -340,6 +362,7 @@
       } else {
         r.msg.textContent = 'non riuscito: ' + err.message + (invio ? ' (le pagine già inviate restano in elParet: riprova per continuare)' : '');
       }
+      r.errore = r.msg.textContent;
       r.stato = '';
     } finally {
       r.barra.style.display = 'none';

@@ -93,7 +93,12 @@ def pagina(request):
         return JsonResponse({'errore': 'immagine mancante o troppo grande'}, status=400)
     dati = f.read()
     if not dati.startswith(b'\xff\xd8'):
-        return JsonResponse({'errore': 'non è un JPEG'}, status=400)
+        import logging
+        inizio = re.sub(rb'[^\x20-\x7e]+', b' ', dati[:80]).decode('ascii', 'replace').strip()
+        logging.getLogger('goocr').warning('goocr: pagina %s del registro %s rifiutata: %d byte, inizio %r', n, ark, len(dati), inizio)
+        return JsonResponse({'errore': f'non è un JPEG ({len(dati)} byte' + (f', inizia con «{inizio}»' if inizio else '') + ')'}, status=400)
+    if b'\xff\xd9' not in dati[-32:]:                       # fine del JPEG mancante: file troncato
+        return JsonResponse({'errore': f'JPEG troncato ({len(dati)} byte, manca la fine del file)'}, status=400)
     cart = _cartella(request.user)
     pronto = _gia(request.user, cart, nome, tot)
     if pronto:
