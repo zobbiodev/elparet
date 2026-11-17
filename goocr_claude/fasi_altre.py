@@ -398,3 +398,59 @@ def _righe_corr(user, docs, opz):
 
 FORNITORI['corr'] = _righe_corr
 CONTEGGI['corr'] = _conteggi_corr
+
+
+# ---------------------------------------------------------------- 14 Addestramento (addes)
+# Unità: il run di addestramento (TaskReport train/segtrain). Il modello prodotto porta i dati del training: righe,
+# epoche, precisione, modello di partenza (parent). Il run non è legato a un registro: il registro mostra tutti i run
+# (limite compreso). Nessun conteggio per pagina: CONTEGGI restituisce {}.
+
+_METODI_ADDESTRAMENTO = ['core.tasks.train', 'core.tasks.segtrain', 'core.tasks.train_from_collection',
+                         'core.tasks.segtrain_from_collection']
+
+
+def _conteggi_addes(docs):
+    return {}
+
+
+def _righe_addes(user, docs, opz):
+    from reporting.models import TaskReport
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = (TaskReport.objects.filter(method__in=_METODI_ADDESTRAMENTO)
+          .select_related('ocr_model', 'ocr_model__parent').order_by('-queued_at'))
+    runs = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(runs) > limite
+    runs = runs[:limite] if limite else runs
+    from .fase import _parametri_lavoro
+    righe = []
+    for r in runs:
+        m = r.ocr_model
+        par = _parametri_lavoro({'started_at': r.started_at, 'done_at': r.done_at, 'messages': r.messages,
+                                 'queued_at': r.queued_at, 'method': r.method})
+        acc = m.training_accuracy if m else None
+        if acc is not None and acc <= 1:
+            acc = acc * 100
+        righe.append({
+            'id': str(r.pk), 'run': r.pk, 'metodo': r.method.rsplit('.', 1)[-1],
+            'righe': m.training_total if m and m.training_total is not None else '',
+            'partenza': m.parent.name if m and m.parent_id else '',
+            'dispositivo': par['dispositivo'], 'durata': par['durata'],
+            'modello': m.name if m else '', 'epoche': m.training_epoch if m and m.training_epoch is not None else '',
+            'precisione': round(acc, 2) if acc is not None else '',
+            'errori': m.training_errors if m and m.training_errors is not None else '',
+            'esito': STATI.get(r.workflow_state, '?'),
+            'quando': f"{r.done_at or r.queued_at:%d/%m %H:%M}" if (r.done_at or r.queued_at) else '',
+        })
+    return {
+        'colonne_input': [{'k': 'run', 'n': 'Run', 'cls': 'num'}, {'k': 'metodo', 'n': 'Tipo'},
+                          {'k': 'righe', 'n': 'Righe addestramento', 'cls': 'num'}, {'k': 'partenza', 'n': 'Modello di partenza'}],
+        'colonne_parametri': [{'k': 'dispositivo', 'n': 'Disp.'}, {'k': 'durata', 'n': 'Durata s', 'cls': 'num'}],
+        'colonne_output': [{'k': 'modello', 'n': 'Modello prodotto', 'cls': 'b'}, {'k': 'epoche', 'n': 'Epoche', 'cls': 'num'},
+                           {'k': 'precisione', 'n': 'Precisione %', 'cls': 'num'}, {'k': 'errori', 'n': 'Errori', 'cls': 'num'},
+                           {'k': 'esito', 'n': 'Esito'}, {'k': 'quando', 'n': 'Quando'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+FORNITORI['addes'] = _righe_addes
+CONTEGGI['addes'] = _conteggi_addes

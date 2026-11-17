@@ -300,3 +300,6 @@ né sull'host.
 - Fase 11 Correzione a mano (`corr`): fatta. Unità riga corretta; INPUT registro, pagina, riga, lettura automatica
   con confidenza; PARAMETRI modello, chi; OUTPUT testo corretto, differenza, quando. Hover e striscia dalla riga.
   Verificato su un registro con 4 correzioni (0,03 s).
+- Fase 14 Addestramento (`addes`): fatta. Unità run di addestramento (TaskReport train/segtrain); righe, modello di
+  partenza, modello prodotto, epoche, precisione, errori, esito. Non legata a un registro né a pagine (conteggi {}).
+  Verificato: 93 run in 0,05 s. Il dispositivo non è registrato per l'addestramento.
