@@ -250,6 +250,8 @@ CELERY_TASK_ROUTES = {
     'core.tasks.segtrain': {'queue': 'gpu'},
     'core.tasks.segtrain_from_collection': {'queue': 'gpu'},
     'core.tasks.align': {'queue': 'jvm'},
+    # elParet (17/11): le segmentazioni nuove vanno a una coda propria, servita da celery-main insieme a default.
+    'core.tasks.segment': {'queue': 'segment'},
     # 'escriptorium.celery.debug_task': '',
     'imports.tasks.*': {'queue': 'low-priority'},
     'users.tasks.async_email': {'queue': 'low-priority'},
