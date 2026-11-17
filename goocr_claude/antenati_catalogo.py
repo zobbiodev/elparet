@@ -418,13 +418,14 @@ def raccolta_avvia(request):
         d = json.loads(request.body or b'{}')
         comuni = [x for x in str(d.get('comuni') or '').splitlines() if x.strip()]
         da, a = str(d.get('anno_da') or '').strip(), str(d.get('anno_a') or '').strip()
+        tutto = bool(d.get('tutto'))
         da = int(da) if da else None
         a = int(a) if a else da
         if da and (not 1500 <= da <= 2100 or not da <= a <= 2100 or a - da > 400):
             raise ValueError('anni non validi: da 1500 a 2100, al massimo 400 anni')
         if len(comuni) > 3000:
             raise ValueError('troppi comuni in una volta (massimo 3000)')
-        r = ra.avvia(request.user, ra.crea_unita(comuni, da, a), float(d.get('pausa') or 1.5))
+        r = ra.avvia(request.user, ra.crea_unita(comuni, da, a, tutto), float(d.get('pausa') or 1.5))
     except (ValueError, TypeError) as e:
         return JsonResponse({'errore': str(e) or 'dati non validi'}, status=400)
     return JsonResponse({'pk': r.pk, 'unita': len(r.unita)})
@@ -566,6 +567,7 @@ e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cos
 <div style="flex:0 1 260px"><label class="small muted">Anni (da – a)</label><div class="row" style="gap:6px"><input id="r-da" size="5" inputmode="numeric" placeholder="1800"><input id="r-a" size="5" inputmode="numeric" placeholder="1950"></div>
 <label class="small muted" style="display:block;margin-top:8px">Pausa tra le richieste (secondi, minimo 1)</label><input id="r-pausa" size="4" value="1.5" inputmode="decimal">
 <div class="small muted" style="margin-top:8px" id="r-stima"></div></div></div>
+<label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="r-tutto"> <b>Tutto il portale</b> <span class="muted" id="r-tutto-n">(circa 1,97 milioni di registri, 17/11/2026: ignora comuni e anni)</span></label>
 <div class="row wrap" style="gap:8px;margin-top:10px;align-items:center"><button class="btn btn-f" id="r-avvia">Avvia la raccolta</button><button class="btn btn-o btn-s" id="r-ferma" disabled>Ferma</button>
 <button class="btn btn-o btn-s" id="r-riprendi" style="display:none">Riprendi</button><span class="small" id="r-msg"></span></div></div>
 <div class="card flat" id="r-stato" style="padding:10px 14px;max-width:980px;display:none"></div>
@@ -702,14 +704,16 @@ function raccolta(){fetch('/goocr/claude/antenati/raccolta/stato.json',{credenti
 el('r-miei').onclick=function(){fetch('/goocr/claude/antenati/comuni.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){el('r-com').value=d.comuni.join('\n');stimaR()})};
 function stimaR(){var n=el('r-com').value.split('\n').filter(function(x){return x.trim()}).length,da=+el('r-da').value,a=+el('r-a').value||da,p=parseFloat(el('r-pausa').value)||1.5,y=da?Math.max(0,a-da+1):0;
  var t=[];if(n)t.push(n+' comuni');if(y)t.push(y+' anni');
+ if(el('r-tutto').checked){var h=Math.ceil(19751*(p+1.2)/3600);el('r-stima').textContent='Tutto il portale: 19.751 richieste da cento registri, circa '+h+' ore con pausa '+p+' s. Puoi fermarla e riprenderla.';return}
  el('r-stima').textContent=t.length?'Unità: '+t.join(' + ')+'. Ogni richiesta dura circa '+(p+1).toFixed(1)+' s; un anno ha in media 150-200 pagine, un comune di solito poche.':''}
-['r-com','r-da','r-a','r-pausa'].forEach(function(i){el(i).oninput=stimaR});
+['r-com','r-da','r-a','r-pausa'].forEach(function(i){el(i).oninput=stimaR});el('r-tutto').onchange=stimaR;
 function postR(u,o){return fetch('/goocr/claude/antenati/raccolta/'+u,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify(o||{})}).then(function(r){return r.json().then(function(j){return [r.ok,j]})})}
 el('r-avvia').onclick=function(){var da=el('r-da').value.trim(),a=el('r-a').value.trim();
  if(da&&!a)el('r-a').value=a=da;
- var anni=da?(+a-+da+1):0;if(anni>5&&!confirm('Percorrere '+anni+' anni può richiedere molte ore di richieste al portale (una alla volta, con pausa). Avviare?'))return;
+ var tutto=el('r-tutto').checked,anni=da?(+a-+da+1):0;if(tutto&&!confirm('Leggere l\'intero portale (circa 1,97 milioni di registri) richiede molte ore di richieste, una alla volta e con pausa. Avviare?'))return;
+ if(!tutto&&anni>5&&!confirm('Percorrere '+anni+' anni può richiedere molte ore di richieste al portale (una alla volta, con pausa). Avviare?'))return;
  el('r-msg').textContent='avvio…';
- postR('avvia.json',{comuni:el('r-com').value,anno_da:da,anno_a:a,pausa:el('r-pausa').value}).then(function(x){if(!x[0]){el('r-msg').innerHTML='<span style="color:#d93025">'+esc(x[1].errore||'errore')+'</span>';return}el('r-msg').textContent='';raccolta()})};
+ postR('avvia.json',{comuni:el('r-com').value,anno_da:da,anno_a:a,pausa:el('r-pausa').value,tutto:tutto}).then(function(x){if(!x[0]){el('r-msg').innerHTML='<span style="color:#d93025">'+esc(x[1].errore||'errore')+'</span>';return}el('r-msg').textContent='';raccolta()})};
 el('r-ferma').onclick=function(){postR('ferma.json').then(function(){el('r-msg').textContent='Mi fermo alla fine del passo in corso (qualche secondo).';raccolta()})};
 el('r-riprendi').onclick=function(){if(!ultimaR)return;postR('riprendi.json',{pk:ultimaR.pk}).then(function(x){if(!x[0]){el('r-msg').innerHTML='<span style="color:#d93025">'+esc(x[1].errore||'errore')+'</span>';return}el('r-msg').textContent='';raccolta()})};
 /* ---- scarico e storico ---- */

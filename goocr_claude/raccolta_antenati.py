@@ -39,7 +39,8 @@ class Rifiutato(Exception):
 
 def url_unita(unita, pagina):
     base = {'localita': lambda v: {'localita': v},
-            'anno': lambda v: {'anno_inizio': v, 'anno_fine': v}}[unita['t']](unita['v'])
+            'anno': lambda v: {'anno_inizio': v, 'anno_fine': v},
+            'tutto': lambda v: {'localita': '*'}}[unita['t']](unita['v'])   # «*» elenca l'intero portale (1.975.005 il 17/11/2026)
     return f'{PORTALE}/search-registry/?' + urllib.parse.urlencode({**base, 's_size': PER_PAGINA, 's_page': pagina})
 
 
@@ -60,7 +61,7 @@ def _testo(h):
 
 def leggi(h, localita_ricerca=''):
     """HTML di una pagina di risultati -> (registri, totale dichiarato). Ogni risultato è un <li class="search-item">."""
-    m = re.search(r'Nuova ricerca\s*([\d.]+)\s+risultati', _testo(h[:200000]))
+    m = re.search(r'Nuova ricerca\s*([\d.]+)\s+risultati', _testo(h))   # con «*» la pagina è grande: il totale arriva dopo 200 KB
     totale = int(m.group(1).replace('.', '')) if m else 0
     registri = []
     for parte in re.split(r'<li[^>]*class="search-item"', h)[1:]:
@@ -82,7 +83,9 @@ def leggi(h, localita_ricerca=''):
     return registri, totale
 
 
-def crea_unita(comuni, anno_da=None, anno_a=None):
+def crea_unita(comuni, anno_da=None, anno_a=None, tutto=False):
+    if tutto:
+        return [{'t': 'tutto', 'v': 'tutto il portale'}]
     unita = [{'t': 'localita', 'v': c} for c in dict.fromkeys(x.strip() for x in comuni if x.strip())]
     if anno_da:
         unita += [{'t': 'anno', 'v': y} for y in range(anno_da, (anno_a or anno_da) + 1)]
@@ -128,7 +131,8 @@ def passo(pk):
                 r.stato, r.messaggio = 'fermata', 'fermata'
                 break
             if r.idx >= len(r.unita):
-                r.stato, r.messaggio, r.fine = 'finita', 'finita', timezone.now()
+                r.stato, r.fine = 'finita', timezone.now()
+                r.messaggio = r.messaggio if r.messaggio.startswith('finita') else 'finita'
                 break
             u = r.unita[r.idx]
             try:
@@ -154,10 +158,13 @@ def passo(pk):
             r.nuovi += n
             r.aggiornati += a
             if len(registri) < PER_PAGINA or (r.tot_unita and r.pagina * PER_PAGINA >= r.tot_unita):
+                if u['t'] == 'tutto':
+                    r.messaggio = f'finita: {r.visti:,} registri letti su {r.tot_unita:,} dichiarati dal portale'.replace(',', '.')
                 r.idx, r.pagina, r.tot_unita = r.idx + 1, 1, 0
             else:
                 r.pagina += 1
-            r.messaggio = f'{u["t"]} {u["v"]}'
+            if r.idx < len(r.unita) or u['t'] != 'tutto':
+                r.messaggio = f'{u["t"]} {u["v"]}'
             r.save()
             fatte += 1
             time.sleep(r.pausa)
