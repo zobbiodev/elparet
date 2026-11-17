@@ -309,3 +309,8 @@ né sull'host.
 - Fase 3 Conversione (`conv`): fatta. Unità pagina; INPUT registro, pagina, file originale, MB; PARAMETRI passo
   (conversione / compressione / miniatura), dispositivo CPU, durata; OUTPUT esito, quando. Le pagine senza record in
   `TaskReport` mostrano «nessun lavoro registrato»: i record vecchi possono essere stati ripuliti (ritenzione).
+- Fase 1 Scarico zip (`scarico`): fatta, senza modello nuovo: legge la cartella dell'utente (`caricamento._righe`).
+  Da fare: il modello `Scarico` (link, comune, anno, tipo) scritto in `_avvia_scarica`, come da spec. Il registro
+  mostra il nome del pacchetto, che contiene già comune, anno e tipo.
+- Fase 2 Caricamento (`carico`): fatta, unità lotto (`Lavoro` tipo lotto). Ci sono lotti rimasti «in corso» dal
+  16/11: il registro li mostra come «in corso (da verificare)», non li chiude.
