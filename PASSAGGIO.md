@@ -245,6 +245,9 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   Trappola corretta: `_documenti(user)` unisce le tabelle di condivisione, serve `Count('parts', distinct=True)` (senza, le pagine risultavano ×16).
   Risultato al 17/11 (catalogo Lombardia 234.950 registri): Gardone 18 nuovi, Nave 34 nuovi (12 su 55 importati), Marone 1 (1814 Nati, «con Vello»), Caino/Lumezzane/Polaveno
   solo seconde copie e allegati, Sale con Marasino «1814 Nati, indice» con 10 pagine contro 9 dello zip, Carcina/Sarezzo/Sulzano/Villa a posto.
+- **PROVATO sul portale vero il 17/11/2026**: Castro 1866 Cittadinanze, 7 pagine, 9,2 MB (circa 1,3 MB a pagina), arrivate a elParet dal preferito e composte in
+  `Castro_1866_Cittadinanze_pag1-7.zip` nel lotto con `.json` dei metadati veri; il lotto lo riconosce. Il primo tentativo aveva fallito perché Django manda COOP
+  `same-origin` e su localhost `window.opener` risultava null (corretto solo sulla pagina «ricevi»).
 - «Probabilmente in elParet»: confronto per parole del comune, tipo e anni con i documenti; non è un abbinamento certo.
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
