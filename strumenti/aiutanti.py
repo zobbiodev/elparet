@@ -22,7 +22,7 @@ for d in Document.objects.filter(owner=admin):
 print(f'gruppo «aiutanti»: condivisi {np} progetti e {nd} registri nuovi')
 for nome in (os.getenv('NOMI') or '').split():
     nome = nome.strip().lower()
-    u, creato = U.objects.get_or_create(username=nome, defaults={'is_staff': False, 'is_superuser': False})
+    u, creato = U.objects.get_or_create(username=nome, defaults={'is_staff': False, 'is_superuser': False, 'email': f'{nome}@elparet.locale'})   # l'email è unica in eScriptorium
     if creato:
         u.set_password(nome); u.save()
     u.groups.add(gruppo)
