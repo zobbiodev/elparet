@@ -16,6 +16,9 @@ import re
 
 NON_REGISTRATO = 'non registrato'
 _TRA = re.compile(r'tra eseguita su (gpu|cpu)')
+# la riga blindata (dal 17/11 sera): dispositivo del tensore entrato nella rete, scritta da gpu.dopo per ogni lavoro
+# di inferenza. Vale per segmentazione e trascrizione e vince su tutto il resto.
+_ESEGUITO = re.compile(r'goocr: eseguito su (gpu|cpu) \(tensore ([\w:]+)\)')
 
 
 def reale(metodo, messaggi):
@@ -24,6 +27,9 @@ def reale(metodo, messaggi):
     nome = (metodo or '').rsplit('.', 1)[-1]
     if nome in ('indicizza', 'pulizia'):
         return 'CPU'
+    m = _ESEGUITO.search(msg)
+    if m:
+        return m.group(1).upper()
     if nome == 'transcribe':
         m = _TRA.search(msg)
         return m.group(1).upper() if m else NON_REGISTRATO

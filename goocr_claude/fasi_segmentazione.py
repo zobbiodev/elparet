@@ -29,6 +29,31 @@ def _avvolgi(modulo, nome, chiave):
     setattr(modulo, nome, misurato)
 
 
+def _aggancia_tensore():
+    """Verità fisica del dispositivo: un hook GLOBALE di torch (vale per ogni nn.Module del processo, qualunque
+    oggetto kraken costruisca per l'inferenza) registra il dispositivo del primo tensore che entra in una rete durante
+    il lavoro (gpu.ULTIMO['tensore']). Non dipende da configurazioni, scelte o tag: se il calcolo è avvenuto su cuda,
+    il tensore era su cuda. gpu.dopo lo scrive nel TaskReport («goocr: eseguito su gpu|cpu (tensore cuda:0)») e
+    dispositivo.reale legge solo quella riga. Gli hook sul singolo modello non bastano: kraken ricostruisce la rete
+    in prepare_for_inference (provato il 17/11: 42 sottomoduli agganciati, nessuna chiamata)."""
+    if 'hook_tensore' in _ORIG:
+        return
+    try:
+        import torch
+        from goocr_claude.gpu import ULTIMO
+
+        def registra(_mod, ingressi):
+            if 'tensore' in ULTIMO:
+                return
+            for x in ingressi:
+                if isinstance(x, torch.Tensor):
+                    ULTIMO['tensore'] = str(x.device)
+                    return
+        _ORIG['hook_tensore'] = torch.nn.modules.module.register_module_forward_pre_hook(registra)
+    except Exception:
+        log.exception('goocr: hook del dispositivo non installato')
+
+
 def installa():
     """Avvolge le funzioni di kraken che fanno le sottofasi (una volta per processo).
     La segmentazione di eScriptorium passa da kraken.lib.vgsl.spred: rete (_compute_segmentation_map)
@@ -37,6 +62,7 @@ def installa():
         from kraken.lib.vgsl import spred
     except Exception:
         return False
+    _aggancia_tensore()
     try:
         import core.tasks as _ct
         if not getattr(_ct, '_elparet_ptl', False):
