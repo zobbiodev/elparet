@@ -53,7 +53,7 @@
     '<input id="azd-flt" placeholder="filtra" style="flex:1"><label><input type="checkbox" id="azd-nasc"> nascondi fatti</label></div>' +
     '<div class="f"><span id="azd-stima" class="stima"></span><span id="azd-info" class="m" style="flex:1"></span>' +
     '<span id="azd-cont" class="m"></span><button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button>' +
-    '<input type="file" id="azd-file" accept=".json" hidden><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-tutti">Scarica tutti</button></div>' +
+    '<input type="file" id="azd-file" accept=".json" hidden><label id="azd-solo-l" style="display:none" title="Mostra e scarica solo i registri messi in coda dal Catalogo"><input type="checkbox" id="azd-solo"> solo coda elParet</label><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-tutti">Scarica tutti</button></div>' +
     '<div class="l"><table id="azd-tab"><thead><tr><th>Registro</th><th>Fondo</th><th>Segnatura</th><th>Pagine</th><th>Stato</th><th></th><th></th></tr></thead><tbody id="azd-corpo-tab"></tbody></table></div></div>';
   document.body.appendChild(box);
 
@@ -81,11 +81,12 @@
   let coda = [];
   let corrente = null;
   let lavorando = false;
-  let statMs = 0, statPag = 0;
+  let statMs = 0, statPag = 0, statByte = 0;
 
   const visibile = r => {
     const parole = $('azd-flt').value.toLowerCase().split(/\s+/).filter(Boolean);
     const testo = (r.tit + ' ' + r.fondo + ' ' + r.seg).toLowerCase();
+    if (invio && $('azd-solo').checked && !r.daElp) return false;
     return parole.every(p => testo.includes(p)) && !($('azd-nasc').checked && fatti[r.ark]);
   };
 
@@ -99,11 +100,17 @@
 
   const aggiornaStima = () => {
     const secPag = statPag >= 3 ? statMs / statPag / 1000 : 4;
-    const lista = (corrente ? [corrente] : []).concat(coda);
+    let lista = (corrente ? [corrente] : []).concat(coda);
+    let prefisso = 'In coda: ';
+    if (!lista.length && invio) { lista = registri.filter(r => r.daElp && !r.stato); prefisso = 'Da scaricare: '; }   // prima di avviare: cosa peserebbe la coda di elParet
     if (!lista.length) { $('azd-stima').textContent = ''; return; }
     let pagine = 0;
     lista.forEach(r => { pagine += corrente === r ? Math.max(0, pagineAttese(r) - (r.fatte || 0)) : pagineAttese(r); });
-    $('azd-stima').textContent = 'In coda: ' + lista.length + ' · ' + pagine + ' pagine · circa ' + durata(pagine * secPag);
+    // dimensione: media reale delle pagine già scaricate; prima delle prime 3 una stima di 2,5 MB a pagina
+    const mbPag = statPag >= 3 ? statByte / statPag / 1048576 : 2.5;
+    const mb = pagine * mbPag;
+    const peso = mb >= 1024 ? (mb / 1024).toFixed(1) + ' GB' : Math.round(mb) + ' MB';
+    $('azd-stima').textContent = prefisso + lista.length + ' · ' + pagine + ' pagine · circa ' + peso + (statPag >= 3 ? '' : ' (stima)') + ' · circa ' + durata(pagine * secPag);
   };
 
   const aggiornaRiga = r => {
@@ -311,6 +318,7 @@
         const ora = Date.now();
         statMs += ora - tPrec;
         statPag += 1;
+        statByte += img.length;
         tPrec = ora;
         aggiornaStima();
       }
@@ -342,7 +350,8 @@
   }
 
   $('azd-tutti').onclick = () => {
-    const da = registri.filter(r => visibile(r) && !fatti[r.ark] && !r.stato);
+    // collegato a elParet: «Scarica tutti» vale solo per la coda di elParet (anche se un registro risulta già «fatto» nei Download)
+    const da = registri.filter(r => visibile(r) && !r.stato && (invio && $('azd-solo').checked ? r.daElp : !fatti[r.ark]));
     if (!da.length) { $('azd-info').textContent = 'Nessun registro da scaricare.'; return; }
     if (!confirm('Mettere in coda ' + da.length + ' registri? Uno alla volta, con pausa tra le pagine.')) return;
     da.forEach(metti);
@@ -361,12 +370,18 @@
       invio = true;
       let n = 0;
       (c.coda || []).forEach(x => {
-        if (!x.ark || registri.some(r => r.ark === x.ark)) return;
-        const r = { ark: x.ark, tit: x.tit || x.ark, seg: x.seg || '', fondo: x.fondo || '', localita: x.localita || '', stato: '', tot: 0, fatte: 0,
-          meta: { archivio: x.conservato || '', fondo: x.fondo || '', segnatura: x.seg || '', comune: x.localita || '', ark: x.ark, link: location.origin + '/ark:/12657/' + x.ark } };
-        registri.push(r); aggiungi(r); n++;
+        if (!x.ark) return;
+        const meta = { archivio: x.conservato || '', fondo: x.fondo || '', segnatura: x.seg || '', comune: x.localita || '', ark: x.ark, link: location.origin + '/ark:/12657/' + x.ark };
+        let r = registri.find(y => y.ark === x.ark);          // già nei risultati della ricerca: lo si marca e gli si danno i dati veri
+        if (r) { r.meta = meta; r.daElp = true; r.btn.textContent = 'Scarica'; return; }
+        r = { ark: x.ark, tit: x.tit || x.ark, seg: x.seg || '', fondo: x.fondo || '', localita: x.localita || '', stato: '', tot: 0, fatte: 0, meta, daElp: true };
+        registri.push(r); aggiungi(r);
       });
-      $('azd-info').textContent = 'Collegato a elParet: ' + n + ' registri dalla coda. Premi «Scarica tutti»: le pagine vanno a elParet, non nei Download.';
+      n = registri.filter(r => r.daElp).length;
+      $('azd-solo-l').style.display = '';
+      $('azd-solo').checked = true;                       // mostra solo la coda: i 1500 risultati della ricerca restano nascosti
+      filtra();
+      $('azd-info').textContent = 'Collegato a elParet: ' + n + ' in coda (mostro solo quelli). «Scarica tutti» o «Scarica» sulla riga: le pagine vanno a elParet, non nei Download.';
       aggiornaStima();
     } catch (err) { $('azd-info').textContent = err.message; }
   };
@@ -376,6 +391,7 @@
   $('azd-com').onkeydown = e => { if (e.key === 'Enter') cerca(); };
   $('azd-flt').oninput = filtra;
   $('azd-nasc').onchange = filtra;
+  $('azd-solo').onchange = filtra;
   $('azd-exp').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(fatti, null, 1)], { type: 'application/json' }));
