@@ -419,13 +419,14 @@ def raccolta_avvia(request):
         comuni = [x for x in str(d.get('comuni') or '').splitlines() if x.strip()]
         da, a = str(d.get('anno_da') or '').strip(), str(d.get('anno_a') or '').strip()
         tutto = bool(d.get('tutto'))
+        archivi = [x for x in str(d.get('archivi') or '').splitlines() if x.strip()]
         da = int(da) if da else None
         a = int(a) if a else da
         if da and (not 1500 <= da <= 2100 or not da <= a <= 2100 or a - da > 400):
             raise ValueError('anni non validi: da 1500 a 2100, al massimo 400 anni')
         if len(comuni) > 3000:
             raise ValueError('troppi comuni in una volta (massimo 3000)')
-        r = ra.avvia(request.user, ra.crea_unita(comuni, da, a, tutto), float(d.get('pausa') or 1.5))
+        r = ra.avvia(request.user, ra.crea_unita(comuni, da, a, tutto, archivi), float(d.get('pausa') or 1.5))
     except (ValueError, TypeError) as e:
         return JsonResponse({'errore': str(e) or 'dati non validi'}, status=400)
     return JsonResponse({'pk': r.pk, 'unita': len(r.unita)})
@@ -560,9 +561,12 @@ caricali da <b>Caricamento</b>.</li></ol></div>
 <b>Leggi l'elenco dei registri dal portale</b>
 <p class="small muted" style="margin:2px 0 8px">Il server di elParet percorre la ricerca registri di Antenati, una richiesta alla volta e con una pausa (cento registri per richiesta),
 e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cosa percorrere:
-<b>per comune</b> (uno per riga) oppure <b>per anni</b>, che copre tutte le località (un anno ha decine di migliaia di registri; per tutto il portale servono ore).</p>
+<b>per archivio</b> (pulsante <i>Lombardia</i>), <b>per comune</b> (uno per riga) o <b>per anni</b>, che copre tutte le località (un anno ha decine di migliaia di registri). Le scelte si sommano.</p>
 <div class="row wrap" style="gap:18px;align-items:flex-start">
-<div style="flex:1 1 300px"><label class="small muted">Comuni, uno per riga <button class="btn btn-o btn-s" id="r-miei" type="button">Usa i miei comuni</button></label>
+<div style="flex:1 1 300px"><label class="small muted">Archivi di Stato, uno per riga <button class="btn btn-o btn-s" id="r-lomb" type="button" title="Bergamo, Brescia, Como, Cremona, Mantova, Milano, Sondrio">Lombardia</button></label>
+<textarea id="r-arch" rows="3" style="width:100%" placeholder="Archivio di Stato di Brescia"></textarea>
+<div class="small muted" style="margin-bottom:6px">Il nome deve essere quello esatto del portale. La Lombardia (7 archivi) ha circa 235.000 registri.</div>
+<label class="small muted">Comuni, uno per riga <button class="btn btn-o btn-s" id="r-miei" type="button">Usa i miei comuni</button></label>
 <textarea id="r-com" rows="5" style="width:100%" placeholder="Lovere&#10;Sale Marasino"></textarea></div>
 <div style="flex:0 1 260px"><label class="small muted">Anni (da – a)</label><div class="row" style="gap:6px"><input id="r-da" size="5" inputmode="numeric" placeholder="1800"><input id="r-a" size="5" inputmode="numeric" placeholder="1950"></div>
 <label class="small muted" style="display:block;margin-top:8px">Pausa tra le richieste (secondi, minimo 1)</label><input id="r-pausa" size="4" value="1.5" inputmode="decimal">
@@ -703,17 +707,18 @@ function raccolta(){fetch('/goocr/claude/antenati/raccolta/stato.json',{credenti
  if(inCorso&&caricati.cat)caricati.cat=0})}
 el('r-miei').onclick=function(){fetch('/goocr/claude/antenati/comuni.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){el('r-com').value=d.comuni.join('\n');stimaR()})};
 function stimaR(){var n=el('r-com').value.split('\n').filter(function(x){return x.trim()}).length,da=+el('r-da').value,a=+el('r-a').value||da,p=parseFloat(el('r-pausa').value)||1.5,y=da?Math.max(0,a-da+1):0;
- var t=[];if(n)t.push(n+' comuni');if(y)t.push(y+' anni');
+ var t=[],na=el('r-arch').value.split('\n').filter(function(x){return x.trim()}).length;if(na)t.push(na+' archivi');if(n)t.push(n+' comuni');if(y)t.push(y+' anni');
  if(el('r-tutto').checked){var h=Math.ceil(19751*(p+1.2)/3600);el('r-stima').textContent='Tutto il portale: 19.751 richieste da cento registri, circa '+h+' ore con pausa '+p+' s. Puoi fermarla e riprenderla.';return}
  el('r-stima').textContent=t.length?'Unità: '+t.join(' + ')+'. Ogni richiesta dura circa '+(p+1).toFixed(1)+' s; un anno ha in media 150-200 pagine, un comune di solito poche.':''}
-['r-com','r-da','r-a','r-pausa'].forEach(function(i){el(i).oninput=stimaR});el('r-tutto').onchange=stimaR;
+['r-com','r-da','r-a','r-pausa'].forEach(function(i){el(i).oninput=stimaR});el('r-tutto').onchange=stimaR;el('r-arch').oninput=stimaR;
+el('r-lomb').onclick=function(){el('r-arch').value=['Bergamo','Brescia','Como','Cremona','Mantova','Milano','Sondrio'].map(function(c){return 'Archivio di Stato di '+c}).join('\n');stimaR()};
 function postR(u,o){return fetch('/goocr/claude/antenati/raccolta/'+u,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify(o||{})}).then(function(r){return r.json().then(function(j){return [r.ok,j]})})}
 el('r-avvia').onclick=function(){var da=el('r-da').value.trim(),a=el('r-a').value.trim();
  if(da&&!a)el('r-a').value=a=da;
  var tutto=el('r-tutto').checked,anni=da?(+a-+da+1):0;if(tutto&&!confirm('Leggere l\'intero portale (circa 1,97 milioni di registri) richiede molte ore di richieste, una alla volta e con pausa. Avviare?'))return;
  if(!tutto&&anni>5&&!confirm('Percorrere '+anni+' anni può richiedere molte ore di richieste al portale (una alla volta, con pausa). Avviare?'))return;
  el('r-msg').textContent='avvio…';
- postR('avvia.json',{comuni:el('r-com').value,anno_da:da,anno_a:a,pausa:el('r-pausa').value,tutto:tutto}).then(function(x){if(!x[0]){el('r-msg').innerHTML='<span style="color:#d93025">'+esc(x[1].errore||'errore')+'</span>';return}el('r-msg').textContent='';raccolta()})};
+ postR('avvia.json',{archivi:el('r-arch').value,comuni:el('r-com').value,anno_da:da,anno_a:a,pausa:el('r-pausa').value,tutto:tutto}).then(function(x){if(!x[0]){el('r-msg').innerHTML='<span style="color:#d93025">'+esc(x[1].errore||'errore')+'</span>';return}el('r-msg').textContent='';raccolta()})};
 el('r-ferma').onclick=function(){postR('ferma.json').then(function(){el('r-msg').textContent='Mi fermo alla fine del passo in corso (qualche secondo).';raccolta()})};
 el('r-riprendi').onclick=function(){if(!ultimaR)return;postR('riprendi.json',{pk:ultimaR.pk}).then(function(x){if(!x[0]){el('r-msg').innerHTML='<span style="color:#d93025">'+esc(x[1].errore||'errore')+'</span>';return}el('r-msg').textContent='';raccolta()})};
 /* ---- scarico e storico ---- */
