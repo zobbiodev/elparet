@@ -164,6 +164,16 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   mirrored. Lo script ora aspetta 10 minuti e distingue i due casi (controllo da dentro WSL). Stato attuale: inoltro
   classico, funzionante. Riprovare solo con calma, o restare così (`rete_windows.ps1` dopo ogni riavvio di WSL).
 
+## Registri delle fasi: stato al 17/11/2026 sera (Sonnet 5.5, ereditato da Fable)
+- Fatti e committati: 1 scarico, 2 carico, 3 conv, 4 class, 5 rete, 6 vett, 7 pul, 9 tra, 10 ind, 11 corr, 12 camp,
+  13 orac, 14 addes, 17 albero (tutti in `fasi_altre.py` salvo la 9 in `fase.py`).
+- 16 Archivio, 18 Interesse, 19 Statistiche: pagine esistenti con le sovra-intestazioni, tramite `ELP.tre(cols,{chiave:gruppo})`
+  e `ELP.trePos(cols,nIn,nPar)` in `ui.py` (assegnano `g` e riordinano le colonne; si passa anche `gruppi:ELP.G`).
+- La pagina di fase (`fase.py` JS) ora tollera i registri senza pagina né riga (persone, pacchetti, run): niente
+  anteprime né collegamenti rotti; il fornitore può dire `ordina` e `dir`.
+- Da fare: 8 ctrl, 15 modelli, 20 esporta (richiedono tabelle nuove e migrazioni, vedi SPECIFICHE C), poi D (menù
+  e flowchart), E (guscio sulle pagine eScriptorium).
+
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
