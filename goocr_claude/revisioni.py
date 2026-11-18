@@ -120,6 +120,11 @@ def _scheda_code():
         f'<tbody>{corpo}</tbody></table></div></section>')
 
 
+def _scheda_concorrenza():
+    from .concorrenza import scheda
+    return scheda()
+
+
 def impostazioni(request):
     righe = ''.join(
         f'<tr><td class="muted">{html.escape(d)}</td><td><code>{html.escape(r)}</code></td>'
@@ -131,4 +136,4 @@ def impostazioni(request):
         f'<p class="small muted">{len(REVISIONI)} revisioni di elParet, dalla più recente.</p>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Revisione</th><th>Descrizione</th></tr></thead>'
         f'<tbody>{righe}</tbody></table></div></section>')
-    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_code() + _scheda_segmentazioni() + _scheda_video() + corpo)
+    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_code() + _scheda_segmentazioni() + _scheda_video() + _scheda_concorrenza() + corpo)

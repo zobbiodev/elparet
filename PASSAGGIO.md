@@ -304,6 +304,13 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - **Avviato** il recupero di tutti i comuni con ORACOLI_V1 (segmentazione e trascrizione). Segue il registro del lotto e «Lavori in corso».
 - Il recupero di Concesio con v5 è stato fermato prima della trascrizione.
 - Il recupero di Concesio avviato prima usa ancora SaleMarasino-v5 per la trascrizione: la segmentazione va bene, la trascrizione con v5 non serve più.
+## Carico del server e concorrenza (18/11/2026) — fatto
+- Stato: memoria disponibile 5,3 GB su 12, pressione bassa. Il carico è 12-13 su 12 processori: la CPU è satura, non la RAM.
+  Il lavoro è in gran parte nei thread di PyTorch e Kraken dentro ogni processo.
+- Abbassata la coda live da 2 a 1 processo a caldo (comando remoto Celery, senza riavvio): il processo in più è in chiusura.
+- Impostazioni > «Concorrenza dei worker»: un campo per coda (live, main, low-priority, gpu) con «Applica». Modulo `concorrenza.py`, endpoint `concorrenza.json`.
+  Il valore vale finché il worker resta acceso; al riavvio torna quello di `.env`.
+- Da fare se il carico resta alto: limitare i thread (`OMP_NUM_THREADS`, già nel compose) richiede di ricreare i container worker (riavvio di pochi minuti).
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

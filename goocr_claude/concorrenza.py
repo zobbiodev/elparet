@@ -1,0 +1,88 @@
+"""elParet: numero di processi di ogni coda (Impostazioni > Concorrenza dei worker).
+
+Si cambia a caldo con il comando remoto di Celery (pool_grow / pool_shrink): non serve riavviare i container.
+Il valore vale finché il worker resta acceso: al riavvio torna quello di .env (CELERY_*_CONC).
+Code gestite: live (correzione in tempo reale), main (segmentazione), low-priority, gpu."""
+from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse, Http404
+import html
+
+CODE = {'live': 'Trascrizione live (correzione)', 'main': 'Segmentazione e default', 'low-priority': 'Lavori leggeri', 'gpu': 'GPU (macchina, addestramento)'}
+MASSIMO = 8
+
+
+def _app():
+    from escriptorium.celery import app
+    return app
+
+
+def stato():
+    """Per ogni coda: il nodo che la serve e i processi attuali. Chiede ai worker (timeout breve)."""
+    ins = _app().control.inspect(timeout=3)
+    attive = ins.active_queues() or {}
+    pool = ins.stats() or {}
+    out = {}
+    for nodo, code in attive.items():
+        nomi = [c.get('name') for c in code]
+        n = (pool.get(nodo, {}).get('pool', {}) or {}).get('max-concurrency')
+        for q in nomi:
+            if q in CODE:
+                out[q] = {'nodo': nodo, 'processi': n}
+    return out
+
+
+def imposta(coda, n):
+    """Porta la coda a n processi (grow o shrink sul suo nodo). Restituisce (attuale, nuovo)."""
+    if coda not in CODE:
+        raise ValueError('coda sconosciuta')
+    if not 1 <= n <= MASSIMO:
+        raise ValueError(f'tra 1 e {MASSIMO} processi')
+    s = stato().get(coda)
+    if not s or s['processi'] is None:
+        raise ValueError(f'il worker della coda «{coda}» non risponde')
+    attuale = s['processi']
+    if n > attuale:
+        _app().control.pool_grow(n - attuale, destination=[s['nodo']])
+    elif n < attuale:
+        _app().control.pool_shrink(attuale - n, destination=[s['nodo']])
+    return attuale, n
+
+
+@login_required
+def concorrenza_json(request):
+    if request.method == 'POST':
+        import json
+        try:
+            d = json.loads(request.body or b'{}')
+            attuale, nuovo = imposta(d.get('coda'), int(d.get('n')))
+        except (ValueError, TypeError) as e:
+            return JsonResponse({'errore': str(e)}, status=400)
+        return JsonResponse({'coda': d.get('coda'), 'prima': attuale, 'ora': nuovo})
+    return JsonResponse({'code': stato()})
+
+
+def scheda():
+    """Scheda in Impostazioni: un campo per coda, letto dai worker al momento dell'apertura."""
+    try:
+        st = stato()
+    except Exception:
+        st = {}
+    righe = []
+    for q, nome in CODE.items():
+        v = st.get(q, {}).get('processi')
+        righe.append(
+            f'<tr><td>{html.escape(nome)}</td><td><code>{html.escape(q)}</code></td>'
+            f'<td class="num">{"—" if v is None else v}</td>'
+            f'<td><input type="number" min="1" max="{MASSIMO}" value="{v or 1}" data-coda="{q}" style="width:64px">'
+            f' <button class="btn btn-o btn-s" data-applica="{q}">Applica</button> <span class="small muted" data-esito="{q}"></span></td></tr>')
+    return ('<section class="card" style="max-width:900px;margin:16px auto;padding:var(--py) var(--px)">'
+            '<h2 style="margin:0 0 4px">Concorrenza dei worker</h2>'
+            '<p class="small muted">Quanti processi lavorano in parallelo su ogni coda. Più processi = più lavoro insieme, ma più CPU e memoria: '
+            'se il server è lento, abbassa. Il valore resta finché il worker non si riavvia.</p>'
+            '<div style="overflow-x:auto"><table><thead><tr><th>Lavoro</th><th>Coda</th><th>Ora</th><th>Imposta</th></tr></thead>'
+            f'<tbody>{"".join(righe)}</tbody></table></div>'
+            '<script>(function(){document.querySelectorAll("[data-applica]").forEach(function(b){b.onclick=function(){'
+            'var q=b.dataset.applica,n=document.querySelector("[data-coda=\'"+q+"\']").value,e=document.querySelector("[data-esito=\'"+q+"\']");e.textContent="…";'
+            'fetch("/goocr/claude/concorrenza.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify({coda:q,n:+n})})'
+            '.then(function(r){return r.json()}).then(function(j){e.textContent=j.errore?j.errore:"da "+j.prima+" a "+j.ora+" processi"})}})})();</script>'
+            '</section>')
