@@ -288,6 +288,7 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   il modello v4 produce 197 righe leggibili. Il modello 8 non è utilizzabile.
 - Nel database il modello 8 ha `training_epoch = 10` e `training_accuracy = 0.0`: l'addestramento non ha imparato. Il modello 14 (Oracolo) ha accuratezza 0.0 come il 8.
 - **Eseguito il 18/11 (su richiesta):** cancellato il modello id 8 e il suo file (cartella `models/905efdee/` rimossa). Nessun messaggio in coda con il modello 8 (verificato su live, default e segment). Lo storico dei lavori è stato conservato: il collegamento al modello è diventato vuoto (SET_NULL).
+- **Eseguito il 18/11 (su richiesta):** le 36 pagine del registro senza testo nel layer v4 (trascrizione 591) sono state accodate in `live` con il modello v4 (id 6). Il layer 593 (1738, vuoto) non è stato toccato.
 - Il layer 593 non è stato toccato. Non cancellare né rigenerare senza decisione: prima scegliere il modello da usare per il registro.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
