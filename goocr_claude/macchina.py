@@ -48,13 +48,18 @@ def misura():
     g = dati['gpu'] or {}
     fasi = _pagine_ultimo_minuto() or {}
     try:
+        from .concorrenza import misura_worker
+        _proc = misura_worker()
+    except Exception:
+        _proc = {}
+    try:
         from django.utils import timezone
         from .models import MisuraMacchina
         MisuraMacchina.objects.create(quando=timezone.now(), cpu=round(cpu, 1), ram=round(ram.percent, 1),
                                       gpu=g.get('utilizzo'), vram=round(100 * g['vram_usata'] / g['vram_totale'], 1) if g.get('vram_totale') else None,
                                       pag_tra=fasi.get('tra'), pag_seg=fasi.get('seg'), pag_seg_gpu=fasi.get('seg_gpu'),
                                       pag_tra_gpu=fasi.get('tra_gpu'), pag_conv=fasi.get('conv'), pag_pul=fasi.get('pul'), pag_ind=fasi.get('ind'),
-                                      modi=_modi())
+                                      modi=_modi(), processi=_proc.get('processi'), thread=_proc.get('thread'))
     except Exception:
         import logging
         logging.getLogger('goocr').exception('goocr: campione della macchina non salvato')
@@ -106,9 +111,9 @@ def _bucket(intervallo):
     return {'1h': 30, '6h': 30, '24h': 300, '7g': 1800, '1m': 3600, 'tutto': 86400}[intervallo]
 
 
-CAMPI_STORIA = ['cpu', 'ram', 'gpu', 'vram', 'tra', 'tra_gpu', 'seg', 'seg_gpu', 'conv', 'pul', 'ind']
+CAMPI_STORIA = ['cpu', 'ram', 'gpu', 'vram', 'tra', 'tra_gpu', 'seg', 'seg_gpu', 'conv', 'pul', 'ind', 'proc', 'thr']
 CAMPI_DB = {'cpu': 'cpu', 'ram': 'ram', 'gpu': 'gpu', 'vram': 'vram', 'tra': 'pag_tra', 'tra_gpu': 'pag_tra_gpu', 'seg': 'pag_seg',
-            'seg_gpu': 'pag_seg_gpu', 'conv': 'pag_conv', 'pul': 'pag_pul', 'ind': 'pag_ind'}
+            'seg_gpu': 'pag_seg_gpu', 'conv': 'pag_conv', 'pul': 'pag_pul', 'ind': 'pag_ind', 'proc': 'processi', 'thr': 'thread'}
 
 
 @login_required
