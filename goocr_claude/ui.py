@@ -438,6 +438,25 @@ LATERALE_CSS = r"""
 .side.c .sfondo{display:flex;flex-direction:column;align-items:center;gap:4px}
 .side.c .sfondo .stog{justify-content:center}
 .side.c .sbtn .n{display:none}
+/* piè di barra (Impostazioni, Comprimi): stessa misura delle voci del menu, niente blocchi più alti */
+.side .sfondo .sbtn{padding:1px 10px 1px 10px;font-size:calc(var(--fs) - .5px);line-height:1.35;gap:10px;border-radius:10px}
+.side .sfondo .sbtn .ms{font-size:18px;flex-basis:18px}
+.side .sfondo{padding-top:4px;gap:0}
+.side.c .sfondo .sbtn{width:36px;height:34px;border-radius:10px}
+/* telefoni: barra ridotta a icone, come da compressa; il contenuto usa tutta la larghezza */
+@media (max-width:720px){
+ .side,.side.c{width:52px;flex-basis:52px;padding:6px 4px 8px}
+ .side .sbtn .sl,.side .rot .sbtn .sl,.side .sfondo .sbtn .sl{display:none}
+ .side .rot::before{display:none}
+ .side .rot .sbtn{width:40px;height:34px;padding:0;margin:0 auto;justify-content:center;border-radius:10px}
+ .side .rot .sbtn::before{display:none}
+ .side .rot{display:flex;flex-direction:column;align-items:center;gap:2px}
+ .side .sfondo .sbtn{width:40px;height:34px;padding:0;margin:0 auto;justify-content:center}
+ .side .sfondo{display:flex;flex-direction:column;align-items:center}
+ .side .sbadge{display:none}
+ .eltab{max-width:100%}
+ .cr-tre{min-width:0}
+}
 .side.c .rot .sbtn::before{display:none}
 html[style*="--sw: 60px"] .logo-btn .tl{display:none}
 .side .rot .sbtn .n{position:absolute;left:3px;top:50%;margin-top:-9px;width:18px;height:18px;border-radius:50%;border:2px solid var(--gc,var(--ln));background:var(--surf);font-size:10px;line-height:14px;text-align:center;font-weight:700;color:var(--tx)}
