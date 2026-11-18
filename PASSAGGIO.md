@@ -311,6 +311,8 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Impostazioni > «Concorrenza dei worker»: un campo per coda (live, main, low-priority, gpu) con «Applica». Modulo `concorrenza.py`, endpoint `concorrenza.json`.
   Il valore vale finché il worker resta acceso; al riavvio torna quello di `.env`.
 - Da fare se il carico resta alto: limitare i thread (`OMP_NUM_THREADS`, già nel compose) richiede di ricreare i container worker (riavvio di pochi minuti).
+- **Grafici processi e thread** (Lavori): ogni campione (30 s) registra processi figli e thread di tutti i worker. Il conteggio lo chiede ogni worker con il comando remoto `elparet_threads` (`concorrenza.py`, registrato in `apps.py`). Migrazione 0020.
+  Riavviati tutti i worker per registrare il comando: l'ultimo riavvio ha interrotto le trascrizioni in volo del recupero di tutti i comuni.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

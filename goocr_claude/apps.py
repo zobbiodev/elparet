@@ -109,6 +109,10 @@ class GoocrClaudeConfig(AppConfig):
             ritagli.collega_segnali()
         except Exception:
             log.exception('elParet: impossibile collegare la pulizia dopo la segmentazione')
+        try:                                 # comando che ogni worker risponde (processi e thread, per il grafico in Lavori)
+            from . import concorrenza  # noqa: F401
+        except Exception:
+            log.exception('goocr: comando di misura dei worker non registrato')
         try:
             from . import gpu
             gpu.collega_segnali()

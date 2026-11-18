@@ -3,6 +3,7 @@
 Si cambia a caldo con il comando remoto di Celery (pool_grow / pool_shrink): non serve riavviare i container.
 Il valore vale finché il worker resta acceso: al riavvio torna quello di .env (CELERY_*_CONC).
 Code gestite: live (correzione in tempo reale), main (segmentazione), low-priority, gpu."""
+from celery.worker.control import control_command
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse, Http404
 import html
@@ -86,3 +87,30 @@ def scheda():
             'fetch("/goocr/claude/concorrenza.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify({coda:q,n:+n})})'
             '.then(function(r){return r.json()}).then(function(j){e.textContent=j.errore?j.errore:"da "+j.prima+" a "+j.ora+" processi"})}})})();</script>'
             '</section>')
+
+
+@control_command()
+def elparet_threads(state, **kwargs):
+    """Risposta di ogni worker: processi figli e thread interni del suo processo principale (per il grafico in Lavori)."""
+    import os
+    import psutil
+    p = psutil.Process(os.getpid())
+    figli = p.children(recursive=True)
+    thread = 0
+    for x in [p] + figli:
+        try:
+            thread += x.num_threads()
+        except psutil.Error:
+            pass
+    return {'processi': len(figli), 'thread': thread}
+
+
+def misura_worker():
+    """Somma dei processi e dei thread di tutti i worker (chiesta a ciascuno)."""
+    risposte = _app().control.broadcast('elparet_threads', reply=True, timeout=3) or []
+    processi = thread = 0
+    for r in risposte:
+        for dati in r.values():
+            processi += dati.get('processi', 0)
+            thread += dati.get('thread', 0)
+    return {'processi': processi, 'thread': thread}

@@ -343,7 +343,9 @@ var FASI_GRAFICI=[
  {id:'pul',titolo:'2 · Pulizia pagina',unita:'/min',serie:[{k:'pul',n:'pagine pulite',c:'#16a085'}]},
  {id:'tra',titolo:'3 · Trascrizione',unita:'/min',banda:'mod_tra',serie:[{k:'tra_gpu',n:'su GPU',c:'#8e44ad'},{k:'tra_cpu',n:'su CPU',c:'#b06000',calc:function(q){return q.tra!=null&&q.tra_gpu!=null?Math.max(0,q.tra-q.tra_gpu):null}}],nota:'GPU e CPU non lavorano mai insieme: cambiando dispositivo in Impostazioni si vede il passaggio da una linea all\'altra.'},
  {id:'ind',titolo:'4 · Indicizzazione',unita:'/min',serie:[{k:'ind',n:'pagine indicizzate',c:'#c0392b'}]},
- {id:'conv',titolo:'Conversione (prima della segmentazione)',unita:'/min',serie:[{k:'conv',n:'immagini convertite',c:'#2e6fbf'}]}
+ {id:'conv',titolo:'Conversione (prima della segmentazione)',unita:'/min',serie:[{k:'conv',n:'immagini convertite',c:'#2e6fbf'}]},
+ {id:'proc',titolo:'Processi dei worker',unita:'',serie:[{k:'proc',n:'processi attivi',c:'#2e6fbf'}],nota:'Processi di tutti i worker (somma delle code).'},
+ {id:'thr',titolo:'Thread interni',unita:'',serie:[{k:'thr',n:'thread',c:'#b06000'}],nota:'Thread interni di tutti i worker: PyTorch e Kraken ne aprono molti per processo.'}
 ];
 function asseTempo(da,fine){var d2=function(n){return (n<10?'0':'')+n};
  var f=function(t){var d=new Date(t*1000);var lungo=(STORIA_INT==='1m'||STORIA_INT==='tutto');

@@ -138,6 +138,8 @@ class MisuraMacchina(models.Model):
     pag_pul = models.IntegerField(null=True, blank=True)      # pulite
     pag_ind = models.IntegerField(null=True, blank=True)      # indicizzate
     modi = models.JSONField(null=True, blank=True)            # {fase: modo impostato} e dispositivo scelto in quel momento
+    processi = models.IntegerField(null=True, blank=True)     # processi dei worker (somma di tutte le code)
+    thread = models.IntegerField(null=True, blank=True)       # thread interni dei worker
 
 
 class CambioModo(models.Model):
