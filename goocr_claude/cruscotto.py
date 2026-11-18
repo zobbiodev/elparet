@@ -77,9 +77,9 @@ def calcola():
     corso = []
     for r in (lav.filter(workflow_state=1).order_by('started_at')
               .values('pk', 'method', 'started_at', 'document__name', 'document__project__name',
-                      'document_part__order', 'messages')[:60]):
+                      'document_part__order', 'document_part_id', 'messages')[:60]):
         da = int((ora - r['started_at']).total_seconds()) if r['started_at'] else 0
-        corso.append({'id': r['pk'], 'tipo': TIPI.get(r['method'], r['method']), 'comune': r['document__project__name'] or '',
+        corso.append({'id': r['pk'], 'parte': r['document_part_id'], 'tipo': TIPI.get(r['method'], r['method']), 'comune': r['document__project__name'] or '',
                       'registro': r['document__name'] or '', 'pagina': (r['document_part__order'] or 0) + 1,
                       'da_secondi': da, 'sospeso': da > 3600, 'messaggio': _ultima_riga(r['messages'])})
 
@@ -309,8 +309,9 @@ function macchina(m){if(!m||!m.quando){el('cr-macchina').innerHTML='';return}var
  var g=m.gpu?r('GPU',m.gpu.utilizzo+'%')+r('VRAM',m.gpu.vram_usata+'/'+m.gpu.vram_totale+' MB')+r('temp.',m.gpu.temperatura+' °C'):r('GPU','—');
  var ram=Math.round(m.ram_percento),col=ram>88?'cr-err':'';
  el('cr-macchina').innerHTML=r('CPU',Math.round(m.cpu)+'% di '+m.core)+r('carico',m.carico.join(' · '))+'<span class="'+col+'">'+r('RAM',m.ram_usata_mb+'/'+m.ram_totale_mb+' MB ('+ram+'%)')+'</span>'+r('swap',m.swap_usata_mb+' MB')+g}
+el('cr-adesso').addEventListener('click',function(e){var r=e.target.closest('[data-parte]');if(r)location.href='/goocr/claude/pagina/'+r.dataset.parte+'/'});
 function adesso(d){var a=d.adesso||[];if(!a.length){el('cr-adesso').innerHTML='<div class="muted">niente in corso</div>';return}
- el('cr-adesso').innerHTML=a.map(function(x){return '<div class="cr-riga"><span class="cr-st'+(x.sospeso?' sosp':'')+'" title="'+(x.sospeso?'in corso da oltre un\'ora: sospeso?':'')+'"></span><span style="min-width:92px">'+esc(x.tipo)+'</span><span class="b" style="min-width:110px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.comune)+'">'+esc(x.comune)+'</span><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.registro)+'">'+esc(x.registro)+' · p. '+x.pagina+'</span><span class="num muted small">'+durata(x.da_secondi)+'</span></div>'}).join('')}
+ el('cr-adesso').innerHTML=a.map(function(x){return '<div class="cr-riga"'+(x.parte?' style="cursor:pointer" data-parte="'+x.parte+'" title="Apri la pagina"':'')+'><span class="cr-st'+(x.sospeso?' sosp':'')+'" title="'+(x.sospeso?'in corso da oltre un\'ora: sospeso?':'')+'"></span><span style="min-width:92px">'+esc(x.tipo)+'</span><span class="b" style="min-width:110px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.comune)+'">'+esc(x.comune)+'</span><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.registro)+'">'+esc(x.registro)+' · p. '+x.pagina+'</span><span class="num muted small">'+durata(x.da_secondi)+'</span></div>'}).join('')}
 function coda(d){var t=d.tipi||[];var mx=Math.max.apply(null,t.map(function(x){return x.in_coda}).concat([1]));
  var h=t.map(function(x){return '<div class="cr-riga"><span style="min-width:92px">'+esc(x.tipo)+'</span><div class="cr-bar"><div style="width:'+pct(x.in_coda,mx)+'%"></div></div><span class="num" style="min-width:60px"><b>'+num(x.in_coda)+'</b></span><span class="muted small" style="min-width:150px">'+(x.in_coda?(x.al_minuto?x.al_minuto.toLocaleString('it-IT',{maximumFractionDigits:1})+'/min · fine '+fine(x.eta_secondi):'ritmo ignoto'):'—')+'</span></div>'}).join('');
  var c=d.code||{};h+='<div class="small muted" style="margin-top:6px">Code Redis: '+Object.keys(c).map(function(k){return k+' '+num(c[k])}).join(' · ')+'</div>';
