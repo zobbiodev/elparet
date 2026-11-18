@@ -15,11 +15,17 @@
   const $ = id => document.getElementById(id);
   /* letture dal portale SENZA cookie (il portale ne crea a ogni richiesta: dopo uno scarico lungo l'intestazione supera il limite
      del suo server e risponde 400). Se però il portale risponde 403 (Cloudflare), riprova una volta con i cookie. */
+  const e_html = r => (r.headers.get('content-type') || '').includes('text/html');
   const portale = async (url, opz) => {
     let r = await fetch(url, Object.assign({ credentials: 'omit' }, opz || {}));
-    if (r.status === 403) { r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opz || {})); }
+    // 403, oppure 200 con una pagina HTML (verifica o blocco di Cloudflare) invece dei dati: si riprova con i cookie
+    if (r.status === 403 || e_html(r)) {
+      r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opz || {}));
+      if (e_html(r)) throw Errore_portale('il portale risponde con una pagina di verifica o di blocco invece dei dati: aspetta qualche minuto, poi riprova');
+    }
     return r;
   };
+  function Errore_portale(m) { return new Error(m); }
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
   const oggi = () => new Date().toLocaleDateString('it-IT');
