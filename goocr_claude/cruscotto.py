@@ -251,7 +251,7 @@ def pagina(request):
         '<div class="card flat" style="padding:10px 12px"><div class="row wrap" style="gap:10px;align-items:center"><h2 class="cr-h" style="margin:0">Macchina e produzione</h2>'
         '<span class="grow"></span><span class="small muted" id="cr-storia-l"></span>'
         '<select id="cr-storia-r" class="small" style="font-size:12px"><option value="1h">ultima ora</option><option value="6h" selected>ultime 6 ore</option><option value="24h">24 ore</option><option value="7g">7 giorni</option><option value="1m">1 mese</option><option value="tutto">tutto</option></select></div>'
-        '<div id="cr-fasi"></div>'
+        '<div id="cr-fasi"></div><div class="card flat" style="padding:10px 12px;margin-bottom:10px"><b>Cambi di modalità GPU / CPU / automatico</b><div class="small muted">Chi ha cambiato cosa e quale dispositivo ne è risultato (ultimi 50).</div><div id="cr-cambi" style="margin-top:6px"></div></div>'
         '<div class="card flat" id="cr-comuni"></div>'
         '<div id="cr-errori-box" style="display:none"><h2 class="cr-h">Errori delle ultime 24 ore</h2><div class="card flat" id="cr-errori"></div></div>'
         '<h2 class="cr-h">Ultimi lavori finiti</h2><div class="card flat" id="cr-ultimi"></div>'
@@ -360,6 +360,9 @@ function storia(){fetch('/goocr/claude/macchina/storia.json?intervallo='+STORIA_
   el(id+'-g').innerHTML=disegnaGrafico(p,f.serie,max,f.unita==='%'?'%':'',da,fine)});
  })}
 el('cr-storia-r').onchange=function(){STORIA_INT=this.value;storia()};
+function cambi(){fetch('/goocr/claude/macchina/cambi.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+ var r=d.righe||[];el('cr-cambi').innerHTML=r.length?'<div class="small">'+r.map(function(x){return '<div style="padding:2px 0;border-top:1px solid var(--sel)"><span class="muted">'+esc(x.quando)+'</span> · <b>'+esc(x.fase)+'</b>: '+esc(x.da)+' → <b>'+esc(x.a)+'</b> · risulta '+esc(x.dispositivo)+' · '+esc(x.utente)+'</div>'}).join('')+'</div>':'<span class="muted small">Nessun cambio registrato.</span>'})}
+cambi();setInterval(cambi,60000);
 storia();setInterval(storia,30000);
 el('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){el('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};

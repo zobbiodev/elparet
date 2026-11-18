@@ -1,3 +1,4 @@
+import logging
 """goocr: interruttore della scheda video per segmentazione e trascrizione.
 
 Modalità per fase (salvata in Redis, condivisa da tutti i container; si imposta in Impostazioni):
@@ -13,6 +14,7 @@ import os
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 
+log = logging.getLogger('goocr')
 CHIAVE = 'goocr:gpu_modo'
 MODI = ('auto', 'gpu', 'cpu')
 FASI = {'rete': '1a Rete neurale', 'vett': '1b Vettorizzazione (filtro Sato)', 'tra': '3 Trascrizione'}
@@ -140,7 +142,13 @@ def gpu(request):
             dati = {}
         fase, nuovo = dati.get('fase', 'rete'), dati.get('modo')
         if fase in FASI and nuovo in MODI:
+            vecchio = modo(fase)
             cache.set(f'{CHIAVE}:{fase}', nuovo, timeout=None)
+            try:
+                from .models import CambioModo
+                CambioModo.objects.create(utente=request.user.username, fase=fase, da=vecchio, a=nuovo, dispositivo=scegli(fase)[0])
+            except Exception:
+                log.exception('goocr: cambio di modo non registrato')
     righe = []
     for f, nome in FASI.items():
         dispositivo, motivo = scegli(f)
