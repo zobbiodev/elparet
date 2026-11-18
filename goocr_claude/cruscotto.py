@@ -337,7 +337,8 @@ var COLORI_MODO={gpu:'#8e44ad',cpu:'#b06000',auto:'#1a73e8'};
 var ETICHETTA_MODO={gpu:'GPU',cpu:'CPU',auto:'automatico'};
 var FASI_GRAFICI=[
  {id:'mac',titolo:'Macchina',unita:'%',max:100,serie:[{k:'cpu',n:'CPU',c:'#2e6fbf'},{k:'ram',n:'RAM',c:'#27ae60'},{k:'gpu',n:'GPU',c:'#8e44ad'},{k:'vram',n:'memoria GPU',c:'#e67e22'}]},
- {id:'seg',titolo:'1 · Segmentazione',unita:'/min',banda:'mod_rete',serie:[{k:'seg_gpu',n:'su GPU (1a Rete neurale)',c:'#8e44ad'},{k:'seg_cpu',n:'su CPU (1b Vettorizzazione)',c:'#b06000',calc:function(q){return q.seg!=null&&q.seg_gpu!=null?Math.max(0,q.seg-q.seg_gpu):null}}],nota:'Rete neurale su GPU o CPU; vettorizzazione sempre su CPU. Le due linee non vanno mai insieme.'},
+ {id:'rete',titolo:'1a · Rete neurale',unita:'/min',banda:'mod_rete',serie:[{k:'seg_gpu',n:'su GPU',c:'#8e44ad'},{k:'seg_cpu',n:'su CPU',c:'#b06000',calc:function(q){return q.seg!=null&&q.seg_gpu!=null?Math.max(0,q.seg-q.seg_gpu):null}}],nota:'La rete neurale gira su GPU o CPU secondo l\'impostazione: le due linee non vanno mai insieme.'},
+ {id:'vett',titolo:'1b · Vettorizzazione',unita:'/min',serie:[{k:'seg',n:'su CPU (sempre)',c:'#16a085'}],nota:'La vettorizzazione gira sempre su CPU: ogni segmentazione passa di qui.'},
  {id:'pul',titolo:'2 · Pulizia pagina',unita:'/min',serie:[{k:'pul',n:'pagine pulite',c:'#16a085'}]},
  {id:'tra',titolo:'3 · Trascrizione',unita:'/min',banda:'mod_tra',serie:[{k:'tra_gpu',n:'su GPU',c:'#8e44ad'},{k:'tra_cpu',n:'su CPU',c:'#b06000',calc:function(q){return q.tra!=null&&q.tra_gpu!=null?Math.max(0,q.tra-q.tra_gpu):null}}],nota:'GPU e CPU non lavorano mai insieme: cambiando dispositivo in Impostazioni si vede il passaggio da una linea all\'altra.'},
  {id:'ind',titolo:'4 · Indicizzazione',unita:'/min',serie:[{k:'ind',n:'pagine indicizzate',c:'#c0392b'}]},
