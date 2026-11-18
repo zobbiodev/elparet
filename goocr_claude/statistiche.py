@@ -57,6 +57,8 @@ def _nome(n):
 
 
 def calcola(user, comune='', origine=''):
+    from .models import CognomeEscluso
+    escluse = set(CognomeEscluso.objects.values_list('cognome', flat=True))
     ev = _eventi(user)
     if comune:
         ev = ev.filter(fonte__comune=comune)
@@ -92,7 +94,7 @@ def calcola(user, comune='', origine=''):
             continue
         persone += 1
         c = _cognome(cog)
-        if c:
+        if c and c not in escluse:
             x = cg[c]
             x['n'] += 1
             if ruolo in PRINCIPALI:
@@ -315,3 +317,73 @@ document.getElementById('ricalcola').onclick=function(){carica(true)};
 carica(false);
 """.replace('%COLS%', COLONNE).replace('%ORD%', json.dumps(ORDINE))
     return guscio(request, 'Statistiche', 'statistiche', corpo, js)
+
+
+# ---------------------------------------------------------------- pulizia dei cognomi (letture sbagliate)
+_PAROLE_COMUNI = {'di', 'dio', 'il', 'nome', 'numero', 'del', 'della', 'dei', 'degli', 'nei', 'la', 'le', 'lo', 'un', 'una',
+                  'che', 'fu', 'fa', 'detto', 'figlio', 'figlia', 'anni', 'ignoto', 'sconosciuto'}
+
+
+def motivo_sospetto(c):
+    """Perché un cognome sembra una lettura sbagliata; None se sembra un cognome."""
+    t = (c or '').strip()
+    if len(t) <= 2:
+        return 'troppo corto'
+    if re.search(r"'", t) and len(t) <= 6:
+        return 'articolo attaccato o staccato'
+    if re.search(r'[^A-Za-zÀ-ÿ\'\- ]', t):
+        return 'simboli o cifre'
+    if t.lower() in _PAROLE_COMUNI:
+        return 'parola comune'
+    return None
+
+
+@login_required
+def pulizia_cognomi_json(request):
+    """Cognomi sospetti con il numero di occorrenze e se sono già esclusi."""
+    from .models import CognomeEscluso
+    if request.method == 'POST':
+        import json
+        d = json.loads(request.body or b'{}')
+        c = _cognome(d.get('cognome'))
+        if not c:
+            return JsonResponse({'errore': 'cognome vuoto'}, status=400)
+        if d.get('escludi'):
+            CognomeEscluso.objects.get_or_create(cognome=c, defaults={'motivo': (d.get('motivo') or '')[:200], 'utente': request.user.username})
+        else:
+            CognomeEscluso.objects.filter(cognome=c).delete()
+        return JsonResponse({'ok': True, 'cognome': c, 'escluso': bool(d.get('escludi'))})
+    escluse = set(CognomeEscluso.objects.values_list('cognome', flat=True))
+    dati = calcola(request.user)
+    righe = []
+    for x in dati.get('cognomi', []):
+        m = motivo_sospetto(x['cognome'])
+        if m or x['cognome'] in escluse:
+            righe.append({'id': x['cognome'], 'cognome': x['cognome'], 'occorrenze': x['occorrenze'], 'motivo': m or '',
+                          'escluso': x['cognome'] in escluse})
+    return JsonResponse({'righe': righe})
+
+
+@login_required
+def pulizia_cognomi(request):
+    from .ui import guscio
+    corpo = (
+        '<section class="card" style="max-width:1000px;margin:12px auto;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Cognomi da pulire</h2>'
+        '<p class="small muted">Letture sbagliate del testo (articoli, parole comuni, frammenti). «Escludi» le toglie dalle statistiche: '
+        'l\'archivio non cambia e si possono riammettere in ogni momento. Controlla la colonna Occorrenze prima di escludere.</p>'
+        '<div class="row wrap" style="gap:8px;margin:6px 0"><button class="btn btn-f btn-s" id="pc-escludi">Escludi le righe scelte</button>'
+        '<button class="btn btn-o btn-s" id="pc-riammetti">Riammetti le righe scelte</button><span class="small muted" id="pc-info"></span></div>'
+        '<div class="card flat" id="pc-tab"></div></section>'
+        '<script>(function(){var tab=null,dati=[];'
+        'function carica(){fetch("/statistiche/cognomi.json",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(d){dati=d.righe;'
+        'var cols=ELP.tre([{k:"cognome",n:"Cognome",cls:"b"},{k:"occorrenze",n:"Occorrenze",cls:"num"},{k:"motivo",n:"Motivo"},{k:"stato",n:"Stato"}],{cognome:"in",occorrenze:"in",motivo:"par",stato:"out"});'
+        'dati.forEach(function(x){x.stato=x.escluso?"escluso":"da pulire"});'
+        'document.getElementById("pc-tab").innerHTML="";tab=new ElTab(document.getElementById("pc-tab"),{cols:cols,gruppi:ELP.G,scelta:true,fisse:0,ordina:"occorrenze",dir:-1});tab.dati(dati);'
+        'document.getElementById("pc-info").textContent=dati.length+" cognomi sospetti"})}'
+        'function invia(escludi){var s=tab?tab.scelte():[];if(!s.length){document.getElementById("pc-info").textContent="Scegli almeno una riga.";return}'
+        'var n=0;(function passo(i){if(i>=s.length){document.getElementById("pc-info").textContent=(escludi?"Esclusi ":"Riammessi ")+n+" cognomi.";carica();return}'
+        'fetch("/statistiche/cognomi.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify({cognome:s[i].cognome,escludi:escludi,motivo:s[i].motivo})}).then(function(){n++;passo(i+1)})})(0)}'
+        'document.getElementById("pc-escludi").onclick=function(){invia(true)};document.getElementById("pc-riammetti").onclick=function(){invia(false)};'
+        'carica()})();</script>')
+    return guscio(request, 'Cognomi da pulire', 'statistiche', corpo)
