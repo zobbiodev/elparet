@@ -13,6 +13,13 @@
   const vecchio = document.getElementById('azd');
   if (vecchio) { vecchio.style.display = 'flex'; return; }
   const $ = id => document.getElementById(id);
+  /* letture dal portale SENZA cookie (il portale ne crea a ogni richiesta: dopo uno scarico lungo l'intestazione supera il limite
+     del suo server e risponde 400). Se però il portale risponde 403 (Cloudflare), riprova una volta con i cookie. */
+  const portale = async (url, opz) => {
+    let r = await fetch(url, Object.assign({ credentials: 'omit' }, opz || {}));
+    if (r.status === 403) { r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opz || {})); }
+    return r;
+  };
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
   const oggi = () => new Date().toLocaleDateString('it-IT');
@@ -158,7 +165,7 @@
     let totale = 0;
     for (let p = 1; p <= 150; p++) {
       $('azd-info').textContent = 'Cerco ' + com + ', pagina ' + p + (totale ? ' (' + registri.length + ' di ' + totale + ')' : '');
-      const html = await fetch('/search-registry/?localita=' + encodeURIComponent(com) + '&s_page=' + p).then(x => x.text());
+      const html = await portale('/search-registry/?localita=' + encodeURIComponent(com) + '&s_page=' + p).then(x => x.text());
       const doc = new DOMParser().parseFromString(html, 'text/html');
       if (!totale) totale = +((doc.body.innerText.match(/(\d+) risultati/) || [])[1] || 0);
       let nuovi = 0;
@@ -281,9 +288,9 @@
       r.msg.className = 'st';
       r.msg.textContent = 'leggo le pagine…';
       r.barra.style.display = 'block';
-      const link = (await fetch('/ark:/12657/' + r.ark).then(x => x.text())).match(/https?:\/\/dam-antenati[^"'\s<]*\/manifest/);
+      const link = (await portale('/ark:/12657/' + r.ark).then(x => x.text())).match(/https?:\/\/dam-antenati[^"'\s<]*\/manifest/);
       if (!link) throw new Error('elenco delle pagine non trovato');
-      const man = await fetch(link[0]).then(x => x.json());
+      const man = await portale(link[0]).then(x => x.json());
       const tele = man.sequences[0].canvases;
       r.tot = tele.length;
       const meta = k => ((man.metadata || []).find(e => e.label === k) || {}).value || '';
@@ -317,10 +324,10 @@
         let img = null;
         for (let t = 1; t <= 4 && !img; t++) {
           try {
-            const info = await fetch(svc + '/info.json').then(x => x.json());
+            const info = await portale(svc + '/info.json').then(x => x.json());
             const max = (info.profile.find(p => typeof p === 'object') || {}).maxArea || 1e7;
             const w = Math.min(info.width, Math.floor(Math.sqrt(max * info.width / info.height)));
-            const resp = await fetch(svc + '/full/' + w + ',/0/default.jpg');
+            const resp = await portale(svc + '/full/' + w + ',/0/default.jpg');
             if (!resp.ok) throw new Error('HTTP ' + resp.status);
             const dati = new Uint8Array(await resp.arrayBuffer());
             // il portale ogni tanto risponde 200 con altro che un'immagine (pagina di errore, risposta vuota o troncata): non si invia a elParet, si riprova
@@ -449,9 +456,9 @@
     let n = 0, errori = 0;
     for (const r of lista) {
       try {
-        const link = (await fetch('/ark:/12657/' + r.ark).then(x => x.text())).match(/https?:\/\/dam-antenati[^"'\s<]*\/manifest/);
+        const link = (await portale('/ark:/12657/' + r.ark).then(x => x.text())).match(/https?:\/\/dam-antenati[^"'\s<]*\/manifest/);
         if (!link) throw new Error('manifest non trovato');
-        const man = await fetch(link[0]).then(x => x.json());
+        const man = await portale(link[0]).then(x => x.json());
         r.tot = man.sequences[0].canvases.length;
         const ack = await chiedi({ tipo: 'conteggio', ark: r.ark, tot: r.tot }, null, 30000);
         if (!ack.ok) throw new Error(ack.errore || 'elParet non risponde');
