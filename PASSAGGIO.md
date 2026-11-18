@@ -287,6 +287,7 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Test con il CLI di Kraken 7.0.1 nel worker live, stessa pagina (`documents/293/IMG_2182.jpg`): il modello id 8 (1738-1816 Battesimi) produce 0 righe di testo;
   il modello v4 produce 197 righe leggibili. Il modello 8 non è utilizzabile.
 - Nel database il modello 8 ha `training_epoch = 10` e `training_accuracy = 0.0`: l'addestramento non ha imparato. Il modello 14 (Oracolo) ha accuratezza 0.0 come il 8.
+- **Eseguito il 18/11 (su richiesta):** cancellato il modello id 8 e il suo file (cartella `models/905efdee/` rimossa). Nessun messaggio in coda con il modello 8 (verificato su live, default e segment). Lo storico dei lavori è stato conservato: il collegamento al modello è diventato vuoto (SET_NULL).
 - Il layer 593 non è stato toccato. Non cancellare né rigenerare senza decisione: prima scegliere il modello da usare per il registro.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
