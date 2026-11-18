@@ -419,7 +419,9 @@ LATERALE_CSS = r"""
 .side .sbtn .sl{overflow:hidden;text-overflow:ellipsis}
 .side.c .sbtn{justify-content:center;padding:9px 0}
 .side.c .sbtn .sl{display:none}
-.side .sfondo{margin-top:auto;border-top:1px solid var(--ln);padding-top:8px;position:sticky;bottom:0;background:var(--surf);z-index:2}
+.side{overflow:hidden}
+.side .snav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin}
+.side .sfondo{margin-top:0;border-top:1px solid var(--ln);padding-top:6px;flex:0 0 auto;background:var(--surf)}
 .side .sbadge{margin-left:auto;flex:0 1 auto;min-width:0;max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
 .side .sbtn .sl{flex:1 1 auto;min-width:0}
 .side.c .sbadge{display:none}
@@ -505,8 +507,8 @@ def _laterale(scheda):
         gruppi.append(f'<div class="tr" style="--gc:{colore}"><div class="tt">{titolo}</div><div class="rot">{voci}</div></div>')
     voci = ''.join(gruppi)
     return (
-        '<aside class="side" id="side" aria-label="Menu">'
-        f'{voci}'
+        '<aside class="side" id="side" aria-label="Menu"><div class="snav">'
+        f'{voci}</div>'
         '<div class="sfondo"><a class="sbtn" href="/goocr/claude/impostazioni/" title="Impostazioni">'
         '<span class="ms">settings</span><span class="sl">Impostazioni</span></a>'
         '<button class="sbtn stog" id="side-t" title="Comprimi o espandi il menu"><span class="ms">menu</span><span class="sl">Comprimi</span></button></div>'

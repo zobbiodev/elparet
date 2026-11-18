@@ -6,6 +6,7 @@ import shutil
 import subprocess
 
 from django.core.cache import cache
+from django.utils import timezone
 from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
 
@@ -52,11 +53,18 @@ def misura():
         MisuraMacchina.objects.create(quando=timezone.now(), cpu=round(cpu, 1), ram=round(ram.percent, 1),
                                       gpu=g.get('utilizzo'), vram=round(100 * g['vram_usata'] / g['vram_totale'], 1) if g.get('vram_totale') else None,
                                       pag_tra=fasi.get('tra'), pag_seg=fasi.get('seg'), pag_seg_gpu=fasi.get('seg_gpu'),
-                                      pag_tra_gpu=fasi.get('tra_gpu'), pag_conv=fasi.get('conv'), pag_pul=fasi.get('pul'), pag_ind=fasi.get('ind'))
+                                      pag_tra_gpu=fasi.get('tra_gpu'), pag_conv=fasi.get('conv'), pag_pul=fasi.get('pul'), pag_ind=fasi.get('ind'),
+                                      modi=_modi())
     except Exception:
         import logging
         logging.getLogger('goocr').exception('goocr: campione della macchina non salvato')
     return dati
+
+
+def _modi():
+    """Modo impostato per ogni fase e dispositivo che ne risulta adesso (per vedere se la selezione funziona)."""
+    from .gpu import FASI, modo, scegli
+    return {f: {'modo': modo(f), 'dispositivo': scegli(f)[0]} for f in FASI}
 
 
 def _pagine_ultimo_minuto():
@@ -142,3 +150,13 @@ def storia_json(request):
                 pt[c] = round(r[c], 2) if r[c] is not None else None
             punti.append(pt)
     return JsonResponse({'intervallo': intervallo, 'punti': punti})
+
+
+@login_required
+def cambi_json(request):
+    """Ultimi cambi di modalità GPU/CPU/automatico per fase, con il dispositivo che ne è risultato."""
+    from .models import CambioModo
+    from .gpu import FASI
+    righe = [{'quando': timezone.localtime(c.quando).strftime('%d/%m %H:%M:%S'), 'fase': FASI.get(c.fase, c.fase), 'da': c.da, 'a': c.a,
+              'dispositivo': c.dispositivo, 'utente': c.utente} for c in CambioModo.objects.all()[:50]]
+    return JsonResponse({'righe': righe})

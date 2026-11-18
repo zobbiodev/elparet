@@ -273,6 +273,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   Non c'è più un limite di 6 ore. `storia.json?intervallo=1h|6h|24h|7g|1m|tutto` fa la media per blocchi (30 s, 5 min, 30 min, 1 h, 1 giorno).
 - In Lavori: un riquadro per la macchina e uno per ogni fase automatica (conversione, segmentazione, pulizia, trascrizione, indicizzazione). Legenda a sinistra con colore, nome e ultimo valore. Segmentazione e trascrizione: pagine al minuto divise per dispositivo reale (GPU e CPU) con linee separate, perché non lavorano mai insieme. Asse con data e ora.
 - Lo zero della GPU in quel momento era reale: `nvidia-smi` nel worker risponde. Il grafico mostra la linea spezzata quando manca il dato.
+## Menu laterale e storico delle modalità GPU/CPU (18/11/2026) — fatto
+- Menu: le voci scorrono in `.snav`; Impostazioni e Comprimi restano fissi in fondo (prima si sovrapponevano alle voci scorrendo).
+- Storico: ogni campione (30 s) registra in `MisuraMacchina.modi` la modalità impostata per ciascuna fase (auto/gpu/cpu) e il dispositivo che ne risulta.
+  Ogni cambio di modalità viene scritto in `CambioModo` (chi, quando, da, a, dispositivo risultante). Lavori mostra gli ultimi 50 cambi.
+- Verifica: `POST /goocr/claude/gpu.json` con `{fase, modo}` registra il cambio; test eseguito con la fase tra.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

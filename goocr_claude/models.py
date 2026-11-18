@@ -137,6 +137,20 @@ class MisuraMacchina(models.Model):
     pag_conv = models.IntegerField(null=True, blank=True)     # convertite (immagine) nell'ultimo minuto
     pag_pul = models.IntegerField(null=True, blank=True)      # pulite
     pag_ind = models.IntegerField(null=True, blank=True)      # indicizzate
+    modi = models.JSONField(null=True, blank=True)            # {fase: modo impostato} e dispositivo scelto in quel momento
+
+
+class CambioModo(models.Model):
+    """Ogni volta che si cambia GPU / CPU / automatico per una fase (Impostazioni): chi, quando e cosa ne è risultato."""
+    quando = models.DateTimeField(auto_now_add=True, db_index=True)
+    utente = models.CharField(max_length=150, blank=True)
+    fase = models.CharField(max_length=20)
+    da = models.CharField(max_length=10)
+    a = models.CharField(max_length=10)
+    dispositivo = models.CharField(max_length=40, blank=True)   # dispositivo scelto dopo il cambio
+
+    class Meta:
+        ordering = ['-quando']
 
     class Meta:
         ordering = ['quando']
