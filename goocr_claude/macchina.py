@@ -6,8 +6,12 @@ import shutil
 import subprocess
 
 from django.core.cache import cache
+from django.http import JsonResponse
+from django.contrib.auth.decorators import login_required
 
 CHIAVE = 'elparet:macchina'
+STORIA = 'elparet:macchina:storia'
+CAMPIONI = 720            # ogni 30 s: 6 ore di storico
 
 
 def _gpu():
@@ -39,4 +43,17 @@ def misura():
         'worker_celery': len(processi), 'gpu': _gpu(),
     }
     cache.set(CHIAVE, dati, 600)
+    # storico per il grafico: CPU, RAM, GPU e memoria della GPU. Se la GPU non risponde il campo resta vuoto (non uno zero finto).
+    g = dati['gpu'] or {}
+    punto = {'t': int(dati['quando']), 'cpu': round(cpu, 1), 'ram': round(ram.percent, 1),
+             'gpu': g.get('utilizzo'), 'vram': round(100 * g['vram_usata'] / g['vram_totale'], 1) if g.get('vram_totale') else None}
+    storia = cache.get(STORIA) or []
+    storia.append(punto)
+    cache.set(STORIA, storia[-CAMPIONI:], 8 * 3600)
     return dati
+
+
+@login_required
+def storia_json(request):
+    """Campioni degli ultimi minuti/ore per il grafico in Lavori (solo cache, nessuna query)."""
+    return JsonResponse({'punti': cache.get(STORIA) or []})
