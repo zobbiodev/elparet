@@ -278,6 +278,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Storico: ogni campione (30 s) registra in `MisuraMacchina.modi` la modalità impostata per ciascuna fase (auto/gpu/cpu) e il dispositivo che ne risulta.
   Ogni cambio di modalità viene scritto in `CambioModo` (chi, quando, da, a, dispositivo risultante). Lavori mostra gli ultimi 50 cambi.
 - Verifica: `POST /goocr/claude/gpu.json` con `{fase, modo}` registra il cambio; test eseguito con la fase tra.
+## Sfondo per modalità e torta dei tempi (18/11/2026) — fatto
+- Lista dei cambi tolta da Lavori. Segmentazione e trascrizione: sfondo colorato per la modalità impostata in quel momento (GPU viola, CPU arancio, automatico blu), con legenda.
+  La modalità viene dal campione (`MisuraMacchina.modi`), mediata per blocco: `mod_rete` e `mod_tra` nei punti dello storico (intervalli fino a 7 giorni).
+- Torta «Tempo medio per fase» in fondo: secondi per pagina dalla stima di Prestazioni (rete, vettorizzazione, pulizia, trascrizione, indicizzazione), ordinate per dimensione.
+  Calcolata nel cruscotto (worker low-priority), letta dalla cache.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
