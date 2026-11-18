@@ -267,9 +267,11 @@ function ElTab(box,o){
   try{localStorage.setItem(chiaveLarg,JSON.stringify(manuali))}catch(e){}fissa()});
  /* v13 (R2): si disegnano solo le righe viste; altre se si scorre in fondo */
  var BLOCCO=o.blocco||200,limite=BLOCCO;
- function piuRighe(){if(limite>=self.visibili.length)return;var vicino=(box.scrollHeight-box.scrollTop-box.clientHeight<400)||(box.getBoundingClientRect().bottom<innerHeight+400);
-  if(vicino){limite+=BLOCCO;self.disegna()}}
- su(box,'scroll',piuRighe);su(window,'scroll',piuRighe,{passive:true});
+ var fotogramma=0;   /* lo scorrimento della pagina e della tabella non rifà il calcolo a ogni evento: una volta per fotogramma */
+ function piuRighe(){if(fotogramma)return;fotogramma=requestAnimationFrame(function(){fotogramma=0;
+  if(self.morto||limite>=self.visibili.length)return;var vicino=(box.scrollHeight-box.scrollTop-box.clientHeight<400)||(box.getBoundingClientRect().bottom<innerHeight+400);
+  if(vicino){limite+=BLOCCO;self.disegna()}})}
+ su(box,'scroll',piuRighe,{passive:true});su(window,'scroll',piuRighe,{passive:true});
  this.scelte=function(){return self.righe.filter(function(r){return self.scelti[r.id]})};
  su(box,'change',function(e){var t=e.target;
   if(t.matches('[data-selall]')){self.visibili.forEach(function(r){if(t.checked)self.scelti[r.id]=1;else delete self.scelti[r.id]});self.disegna()}
@@ -400,7 +402,7 @@ def _dialog_logo():
 
 
 LATERALE_CSS = r"""
-.appbar{position:relative}
+.appbar{position:sticky;top:0;z-index:30}
 /* schede della barra: partono dal bordo destro del menu (--sw) e arrivano al fondo della barra, come linguette del foglio */
 .barra-sub{position:absolute;top:0;bottom:0;left:var(--sw,212px);display:flex;align-items:stretch;gap:4px;padding-top:6px;transition:left .15s}
 .barra-sub .btn{display:flex;align-items:center;border:0;margin:0;height:100%;padding:0 16px;border-radius:10px 10px 0 0;background:var(--bg2);color:var(--bar);font:500 13px Roboto,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
