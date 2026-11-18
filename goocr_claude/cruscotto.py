@@ -248,6 +248,15 @@ def pagina(request):
         '<div class="card flat" style="padding:10px 12px"><h2 class="cr-h">Fatto</h2><div id="cr-fatto"></div></div></div>'
         '</div>'
         '<h2 class="cr-h">Per comune</h2><div class="small muted">Fine stimata: posizione dell\'ultimo lavoro del comune nella coda, al ritmo misurato di trascrizione.</div>'
+        '<div class="card flat" style="padding:10px 12px"><div class="row wrap" style="gap:10px;align-items:center"><h2 class="cr-h" style="margin:0">Uso di CPU, GPU e memoria</h2>'
+        '<span class="grow"></span><span class="small muted" id="cr-storia-l"></span>'
+        '<select id="cr-storia-r" class="small" style="font-size:12px"><option value="1">ultima ora</option><option value="6" selected>ultime 6 ore</option></select></div>'
+        '<div id="cr-storia" style="margin-top:6px"></div>'
+        '<div class="row wrap small" style="gap:14px;margin-top:4px"><span><i style="display:inline-block;width:12px;height:3px;background:#2e6fbf"></i> CPU</span>'
+        '<span><i style="display:inline-block;width:12px;height:3px;background:#27ae60"></i> RAM</span>'
+        '<span><i style="display:inline-block;width:12px;height:3px;background:#8e44ad"></i> GPU</span>'
+        '<span><i style="display:inline-block;width:12px;height:3px;background:#e67e22"></i> memoria GPU</span>'
+        '<span class="muted">Linea spezzata = GPU non registrata in quel momento.</span></div></div>'
         '<div class="card flat" id="cr-comuni"></div>'
         '<div id="cr-errori-box" style="display:none"><h2 class="cr-h">Errori delle ultime 24 ore</h2><div class="card flat" id="cr-errori"></div></div>'
         '<h2 class="cr-h">Ultimi lavori finiti</h2><div class="card flat" id="cr-ultimi"></div>'
@@ -317,6 +326,22 @@ function mostra(d){
  el('cr-frase').innerHTML=frase(d);macchina(d.macchina);adesso(d);coda(d);fatto(d);comuni(d);errori(d);ultimi(d);indice(d)}
 function carica(){fetch('/goocr/claude/cruscotto.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(mostra).catch(function(){})}
 carica();setInterval(carica,60000);
+/* grafico dello storico: CPU, RAM, GPU e memoria GPU in percentuale, un campione ogni 30 s */
+var STORIA_RANGE=6,STORIA_SERIE=[['cpu','#2e6fbf'],['ram','#27ae60'],['gpu','#8e44ad'],['vram','#e67e22']];
+function storia(){fetch('/goocr/claude/macchina/storia.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
+ var p=d.punti||[],fine=Date.now()/1000,da=fine-STORIA_RANGE*3600;p=p.filter(function(x){return x.t>=da});
+ var W=1000,H=180,L=34,R=8,T=8,B=20,x=function(t){return L+(t-da)/(fine-da)*(W-L-R)},y=function(v){return T+(1-v/100)*(H-T-B)};
+ var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block;font:11px Roboto,system-ui,sans-serif">';
+ [0,25,50,75,100].forEach(function(v){svg+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--ln)" stroke-width="1"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end" fill="var(--mu)">'+v+'%</text>'});
+ STORIA_SERIE.forEach(function(s){var k=s[0],col=s[1],seg=[],cur=[];
+  p.forEach(function(q){if(q[k]==null){if(cur.length)seg.push(cur);cur=[];return}cur.push(x(q.t).toFixed(1)+','+y(q[k]).toFixed(1))});if(cur.length)seg.push(cur);
+  seg.forEach(function(c){svg+='<polyline fill="none" stroke="'+col+'" stroke-width="'+(k==='gpu'?2.2:1.6)+'" points="'+c.join(' ')+'"/>'});
+  if(k==='gpu'&&!seg.length&&p.length)svg+='<text x="'+(W/2)+'" y="'+(H/2)+'" text-anchor="middle" fill="#d93025">nessun dato della GPU in questo intervallo</text>'});
+ var ore=[1,2,3,4,5,6].filter(function(h){return h<=STORIA_RANGE});ore.forEach(function(h){var t=fine-h*3600;if(t>da)svg+='<text x="'+x(t).toFixed(1)+'" y="'+(H-4)+'" text-anchor="middle" fill="var(--mu)">-'+h+' h</text>'});
+ svg+='</svg>';el('cr-storia').innerHTML=p.length?svg:'<div class="muted small">Nessun campione ancora: il worker GPU misura ogni 30 secondi.</div>';
+ var ult=p[p.length-1];el('cr-storia-l').textContent=ult?'ultimo campione '+new Date(ult.t*1000).toLocaleTimeString('it-IT')+' · CPU '+ult.cpu+'% · RAM '+ult.ram+'%'+(ult.gpu==null?' · GPU non letta':' · GPU '+ult.gpu+'%'):''})}
+el('cr-storia-r').onchange=function(){STORIA_RANGE=+this.value;storia()};
+storia();setInterval(storia,30000);
 el('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;
  ELP.post('/goocr/claude/riavvio/',{azione:'chiedi'}).then(function(x){el('riav-s').textContent=x.in_attesa?'riavvio richiesto: attendi lo script sul server':''})};
 })();
