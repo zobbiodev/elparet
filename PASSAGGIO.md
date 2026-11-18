@@ -268,6 +268,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - «Ultimi lavori finiti»: la colonna Esito mostrava l'HTML grezzo: ora è una colonna con `html`.
 - «Adesso»: durata sempre su una riga, comune troncato con i puntini (non invadeva il registro). Le tre schede in alto ora sono una griglia (Adesso più larga).
 - Barra laterale: «Impostazioni» e «Comprimi» ora alla stessa misura delle voci del menu; sotto 720 px la barra diventa solo icone. Ancora da fare: su telefono (390 px) il contenuto della pagina Lavori è più largo dello schermo (tabelle e intestazione: serve un layout a colonna, non è stato fatto). E la rotellina sulle tabelle: ElTab limita l'altezza di ogni tabella alla finestra, quindi la rotellina scorre prima la tabella e poi la pagina. Decidere se togliere il limite nelle pagine lunghe.
+## Grafici macchina e pagine al minuto (18/11/2026) — fatto
+- Storico permanente in `MisuraMacchina` (migrazione 0017): un campione ogni 30 s dal worker GPU con CPU, RAM, GPU, memoria GPU, trascritte e segmentate al minuto.
+  Non c'è più un limite di 6 ore. `storia.json?intervallo=1h|6h|24h|7g|1m|tutto` fa la media per blocchi (30 s, 5 min, 30 min, 1 h, 1 giorno).
+- In Lavori, card «Macchina e produzione»: due grafici (macchina %, pagine al minuto), asse con data e ora.
+- Lo zero della GPU in quel momento era reale: `nvidia-smi` nel worker risponde. Il grafico mostra la linea spezzata quando manca il dato.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

@@ -123,6 +123,20 @@ class InteresseEvento(models.Model):
     persona = models.CharField(max_length=40, blank=True)   # id GEDCOM
 
 
+class MisuraMacchina(models.Model):
+    """Un campione della macchina ogni 30 secondi (macchina.py): CPU, RAM, GPU, memoria GPU e pagine al minuto. Tenuto sempre, per il grafico."""
+    quando = models.DateTimeField(db_index=True)
+    cpu = models.FloatField(null=True, blank=True)
+    ram = models.FloatField(null=True, blank=True)
+    gpu = models.IntegerField(null=True, blank=True)
+    vram = models.FloatField(null=True, blank=True)
+    pag_tra = models.IntegerField(null=True, blank=True)     # pagine trascritte nell'ultimo minuto
+    pag_seg = models.IntegerField(null=True, blank=True)     # pagine segmentate nell'ultimo minuto
+
+    class Meta:
+        ordering = ['quando']
+
+
 class ImportAntenati(models.Model):
     """Un caricamento dell'elenco dei registri di Antenati (raccolto dal browser, da file o incollato)."""
     utente = models.CharField(max_length=150, blank=True)
