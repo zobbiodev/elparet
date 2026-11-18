@@ -290,6 +290,12 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - **Eseguito il 18/11 (su richiesta):** cancellato il modello id 8 e il suo file (cartella `models/905efdee/` rimossa). Nessun messaggio in coda con il modello 8 (verificato su live, default e segment). Lo storico dei lavori è stato conservato: il collegamento al modello è diventato vuoto (SET_NULL).
 - **Eseguito il 18/11 (su richiesta):** le 36 pagine del registro senza testo nel layer v4 (trascrizione 591) sono state accodate in `live` con il modello v4 (id 6). Il layer 593 (1738, vuoto) non è stato toccato.
 - Il layer 593 non è stato toccato. Non cancellare né rigenerare senza decisione: prima scegliere il modello da usare per il registro.
+## Cookie del portale che bloccano lo scarico (18/11/2026) — modificato, da verificare sul portale
+- Causa verificata sul messaggio d'errore: l'intestazione della richiesta supera il limite del server del portale (400). Il browser accumula 97 cookie (219 kB) per antenati.cultura.gov.it:
+  `AWSALB`/`AWSALBTG` (bilanciatore, rinnovati a ogni richiesta), `PHPSESSID` (una sessione nuova a ogni pagina), `antenati_nav_history` (cresce).
+- Modifica: il preferito legge il portale con `credentials: 'omit'` (`portale()` in `scarica_registri_antenati.js`): il browser non salva né invia i cookie del portale.
+  Se il portale risponde 403 (Cloudflare, `cf_clearance`), riprova una volta con i cookie. **Non provato sul portale vero.**
+- Il banco di prova `prova2.js` dà 3 errori anche con la versione precedente del preferito: il problema è nel banco (mock delle immagini), non nella modifica. Da sistemare.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
