@@ -45,13 +45,14 @@ def misura():
     cache.set(CHIAVE, dati, 600)
     # storico permanente per il grafico (tabella MisuraMacchina). GPU non letta = campo vuoto, non zero.
     g = dati['gpu'] or {}
-    pag_tra, pag_seg = _pagine_ultimo_minuto()
+    fasi = _pagine_ultimo_minuto() or {}
     try:
         from django.utils import timezone
         from .models import MisuraMacchina
         MisuraMacchina.objects.create(quando=timezone.now(), cpu=round(cpu, 1), ram=round(ram.percent, 1),
                                       gpu=g.get('utilizzo'), vram=round(100 * g['vram_usata'] / g['vram_totale'], 1) if g.get('vram_totale') else None,
-                                      pag_tra=pag_tra, pag_seg=pag_seg)
+                                      pag_tra=fasi.get('tra'), pag_seg=fasi.get('seg'), pag_seg_gpu=fasi.get('seg_gpu'),
+                                      pag_tra_gpu=fasi.get('tra_gpu'), pag_conv=fasi.get('conv'), pag_pul=fasi.get('pul'), pag_ind=fasi.get('ind'))
     except Exception:
         import logging
         logging.getLogger('goocr').exception('goocr: campione della macchina non salvato')
@@ -59,16 +60,34 @@ def misura():
 
 
 def _pagine_ultimo_minuto():
-    """Pagine trascritte e segmentate negli ultimi 60 secondi (un lavoro finito = una pagina)."""
+    """Pagine finite negli ultimi 60 secondi per fase; trascrizione e segmentazione divise per dispositivo reale (dispositivo.reale)."""
     from django.utils import timezone
     from datetime import timedelta
     from reporting.models import TaskReport
+    from .dispositivo import reale
     da = timezone.now() - timedelta(seconds=60)
+    out = {'tra': 0, 'tra_gpu': 0, 'seg': 0, 'seg_gpu': 0, 'conv': 0, 'pul': 0, 'ind': 0}
     try:
         base = TaskReport.objects.filter(workflow_state=TaskReport.WORKFLOW_STATE_DONE, done_at__gte=da)
-        return base.filter(method='core.tasks.transcribe').count(), base.filter(method='core.tasks.segment').count()
+        for metodo, msg in base.values_list('method', 'messages'):
+            nome = metodo.rsplit('.', 1)[-1]
+            if nome == 'transcribe':
+                out['tra'] += 1
+                if reale(metodo, msg) == 'GPU':
+                    out['tra_gpu'] += 1
+            elif nome == 'segment':
+                out['seg'] += 1
+                if reale(metodo, msg) == 'GPU':
+                    out['seg_gpu'] += 1
+            elif nome in ('convert', 'generate_part_thumbnails', 'lossless_compression'):
+                out['conv'] += 1
+            elif nome == 'pulizia':
+                out['pul'] += 1
+            elif nome == 'indicizza':
+                out['ind'] += 1
     except Exception:
-        return None, None
+        return None
+    return out
 
 
 INTERVALLI = {'1h': 3600, '6h': 6 * 3600, '24h': 86400, '7g': 7 * 86400, '1m': 31 * 86400, 'tutto': None}
@@ -79,10 +98,15 @@ def _bucket(intervallo):
     return {'1h': 30, '6h': 30, '24h': 300, '7g': 1800, '1m': 3600, 'tutto': 86400}[intervallo]
 
 
+CAMPI_STORIA = ['cpu', 'ram', 'gpu', 'vram', 'tra', 'tra_gpu', 'seg', 'seg_gpu', 'conv', 'pul', 'ind']
+CAMPI_DB = {'cpu': 'cpu', 'ram': 'ram', 'gpu': 'gpu', 'vram': 'vram', 'tra': 'pag_tra', 'tra_gpu': 'pag_tra_gpu', 'seg': 'pag_seg',
+            'seg_gpu': 'pag_seg_gpu', 'conv': 'pag_conv', 'pul': 'pag_pul', 'ind': 'pag_ind'}
+
+
 @login_required
 def storia_json(request):
-    """Storico permanente per il grafico: media per intervallo. Restituisce istanti (ISO, ora locale) e valori."""
-    from django.db.models import Avg, Count
+    """Storico permanente per i grafici: media per blocco di tempo. Restituisce istanti (secondi) e valori (None = dato mancante)."""
+    from django.db.models import Avg
     from django.db.models.functions import TruncDay, TruncHour
     from django.utils import timezone
     from datetime import timedelta
@@ -97,23 +121,24 @@ def storia_json(request):
     b = _bucket(intervallo)
     punti = []
     if intervallo in ('1h', '6h', '24h', '7g'):
-        # raw o per blocchi di b secondi: si raggruppa in Python sui campioni (poche migliaia di righe)
         gruppi = {}
-        for q in qs.values_list('quando', 'cpu', 'ram', 'gpu', 'vram', 'pag_tra', 'pag_seg').iterator(chunk_size=5000):
-            t = int(q[0].timestamp()) // b * b
-            gruppi.setdefault(t, []).append(q[1:])
+        colonne = [CAMPI_DB[c] for c in CAMPI_STORIA]
+        for riga in qs.values_list('quando', *colonne).iterator(chunk_size=5000):
+            t = int(riga[0].timestamp()) // b * b
+            gruppi.setdefault(t, []).append(riga[1:])
         for t in sorted(gruppi):
             v = gruppi[t]
-            def media(i):
+            pt = {'t': t}
+            for i, c in enumerate(CAMPI_STORIA):
                 x = [r[i] for r in v if r[i] is not None]
-                return round(sum(x) / len(x), 1) if x else None
-            punti.append({'t': t, 'cpu': media(0), 'ram': media(1), 'gpu': media(2), 'vram': media(3), 'tra': media(4), 'seg': media(5)})
+                pt[c] = round(sum(x) / len(x), 2) if x else None
+            punti.append(pt)
     else:
         trunc = TruncHour if intervallo == '1m' else TruncDay
-        for r in qs.annotate(p=trunc('quando')).values('p').annotate(cpu=Avg('cpu'), ram=Avg('ram'), gpu=Avg('gpu'), vram=Avg('vram'),
-                                                                    tra=Avg('pag_tra'), seg=Avg('pag_seg')).order_by('p'):
-            punti.append({'t': int(r['p'].timestamp()), 'cpu': round(r['cpu'], 1) if r['cpu'] is not None else None,
-                          'ram': round(r['ram'], 1) if r['ram'] is not None else None, 'gpu': round(r['gpu'], 1) if r['gpu'] is not None else None,
-                          'vram': round(r['vram'], 1) if r['vram'] is not None else None,
-                          'tra': round(r['tra'], 2) if r['tra'] is not None else None, 'seg': round(r['seg'], 2) if r['seg'] is not None else None})
-    return JsonResponse({'intervallo': intervallo, 'punti': punti, 'campioni': qs.count() if intervallo == 'tutto' else None})
+        anni = {c: Avg(CAMPI_DB[c]) for c in CAMPI_STORIA}
+        for r in qs.annotate(p=trunc('quando')).values('p').annotate(**anni).order_by('p'):
+            pt = {'t': int(r['p'].timestamp())}
+            for c in CAMPI_STORIA:
+                pt[c] = round(r[c], 2) if r[c] is not None else None
+            punti.append(pt)
+    return JsonResponse({'intervallo': intervallo, 'punti': punti})

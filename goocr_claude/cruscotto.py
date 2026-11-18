@@ -251,15 +251,7 @@ def pagina(request):
         '<div class="card flat" style="padding:10px 12px"><div class="row wrap" style="gap:10px;align-items:center"><h2 class="cr-h" style="margin:0">Macchina e produzione</h2>'
         '<span class="grow"></span><span class="small muted" id="cr-storia-l"></span>'
         '<select id="cr-storia-r" class="small" style="font-size:12px"><option value="1h">ultima ora</option><option value="6h" selected>ultime 6 ore</option><option value="24h">24 ore</option><option value="7g">7 giorni</option><option value="1m">1 mese</option><option value="tutto">tutto</option></select></div>'
-        '<div class="small muted" style="margin-top:6px">CPU, RAM, GPU e memoria GPU (%)</div><div id="cr-storia" style="margin-top:2px"></div>'
-        '<div class="small muted" style="margin-top:8px">Pagine al minuto: trascritte e segmentate</div><div id="cr-storia-p" style="margin-top:2px"></div>'
-        '<div class="row wrap small" style="gap:14px;margin-top:4px"><span><i style="display:inline-block;width:12px;height:3px;background:#2e6fbf"></i> CPU</span>'
-        '<span><i style="display:inline-block;width:12px;height:3px;background:#27ae60"></i> RAM</span>'
-        '<span><i style="display:inline-block;width:12px;height:3px;background:#8e44ad"></i> GPU</span>'
-        '<span><i style="display:inline-block;width:12px;height:3px;background:#e67e22"></i> memoria GPU</span>'
-        '<span><i style="display:inline-block;width:12px;height:3px;background:#1a73e8"></i> trascritte/min</span>'
-        '<span><i style="display:inline-block;width:12px;height:3px;background:#b06000"></i> segmentate/min</span>'
-        '<span class="muted">Linea spezzata = dato mancante in quel momento.</span></div></div>'
+        '<div id="cr-fasi"></div>'
         '<div class="card flat" id="cr-comuni"></div>'
         '<div id="cr-errori-box" style="display:none"><h2 class="cr-h">Errori delle ultime 24 ore</h2><div class="card flat" id="cr-errori"></div></div>'
         '<h2 class="cr-h">Ultimi lavori finiti</h2><div class="card flat" id="cr-ultimi"></div>'
@@ -329,29 +321,44 @@ function mostra(d){
  el('cr-frase').innerHTML=frase(d);macchina(d.macchina);adesso(d);coda(d);fatto(d);comuni(d);errori(d);ultimi(d);indice(d)}
 function carica(){fetch('/goocr/claude/cruscotto.json',{credentials:'same-origin'}).then(function(r){return r.json()}).then(mostra).catch(function(){})}
 carica();setInterval(carica,60000);
-/* storico della macchina e delle pagine al minuto: dal database, sempre, con l'intervallo scelto */
+/* storico: un riquadro per ogni fase automatica e uno per la macchina; legenda a sinistra con colore, nome e ultimo valore */
 var STORIA_INT='6h';
+var FASI_GRAFICI=[
+ {id:'mac',titolo:'Macchina',unita:'%',max:100,serie:[{k:'cpu',n:'CPU',c:'#2e6fbf'},{k:'ram',n:'RAM',c:'#27ae60'},{k:'gpu',n:'GPU',c:'#8e44ad'},{k:'vram',n:'memoria GPU',c:'#e67e22'}]},
+ {id:'conv',titolo:'Conversione',unita:'/min',serie:[{k:'conv',n:'immagini convertite',c:'#2e6fbf'}]},
+ {id:'seg',titolo:'Segmentazione',unita:'/min',serie:[{k:'seg_gpu',n:'su GPU',c:'#8e44ad'},{k:'seg_cpu',n:'su CPU',c:'#b06000',calc:function(q){return q.seg!=null&&q.seg_gpu!=null?Math.max(0,q.seg-q.seg_gpu):null}}],nota:'GPU e CPU non lavorano mai insieme: la linea mostra quale dei due usa la segmentazione in quel momento.'},
+ {id:'pul',titolo:'Pulizia pagina',unita:'/min',serie:[{k:'pul',n:'pagine pulite',c:'#16a085'}]},
+ {id:'tra',titolo:'Trascrizione',unita:'/min',serie:[{k:'tra_gpu',n:'su GPU',c:'#8e44ad'},{k:'tra_cpu',n:'su CPU',c:'#b06000',calc:function(q){return q.tra!=null&&q.tra_gpu!=null?Math.max(0,q.tra-q.tra_gpu):null}}],nota:'Pagine al minuto: GPU e CPU non vanno mai insieme. Cambiando dispositivo in Impostazioni si vede il passaggio da una linea all\'altra.'},
+ {id:'ind',titolo:'Indicizzazione',unita:'/min',serie:[{k:'ind',n:'pagine indicizzate',c:'#c0392b'}]}
+];
 function asseTempo(da,fine){var d2=function(n){return (n<10?'0':'')+n};
  var f=function(t){var d=new Date(t*1000);var lungo=(STORIA_INT==='1m'||STORIA_INT==='tutto');
   return lungo?d2(d.getDate())+'/'+d2(d.getMonth()+1)+'/'+String(d.getFullYear()).slice(2):d2(d.getDate())+'/'+d2(d.getMonth()+1)+' '+d2(d.getHours())+':'+d2(d.getMinutes())};
  var out=[];for(var i=0;i<=5;i++){out.push({x:i/5,t:f(da+(fine-da)*i/5)})}return out}
-function grafico(id,punti,serie,max,unita,da,fine){
- var W=1000,H=170,L=40,R=10,T=8,B=22,x=function(t){return L+(t-da)/(fine-da)*(W-L-R)},y=function(v){return T+(1-v/max)*(H-T-B)};
+function disegnaGrafico(punti,serie,max,unita,da,fine){
+ var W=760,H=160,L=44,R=8,T=8,B=22,x=function(t){return L+(t-da)/(fine-da)*(W-L-R)},y=function(v){return T+(1-v/max)*(H-T-B)};
  var svg='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;height:auto;display:block;font:11px Roboto,system-ui,sans-serif">';
- var tacche=[0,.25,.5,.75,1];tacche.forEach(function(f){var v=max*f;svg+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--ln)" stroke-width="1"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end" fill="var(--mu)">'+(+v.toFixed(max<=10?1:0))+unita+'</text>'});
- serie.forEach(function(s){var k=s[0],col=s[1],seg=[],cur=[];
-  punti.forEach(function(q){if(q[k]==null){if(cur.length)seg.push(cur);cur=[];return}cur.push(x(q.t).toFixed(1)+','+y(Math.min(q[k],max)).toFixed(1))});if(cur.length)seg.push(cur);
-  seg.forEach(function(c){svg+='<polyline fill="none" stroke="'+col+'" stroke-width="'+(k==='gpu'?2.2:1.6)+'" points="'+c.join(' ')+'"/>'})});
+ [0,.25,.5,.75,1].forEach(function(f){var v=max*f;svg+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--ln)" stroke-width="1"/><text x="'+(L-6)+'" y="'+(y(v)+4)+'" text-anchor="end" fill="var(--mu)">'+(+v.toFixed(max<=10?1:0))+unita+'</text>'});
+ serie.forEach(function(s){var seg=[],cur=[];
+  punti.forEach(function(q){var v=s.calc?s.calc(q):q[s.k];if(v==null){if(cur.length)seg.push(cur);cur=[];return}cur.push(x(q.t).toFixed(1)+','+y(Math.min(v,max)).toFixed(1))});if(cur.length)seg.push(cur);
+  seg.forEach(function(c){svg+='<polyline fill="none" stroke="'+s.c+'" stroke-width="'+(c.length===1?0:1.8)+'" points="'+c.join(' ')+'"/>'+(c.length===1?'<circle cx="'+c[0].split(',')[0]+'" cy="'+c[0].split(',')[1]+'" r="2.5" fill="'+s.c+'"/>':'')})});
  asseTempo(da,fine).forEach(function(e){var xx=L+e.x*(W-L-R);svg+='<text x="'+xx.toFixed(1)+'" y="'+(H-5)+'" text-anchor="'+(e.x===0?'start':e.x===1?'end':'middle')+'" fill="var(--mu)">'+e.t+'</text>'});
  return svg+'</svg>'}
+function riquadroFase(f){var id='cr-f-'+f.id;if(!document.getElementById(id)){var d=document.createElement('div');d.className='card flat';d.id=id;d.style.padding='10px 12px';d.style.marginBottom='10px';
+  d.innerHTML='<div class="row wrap" style="gap:8px;align-items:baseline"><b>'+f.titolo+'</b><span class="small muted" id="'+id+'-u"></span></div>'+(f.nota?'<div class="small muted" style="margin:2px 0 6px">'+f.nota+'</div>':'')
+   +'<div style="display:flex;gap:12px;align-items:flex-start;margin-top:6px"><div id="'+id+'-l" style="flex:0 0 170px;font-size:12px"></div><div id="'+id+'-g" style="flex:1 1 auto;min-width:0"></div></div>';
+  el('cr-fasi').appendChild(d)}return id}
 function storia(){fetch('/goocr/claude/macchina/storia.json?intervallo='+STORIA_INT,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){
- var p=d.punti||[];var fine=Date.now()/1000,da=p.length?Math.min(p[0].t,fine-60):fine-3600;if(STORIA_INT==='1h')da=fine-3600;
- if(!p.length){el('cr-storia').innerHTML='<div class="muted small">Nessun campione ancora nell\'intervallo.</div>';el('cr-storia-p').innerHTML='';el('cr-storia-l').textContent='';return}
- el('cr-storia').innerHTML=grafico('',p,STORIA_SERIE_MAC,100,'%',da,fine);
- var mx=Math.max(10,Math.ceil(Math.max.apply(null,p.map(function(q){return Math.max(q.tra||0,q.seg||0)}))*1.2));
- el('cr-storia-p').innerHTML=grafico('',p,[['tra','#1a73e8'],['seg','#b06000']],mx,'/min',da,fine);
- var ult=p[p.length-1];el('cr-storia-l').textContent='ultimo campione '+new Date(ult.t*1000).toLocaleString('it-IT')+(ult.tra!=null?' · '+ult.tra+' trascritte/min':'')+(ult.gpu==null?' · GPU non letta':' · GPU '+ult.gpu+'%')})}
-var STORIA_SERIE_MAC=[['cpu','#2e6fbf'],['ram','#27ae60'],['gpu','#8e44ad'],['vram','#e67e22']];
+ var p=d.punti||[],fine=Date.now()/1000,da=p.length?Math.min(p[0].t,fine-60):fine-3600;if(STORIA_INT==='1h')da=fine-3600;
+ FASI_GRAFICI.forEach(function(f){var id=riquadroFase(f),ult=p[p.length-1]||{};
+  var legenda=f.serie.map(function(s){var v=s.calc?(ult.tra!=null||ult.seg!=null||ult.cpu!=null?s.calc(ult):null):ult[s.k];
+    return '<div style="display:flex;align-items:center;gap:6px;margin:3px 0"><i style="display:inline-block;width:14px;height:4px;border-radius:2px;background:'+s.c+'"></i><span>'+s.n+'</span><span class="num muted" style="margin-left:auto;padding-left:8px">'+(v==null?'—':(+v).toFixed(f.max?0:1)+(f.unita==='%'?'%':''))+'</span></div>'}).join('');
+  el(id+'-l').innerHTML=legenda;
+  el(id+'-u').textContent=f.unita==='%'?'':'pagine '+f.unita.replace('/','')+' · ultimo campione '+(ult.t?new Date(ult.t*1000).toLocaleTimeString('it-IT'):'—');
+  if(!p.length){el(id+'-g').innerHTML='<div class="muted small">Nessun campione ancora.</div>';return}
+  var max=f.max||Math.max(10,Math.ceil(Math.max.apply(null,p.map(function(q){return Math.max.apply(null,f.serie.map(function(s){var v=s.calc?s.calc(q):q[s.k];return v==null?0:v}))}))*1.25));
+  el(id+'-g').innerHTML=disegnaGrafico(p,f.serie,max,f.unita==='%'?'%':'',da,fine)});
+ })}
 el('cr-storia-r').onchange=function(){STORIA_INT=this.value;storia()};
 storia();setInterval(storia,30000);
 el('riav').onclick=function(){if(!confirm('Riavviare tutti i servizi di elParet? I lavori in corso si fermano.'))return;

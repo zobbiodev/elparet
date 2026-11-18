@@ -132,6 +132,11 @@ class MisuraMacchina(models.Model):
     vram = models.FloatField(null=True, blank=True)
     pag_tra = models.IntegerField(null=True, blank=True)     # pagine trascritte nell'ultimo minuto
     pag_seg = models.IntegerField(null=True, blank=True)     # pagine segmentate nell'ultimo minuto
+    pag_seg_gpu = models.IntegerField(null=True, blank=True)  # ...di cui sulla GPU (dispositivo reale)
+    pag_tra_gpu = models.IntegerField(null=True, blank=True)  # trascritte nell'ultimo minuto sulla GPU
+    pag_conv = models.IntegerField(null=True, blank=True)     # convertite (immagine) nell'ultimo minuto
+    pag_pul = models.IntegerField(null=True, blank=True)      # pulite
+    pag_ind = models.IntegerField(null=True, blank=True)      # indicizzate
 
     class Meta:
         ordering = ['quando']
