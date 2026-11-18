@@ -271,7 +271,7 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 ## Grafici macchina e pagine al minuto (18/11/2026) — fatto
 - Storico permanente in `MisuraMacchina` (migrazione 0017): un campione ogni 30 s dal worker GPU con CPU, RAM, GPU, memoria GPU, trascritte e segmentate al minuto.
   Non c'è più un limite di 6 ore. `storia.json?intervallo=1h|6h|24h|7g|1m|tutto` fa la media per blocchi (30 s, 5 min, 30 min, 1 h, 1 giorno).
-- In Lavori, card «Macchina e produzione»: due grafici (macchina %, pagine al minuto), asse con data e ora.
+- In Lavori: un riquadro per la macchina e uno per ogni fase automatica (conversione, segmentazione, pulizia, trascrizione, indicizzazione). Legenda a sinistra con colore, nome e ultimo valore. Segmentazione e trascrizione: pagine al minuto divise per dispositivo reale (GPU e CPU) con linee separate, perché non lavorano mai insieme. Asse con data e ora.
 - Lo zero della GPU in quel momento era reale: `nvidia-smi` nel worker risponde. Il grafico mostra la linea spezzata quando manca il dato.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
