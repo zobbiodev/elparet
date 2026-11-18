@@ -310,6 +310,7 @@
         (st.presenti || []).forEach(k => { ho[k] = 1; });
       }
       let tPrec = Date.now();
+      const saltate = [];
       for (let n = da; n <= a; n++) {
         if (invio && ho[n]) { r.fatte = n - da + 1; continue; }
         const svc = tele[n - 1].images[0].resource.service['@id'];
@@ -333,10 +334,22 @@
             img = dati;
           } catch (err) {
             if (/^risposta non valida/.test(err.message)) pausaPag = Math.min(8000, pausaPag + 1000);   // il portale è in affanno: si rallenta per il resto della sessione
-            if (t === 4) throw new Error('pagina ' + n + ': ' + err.message);
+            if (t === 4) { r.msg.textContent = 'pagina ' + n + ' non disponibile sul portale: la salto e continuo'; break; }
             r.msg.textContent = 'pagina ' + n + ': ' + err.message + ' · riprovo ' + t + '/4 tra ' + (8 * t) + ' s';
             await pausa(8000 * t);
           }
+        }
+        if (!img) {
+          // pagina che il portale non restituisce dopo 4 tentativi: non blocca il registro. Si segnala a elParet, che completa lo zip senza di lei.
+          saltate.push(n);
+          r.saltate = saltate.slice();
+          if (invio) {
+            const ack = await chiedi({ tipo: 'salta', ark: r.ark, nome, tot: tele.length, n }, null, 30000);
+            if (!ack.ok) throw new Error(ack.errore || 'elParet non risponde');
+          }
+          r.fatte = n - da + 1;
+          r.msg.textContent = 'pagina ' + n + ' saltata (non disponibile sul portale) · continuo';
+          continue;
         }
         if (invio) {
           const meta = JSON.stringify(r.meta || { archivio: '', fondo: r.fondo, segnatura: r.seg, comune: r.localita || '', ark: r.ark, link: location.origin + '/ark:/12657/' + r.ark });
@@ -367,7 +380,7 @@
       fatti[r.ark] = { data: oggi(), pagine: da + '-' + a, file, registro: r.tit, fondo: r.fondo, segnatura: r.seg };
       salva(); conta();
       r.stato = 'fatto';
-      r.msg.textContent = invio ? 'in elParet: ' + file + ' · ' + (byte / 1048576).toFixed(1) + ' MB' : 'fatto: ' + pagine.length + ' pag, ' + (byte / 1048576).toFixed(1) + ' MB';
+      r.msg.textContent = (invio ? 'in elParet: ' + file : 'fatto: ' + pagine.length + ' pag') + ' · ' + (byte / 1048576).toFixed(1) + ' MB' + (saltate.length ? ' · pagine saltate: ' + saltate.join(', ') : '');
     } catch (err) {
       r.msg.className = 'e';
       if (pagine.length) {

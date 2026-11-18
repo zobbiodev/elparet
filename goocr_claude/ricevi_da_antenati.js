@@ -53,6 +53,17 @@
         if (!rc.ok) throw new Error('elParet ha risposto ' + rc.status);
         tot.conteggi = (tot.conteggi || 0) + 1; stato('Pagine lette: ' + tot.conteggi + ' registri'); rispondi({ ok: true }); return;
       }
+      if (m.tipo === 'salta') {       // pagina che il portale non restituisce: elParet la segna e completa il registro senza di lei
+        var fd = new FormData();
+        ['ark', 'nome', 'tot', 'n'].forEach(function (k) { fd.append(k, m[k]); });
+        fd.append('salta', '1');
+        var rs = await fetch(BASE + 'pagina.json', { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRFToken': csrf() }, body: fd });
+        var js = {}; try { js = await rs.json(); } catch (e) { /* non JSON */ }
+        if (!rs.ok) throw new Error('elParet ha rifiutato la segnalazione: ' + (js.errore || rs.status));
+        scrivi('↷ ' + m.nome + ': pagina ' + m.n + ' saltata (non disponibile sul portale)');
+        if (js.zip) { tot.registri++; scrivi('✓ ' + js.zip + (js.saltate && js.saltate.length ? ' · pagine saltate: ' + js.saltate.join(', ') : '') + ' → comune «' + (js.progetto || '?') + '»'); riepilogo(); }
+        rispondi({ ok: true, zip: js.zip || '' }); return;
+      }
       if (m.tipo === 'pagina') {
         var r = righe[m.ark] = righe[m.ark] || { nome: m.nome, tot: m.tot, fatte: 0 };
         var j = await serverInvia({ ark: m.ark, nome: m.nome, tot: m.tot, n: m.n, meta: m.meta || '' }, m.buffer);

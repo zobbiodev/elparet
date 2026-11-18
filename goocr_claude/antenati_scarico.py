@@ -8,6 +8,7 @@ compone lo zip con il nome che il lotto riconosce (<registro>_pag1-N.zip) e si s
 segnatura e link del registro (il lotto lo legge per i metadati). Si riprende da dove si era arrivati: stato_registro dice quali pagine ci sono già.
 Nessun dato lascia elParet: le immagini vanno dal portale al browser e dal browser al server dell'utente."""
 import json
+import logging
 import os
 import re
 import shutil
@@ -58,9 +59,17 @@ def _gia(user, cart, nome, tot):
 
 
 def _presenti(parti, nome):
+    """Pagine già a posto: scaricate (jpg) oppure saltate perché il portale non le dà (marcatore .salta)."""
     if not os.path.isdir(parti):
         return []
-    rx = re.compile(re.escape(nome) + r'_pag(\d+)\.jpg$')
+    rx = re.compile(re.escape(nome) + r'_pag(\d+)\.(jpg|salta)$')
+    return sorted({int(m.group(1)) for m in (rx.match(f) for f in os.listdir(parti)) if m})
+
+
+def _saltate(parti, nome):
+    if not os.path.isdir(parti):
+        return []
+    rx = re.compile(re.escape(nome) + r'_pag(\d+)\.salta$')
     return sorted(int(m.group(1)) for m in (rx.match(f) for f in os.listdir(parti)) if m)
 
 
@@ -78,7 +87,8 @@ def stato_registro(request):
 
 @login_required
 def pagina(request):
-    """Riceve una pagina (JPEG). Alla pagina che completa il registro compone lo zip nel lotto."""
+    """Riceve una pagina (JPEG), oppure la segnalazione di una pagina che il portale non dà (salta=1). Alla pagina che completa
+    il registro compone il registro nel lotto: le pagine saltate restano fuori e sono scritte nei metadati."""
     if request.method != 'POST':
         raise Http404
     try:
@@ -88,29 +98,32 @@ def pagina(request):
             raise ValueError('pagina fuori dal registro')
     except (TypeError, ValueError) as e:
         return JsonResponse({'errore': str(e) or 'dati non validi'}, status=400)
-    f = request.FILES.get('file')
-    if f is None or f.size > MAX_BYTE:
-        return JsonResponse({'errore': 'immagine mancante o troppo grande'}, status=400)
-    dati = f.read()
-    if not dati.startswith(b'\xff\xd8'):
-        import logging
-        inizio = re.sub(rb'[^\x20-\x7e]+', b' ', dati[:80]).decode('ascii', 'replace').strip()
-        logging.getLogger('goocr').warning('goocr: pagina %s del registro %s rifiutata: %d byte, inizio %r', n, ark, len(dati), inizio)
-        return JsonResponse({'errore': f'non è un JPEG ({len(dati)} byte' + (f', inizia con «{inizio}»' if inizio else '') + ')'}, status=400)
-    if b'\xff\xd9' not in dati[-32:]:                       # fine del JPEG mancante: file troncato
-        return JsonResponse({'errore': f'JPEG troncato ({len(dati)} byte, manca la fine del file)'}, status=400)
     cart = _cartella(request.user)
     pronto = _gia(request.user, cart, nome, tot)
     if pronto:
         return JsonResponse({'zip': pronto, 'presenti': tot})
     parti = os.path.join(cart, DIR_PARTI, ark)
     os.makedirs(parti, exist_ok=True)
-    percorso = os.path.join(parti, _nome_pag(nome, n))
-    with open(percorso + '.part', 'wb') as out:
-        out.write(dati)
-    os.replace(percorso + '.part', percorso)
+    if request.POST.get('salta'):
+        open(os.path.join(parti, f'{nome}_pag{n:03d}.salta'), 'w').close()
+        logging.getLogger('goocr').warning('goocr: pagina %s del registro %s saltata: il portale non la restituisce', n, ark)
+    else:
+        f = request.FILES.get('file')
+        if f is None or f.size > MAX_BYTE:
+            return JsonResponse({'errore': 'immagine mancante o troppo grande'}, status=400)
+        dati = f.read()
+        if not dati.startswith(b'\xff\xd8'):
+            inizio = re.sub(rb'[^\x20-\x7e]+', b' ', dati[:80]).decode('ascii', 'replace').strip()
+            logging.getLogger('goocr').warning('goocr: pagina %s del registro %s rifiutata: %d byte, inizio %r', n, ark, len(dati), inizio)
+            return JsonResponse({'errore': f'non è un JPEG ({len(dati)} byte' + (f', inizia con «{inizio}»' if inizio else '') + ')'}, status=400)
+        if b'\xff\xd9' not in dati[-32:]:
+            return JsonResponse({'errore': f'JPEG troncato ({len(dati)} byte, manca la fine del file)'}, status=400)
+        percorso = os.path.join(parti, _nome_pag(nome, n))
+        with open(percorso + '.part', 'wb') as out:
+            out.write(dati)
+        os.replace(percorso + '.part', percorso)
     presenti = _presenti(parti, nome)
-    if len(set(presenti)) < tot:
+    if len(presenti) < tot:
         return JsonResponse({'zip': '', 'presenti': len(presenti)})
     # registro completo: la cartella di pagine diventa il registro da importare (niente zip), con accanto il .json dei metadati e del comune
     from . import antenati_import
@@ -121,15 +134,26 @@ def pagina(request):
         meta = json.loads(request.POST.get('meta') or '{}')
     except ValueError:
         meta = {}
+    saltate = _saltate(parti, nome)
     meta = {k: str(meta.get(k) or '')[:300] for k in ('archivio', 'fondo', 'segnatura', 'ark', 'link', 'comune') if meta.get(k)}
+    if saltate:
+        meta['pagine_saltate'] = ', '.join(str(x) for x in saltate)
     o = RegistroAntenati.objects.filter(ark=ark).first()
     localita = (o.localita if o else '') or meta.get('comune', '')
     meta['progetto'] = antenati_import.progetto_per(request.user, localita, nome.split('_')[0])
+    for m in glob_marcatori(parti, nome):
+        os.remove(m)
     with open(finale + '.json', 'w', encoding='utf-8') as m:
         json.dump(meta, m, ensure_ascii=False)
-    os.replace(parti, finale)                                 # rinomina atomica: il lotto non vede mai una cartella a metà
+    os.replace(parti, finale)
     if o:
-        o.tot_pagine = tot                                    # il manifest ha dato il numero esatto di pagine
+        o.tot_pagine = tot
         o.save(update_fields=['tot_pagine'])
     importazione = antenati_import.avvia_se_serve(request.user)
-    return JsonResponse({'zip': nome_reg, 'presenti': tot, 'progetto': meta['progetto'], 'importazione': importazione})
+    return JsonResponse({'zip': nome_reg, 'presenti': tot, 'saltate': saltate, 'progetto': meta['progetto'], 'importazione': importazione})
+
+
+def glob_marcatori(parti, nome):
+    if not os.path.isdir(parti):
+        return []
+    return [os.path.join(parti, f) for f in os.listdir(parti) if f.startswith(nome + '_pag') and f.endswith('.salta')]
