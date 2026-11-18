@@ -283,6 +283,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   La modalità viene dal campione (`MisuraMacchina.modi`), mediata per blocco: `mod_rete` e `mod_tra` nei punti dello storico (intervalli fino a 7 giorni).
 - Torta «Tempo medio per fase» in fondo: secondi per pagina dalla stima di Prestazioni (rete, vettorizzazione, pulizia, trascrizione, indicizzazione), ordinate per dimensione.
   Calcolata nel cruscotto (worker low-priority), letta dalla cache.
+## Trascrizione vuota del modello SaleMarasino 1738-1816 Battesimi (18/11/2026) — diagnosi
+- Test con il CLI di Kraken 7.0.1 nel worker live, stessa pagina (`documents/293/IMG_2182.jpg`): il modello id 8 (1738-1816 Battesimi) produce 0 righe di testo;
+  il modello v4 produce 197 righe leggibili. Il modello 8 non è utilizzabile.
+- Nel database il modello 8 ha `training_epoch = 10` e `training_accuracy = 0.0`: l'addestramento non ha imparato. Il modello 14 (Oracolo) ha accuratezza 0.0 come il 8.
+- Il layer 593 non è stato toccato. Non cancellare né rigenerare senza decisione: prima scegliere il modello da usare per il registro.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
