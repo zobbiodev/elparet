@@ -300,7 +300,9 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Cancellato il modello 86 «SaleMarasino-Morti-Oracolo2» (accuratezza 0.0, nessun lavoro in corso o in coda che lo usasse). I lavori storici restano (SET_NULL).
 - Addestrato ORACOLI_V1 su le pagine lette dall'Oracolo: 173 pagine, 156 per l'addestramento e 17 tenute da parte per la prova (una ogni dieci).
   Avviato con `lancia_addestramento(...)`, da zero (nessun modello di partenza). Lo segue «Lavori in corso».
-- Da fare: quando finisce, verificare l'accuratezza; poi segmentare e trascrivere tutti i comuni con ORACOLI_V1.
+- **Completato**: ORACOLI_V1 (id 87) con 38 epoche e accuratezza 0.714.
+- **Avviato** il recupero di tutti i comuni con ORACOLI_V1 (segmentazione e trascrizione). Segue il registro del lotto e «Lavori in corso».
+- Il recupero di Concesio con v5 è stato fermato prima della trascrizione.
 - Il recupero di Concesio avviato prima usa ancora SaleMarasino-v5 per la trascrizione: la segmentazione va bene, la trascrizione con v5 non serve più.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
