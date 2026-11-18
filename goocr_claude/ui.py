@@ -106,7 +106,7 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 .foot{display:flex;gap:var(--g);align-items:center;padding:2px var(--px);font-size:var(--fs2);color:var(--mu);border-top:1px solid var(--ln);background:var(--surf);position:fixed;left:0;right:0;bottom:0;z-index:25}
 .app{padding-bottom:calc(var(--fs2) + 10px)}
 .app thead th{position:sticky;top:0;z-index:2}
-.eltab{overflow:auto;overscroll-behavior:contain}
+.eltab{overflow:auto;overscroll-behavior:auto}
 .eltab td.fz{position:sticky;z-index:1;background:var(--surf)}.eltab tbody>tr:nth-child(even)>td.fz{background:var(--zb)}
 .eltab tfoot td{position:sticky;bottom:0;z-index:2;background:var(--surf);font-weight:600;border-top:2px solid var(--ol);white-space:nowrap}.eltab tfoot td.fz{z-index:4}
 .eltab tr.sel>td.fz{background:var(--pc)}.eltab th.fz{position:sticky;z-index:3}
