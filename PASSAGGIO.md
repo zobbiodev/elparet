@@ -296,6 +296,12 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Modifica: il preferito legge il portale con `credentials: 'omit'` (`portale()` in `scarica_registri_antenati.js`): il browser non salva né invia i cookie del portale.
   Se il portale risponde 403 (Cloudflare, `cf_clearance`), riprova una volta con i cookie. **Non provato sul portale vero.**
 - Il banco di prova `prova2.js` dà 3 errori anche con la versione precedente del preferito: il problema è nel banco (mock delle immagini), non nella modifica. Da sistemare.
+## Modello ORACOLI_V1 (18/11/2026) — addestramento avviato
+- Cancellato il modello 86 «SaleMarasino-Morti-Oracolo2» (accuratezza 0.0, nessun lavoro in corso o in coda che lo usasse). I lavori storici restano (SET_NULL).
+- Addestrato ORACOLI_V1 su le pagine lette dall'Oracolo: 173 pagine, 156 per l'addestramento e 17 tenute da parte per la prova (una ogni dieci).
+  Avviato con `lancia_addestramento(...)`, da zero (nessun modello di partenza). Lo segue «Lavori in corso».
+- Da fare: quando finisce, verificare l'accuratezza; poi segmentare e trascrivere tutti i comuni con ORACOLI_V1.
+- Il recupero di Concesio avviato prima usa ancora SaleMarasino-v5 per la trascrizione: la segmentazione va bene, la trascrizione con v5 non serve più.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
