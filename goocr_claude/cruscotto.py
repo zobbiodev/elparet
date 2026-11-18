@@ -243,9 +243,9 @@ def pagina(request):
         '<div class="row wrap small" id="cr-macchina" style="gap:16px"></div>'
         # tre riquadri: adesso, in coda (quanto manca), fatto
         '<div class="row wrap" style="align-items:stretch;gap:12px">'
-        '<div class="card flat" style="flex:1 1 320px;padding:10px 12px"><h2 class="cr-h">Adesso</h2><div id="cr-adesso"></div></div>'
-        '<div class="card flat" style="flex:1 1 320px;padding:10px 12px"><h2 class="cr-h">Quanto manca</h2><div id="cr-coda"></div></div>'
-        '<div class="card flat" style="flex:1 1 320px;padding:10px 12px"><h2 class="cr-h">Fatto</h2><div id="cr-fatto"></div></div>'
+        '<div class="cr-tre"><div class="card flat cr-adesso" style="padding:10px 12px"><h2 class="cr-h">Adesso</h2><div id="cr-adesso"></div></div>'
+        '<div class="card flat" style="padding:10px 12px"><h2 class="cr-h">Quanto manca</h2><div id="cr-coda"></div></div>'
+        '<div class="card flat" style="padding:10px 12px"><h2 class="cr-h">Fatto</h2><div id="cr-fatto"></div></div></div>'
         '</div>'
         '<h2 class="cr-h">Per comune</h2><div class="small muted">Fine stimata: posizione dell\'ultimo lavoro del comune nella coda, al ritmo misurato di trascrizione.</div>'
         '<div class="card flat" id="cr-comuni"></div>'
@@ -260,7 +260,7 @@ def pagina(request):
         '.cr-riga{display:flex;gap:10px;align-items:center;padding:3px 0;border-top:1px solid var(--sel)}.cr-riga:first-child{border-top:0}'
         '.cr-st{display:inline-block;min-width:8px;height:8px;border-radius:4px;background:var(--p)}.cr-st.sosp{background:#d93025}'
         '.cr-bar{height:8px;background:var(--sel);border-radius:4px;overflow:hidden;flex:1 1 80px}.cr-bar div{height:8px;background:var(--p)}'
-        '.cr-ok{color:#1e8e3e}.cr-err{color:#d93025}</style>')
+        '.cr-ok{color:#1e8e3e}.cr-err{color:#d93025}''.cr-tre{display:grid;grid-template-columns:minmax(440px,1.5fr) minmax(260px,1fr) minmax(260px,1fr);gap:12px;align-items:start}''.cr-adesso .cr-riga>span{white-space:nowrap}.cr-adesso .cr-riga>.grow{white-space:nowrap;min-width:0;flex:1 1 0}''@media (max-width:1000px){.cr-tre{grid-template-columns:1fr 1fr}.cr-adesso{grid-column:1 / -1}}''@media (max-width:640px){.cr-tre{grid-template-columns:1fr}}</style>')
     return guscio(request, 'Lavori', 'lavori', corpo, JS)
 
 
@@ -277,7 +277,7 @@ var COMUNI=[{k:'comune',n:'Comune',cls:'b'},{k:'stato',n:'Stato'},{k:'registri',
  {k:'segm',n:'Segmentate',cls:'num'},{k:'tras',n:'Trascritte',cls:'num'},{k:'ind',n:'Indicizzate',cls:'num'},{k:'corr',n:'Corrette a mano',cls:'num'},
  {k:'in_corso',n:'In corso',cls:'num'},{k:'in_coda',n:'In coda',cls:'num'},{k:'fatti_24',n:'Fatte 24 h',cls:'num'},{k:'posizione',n:'Posizione in coda',cls:'num'},{k:'fine',n:'Fine stimata'}];
 var ERRORI=[{k:'tipo',n:'Lavoro'},{k:'n',n:'Quanti',cls:'num'},{k:'messaggio',n:'Messaggio',cls:'b'},{k:'comuni',n:'Comuni'},{k:'ultimo',n:'Ultimo',tipo:'data'}];
-var ULTIMI=[{k:'quando',n:'Quando',tipo:'data'},{k:'tipo',n:'Lavoro'},{k:'esito',n:'Esito'},{k:'comune',n:'Comune'},{k:'registro',n:'Registro'},{k:'pagina',n:'Pag.',cls:'num'},{k:'durata',n:'Durata',cls:'num'},{k:'messaggio',n:'Messaggio',cls:'muted'}];
+var ULTIMI=[{k:'quando',n:'Quando',tipo:'data'},{k:'tipo',n:'Lavoro'},{k:'esito',n:'Esito',html:function(r){return r.esito}},{k:'comune',n:'Comune'},{k:'registro',n:'Registro'},{k:'pagina',n:'Pag.',cls:'num'},{k:'durata',n:'Durata',cls:'num'},{k:'messaggio',n:'Messaggio',cls:'muted'}];
 var INDICE=[{k:'inizio',n:'Inizio',tipo:'data'},{k:'registro',n:'Registro',cls:'b'},{k:'esito',n:'Esito'},{k:'creati',n:'Eventi',cls:'num'},{k:'manuali',n:'A mano',cls:'num'},{k:'rimossi',n:'Rimossi',cls:'num'},{k:'fine',n:'Fine',tipo:'data'}];
 var tComuni=new ElTab(el('cr-comuni'),{cols:COMUNI,ordina:'comune',clic:function(){},pie:function(r){var s=function(k){return r.reduce(function(a,x){return a+(x[k]||0)},0)};var pg=s('pagine');
  return {comune:'<b>Totale</b>',registri:'<b>'+num(s('registri'))+'</b>',pagine:'<b>'+num(pg)+'</b>',segm:'<b>'+pct(s('_s'),pg)+'%</b>',tras:'<b>'+pct(s('_t'),pg)+'%</b>',ind:'<b>'+pct(s('_i'),pg)+'%</b>',corr:'<b>'+num(s('_c'))+'</b>',in_corso:'<b>'+num(s('in_corso'))+'</b>',in_coda:'<b>'+num(s('in_coda'))+'</b>',fatti_24:'<b>'+num(s('fatti_24'))+'</b>'}}});
@@ -295,7 +295,7 @@ function macchina(m){if(!m||!m.quando){el('cr-macchina').innerHTML='';return}var
  var ram=Math.round(m.ram_percento),col=ram>88?'cr-err':'';
  el('cr-macchina').innerHTML=r('CPU',Math.round(m.cpu)+'% di '+m.core)+r('carico',m.carico.join(' · '))+'<span class="'+col+'">'+r('RAM',m.ram_usata_mb+'/'+m.ram_totale_mb+' MB ('+ram+'%)')+'</span>'+r('swap',m.swap_usata_mb+' MB')+g}
 function adesso(d){var a=d.adesso||[];if(!a.length){el('cr-adesso').innerHTML='<div class="muted">niente in corso</div>';return}
- el('cr-adesso').innerHTML=a.map(function(x){return '<div class="cr-riga"><span class="cr-st'+(x.sospeso?' sosp':'')+'" title="'+(x.sospeso?'in corso da oltre un\'ora: sospeso?':'')+'"></span><span style="min-width:92px">'+esc(x.tipo)+'</span><span class="b" style="min-width:90px">'+esc(x.comune)+'</span><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.registro)+'">'+esc(x.registro)+' · p. '+x.pagina+'</span><span class="num muted small">'+durata(x.da_secondi)+'</span></div>'}).join('')}
+ el('cr-adesso').innerHTML=a.map(function(x){return '<div class="cr-riga"><span class="cr-st'+(x.sospeso?' sosp':'')+'" title="'+(x.sospeso?'in corso da oltre un\'ora: sospeso?':'')+'"></span><span style="min-width:92px">'+esc(x.tipo)+'</span><span class="b" style="min-width:110px;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.comune)+'">'+esc(x.comune)+'</span><span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+esc(x.registro)+'">'+esc(x.registro)+' · p. '+x.pagina+'</span><span class="num muted small">'+durata(x.da_secondi)+'</span></div>'}).join('')}
 function coda(d){var t=d.tipi||[];var mx=Math.max.apply(null,t.map(function(x){return x.in_coda}).concat([1]));
  var h=t.map(function(x){return '<div class="cr-riga"><span style="min-width:92px">'+esc(x.tipo)+'</span><div class="cr-bar"><div style="width:'+pct(x.in_coda,mx)+'%"></div></div><span class="num" style="min-width:60px"><b>'+num(x.in_coda)+'</b></span><span class="muted small" style="min-width:150px">'+(x.in_coda?(x.al_minuto?x.al_minuto.toLocaleString('it-IT',{maximumFractionDigits:1})+'/min · fine '+fine(x.eta_secondi):'ritmo ignoto'):'—')+'</span></div>'}).join('');
  var c=d.code||{};h+='<div class="small muted" style="margin-top:6px">Code Redis: '+Object.keys(c).map(function(k){return k+' '+num(c[k])}).join(' · ')+'</div>';

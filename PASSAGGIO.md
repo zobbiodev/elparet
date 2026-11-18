@@ -264,6 +264,10 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Da fare: verifica visiva della pagina da parte del proprietario (non ho potuto aprirla autenticata); dopo la prima raccolta grande
   controllare tempi del Catalogo (limite 2.000 righe, filtro «stato» legge fino a 200.000 righe).
 
+## Pagina Lavori: impaginazione (18/11/2026, screenshot del Lavori con dati veri) — fatto
+- «Ultimi lavori finiti»: la colonna Esito mostrava l'HTML grezzo: ora è una colonna con `html`.
+- «Adesso»: durata sempre su una riga, comune troncato con i puntini (non invadeva il registro). Le tre schede in alto ora sono una griglia (Adesso più larga).
+- Ancora da fare: su telefono (400 px) la barra laterale resta fissa e la pagina esce a destra (guscio comune, `ui.py`). E la rotellina sulle tabelle: ElTab limita l'altezza di ogni tabella alla finestra, quindi la rotellina scorre prima la tabella e poi la pagina. Decidere se togliere il limite nelle pagine lunghe.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
