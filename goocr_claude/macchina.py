@@ -131,7 +131,7 @@ def storia_json(request):
     if intervallo in ('1h', '6h', '24h', '7g'):
         gruppi = {}
         colonne = [CAMPI_DB[c] for c in CAMPI_STORIA]
-        for riga in qs.values_list('quando', *colonne).iterator(chunk_size=5000):
+        for riga in qs.values_list('quando', *colonne, 'modi').iterator(chunk_size=5000):
             t = int(riga[0].timestamp()) // b * b
             gruppi.setdefault(t, []).append(riga[1:])
         for t in sorted(gruppi):
@@ -140,6 +140,9 @@ def storia_json(request):
             for i, c in enumerate(CAMPI_STORIA):
                 x = [r[i] for r in v if r[i] is not None]
                 pt[c] = round(sum(x) / len(x), 2) if x else None
+            ultimo = v[-1][-1] or {}                       # modalità impostata all'ultimo campione del blocco
+            pt['mod_rete'] = (ultimo.get('rete') or {}).get('modo')
+            pt['mod_tra'] = (ultimo.get('tra') or {}).get('modo')
             punti.append(pt)
     else:
         trunc = TruncHour if intervallo == '1m' else TruncDay
