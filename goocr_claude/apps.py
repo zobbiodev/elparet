@@ -64,6 +64,8 @@ class GoocrClaudeConfig(AppConfig):
                     path('interesse/campagna.json', interesse.interesse_campagna),
                     path('statistiche/', statistiche.statistiche, name='elparet-statistiche'),
                     path('statistiche/dati.json', statistiche.statistiche_dati),
+                    path('statistiche/cognomi/', statistiche.pulizia_cognomi),
+                    path('statistiche/cognomi.json', statistiche.pulizia_cognomi_json),
                     path('lotto/', lotto.lotto, name='elparet-lotto'),
                     path('lotto/carica.json', lotto.lotto_carica),
                     path('lotto/avvia.json', lotto.lotto_avvia),

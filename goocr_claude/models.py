@@ -158,6 +158,15 @@ class CambioModo(models.Model):
         ordering = ['quando']
 
 
+class CognomeEscluso(models.Model):
+    """Un «cognome» che in realtà è una lettura sbagliata (articolo, parola comune, frammento): non entra nelle statistiche.
+    Si toglie dall'elenco per riammetterlo. Non modifica le persone: il dato resta com'è nell'archivio."""
+    cognome = models.CharField(max_length=200, unique=True)
+    motivo = models.CharField(max_length=200, blank=True)
+    utente = models.CharField(max_length=150, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+
+
 class ImportAntenati(models.Model):
     """Un caricamento dell'elenco dei registri di Antenati (raccolto dal browser, da file o incollato)."""
     utente = models.CharField(max_length=150, blank=True)
