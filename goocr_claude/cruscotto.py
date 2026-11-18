@@ -260,7 +260,8 @@ def pagina(request):
         '.cr-riga{display:flex;gap:10px;align-items:center;padding:3px 0;border-top:1px solid var(--sel)}.cr-riga:first-child{border-top:0}'
         '.cr-st{display:inline-block;min-width:8px;height:8px;border-radius:4px;background:var(--p)}.cr-st.sosp{background:#d93025}'
         '.cr-bar{height:8px;background:var(--sel);border-radius:4px;overflow:hidden;flex:1 1 80px}.cr-bar div{height:8px;background:var(--p)}'
-        '.cr-ok{color:#1e8e3e}.cr-err{color:#d93025}''.cr-tre{display:grid;grid-template-columns:minmax(440px,1.5fr) minmax(260px,1fr) minmax(260px,1fr);gap:12px;align-items:start}''.cr-adesso .cr-riga>span{white-space:nowrap}.cr-adesso .cr-riga>.grow{white-space:nowrap;min-width:0;flex:1 1 0}''@media (max-width:1000px){.cr-tre{grid-template-columns:1fr 1fr}.cr-adesso{grid-column:1 / -1}}''@media (max-width:640px){.cr-tre{grid-template-columns:1fr}}</style>')
+        '.cr-ok{color:#1e8e3e}.cr-err{color:#d93025}''.cr-tre{display:grid;grid-template-columns:minmax(440px,1.5fr) minmax(260px,1fr) minmax(260px,1fr);gap:12px;align-items:start}''.cr-adesso .cr-riga>span{white-space:nowrap}.cr-adesso .cr-riga>.grow{white-space:nowrap;min-width:0;flex:1 1 0}'
+ "'.cr-tre>.card{min-width:0}.cr-adesso{overflow-x:auto}.cr-adesso .cr-riga{min-width:max-content}'"'@media (max-width:1000px){.cr-tre{grid-template-columns:1fr 1fr}.cr-adesso{grid-column:1 / -1}}''@media (max-width:640px){.cr-tre{grid-template-columns:1fr}}</style>')
     return guscio(request, 'Lavori', 'lavori', corpo, JS)
 
 
