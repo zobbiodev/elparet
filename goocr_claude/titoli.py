@@ -218,8 +218,10 @@ def _json_titoli(request):
     for t in TitoloFirma.objects.order_by('-occorrenze'):
         es = _j.loads(t.esempi or '[]')
         riga_ex = es[0] if es else {}
+        linee = es[0].get('righe', []) if es else []
         righe.append({'id': t.pk, 'parola': t.parola, 'titolo': t.titolo or '—', 'stato': t.stato, 'occorrenze': t.occorrenze,
-                      'confidenza': round(t.confidenza or 0, 1), 'registro': t.primo_registro,
+                      'confidenza': round((t.confidenza or 0) * 100), 'registro': t.primo_registro,
+                      'testo': ' / '.join(x.get('testo', '') for x in linee),
                       'linee': (es[0].get('righe', []) if es else []), 'letto': len(es), 'firmatario': (es[0].get('firmatario', '') if es else '')})
     righe.sort(key=lambda r: (r['stato'] == 'scartato', r['stato'] == 'approvato', -r['occorrenze']))
     return JsonResponse({'righe': righe})
@@ -259,7 +261,7 @@ def pagina(request):
     return '<span style="display:inline-block;padding:2px 9px;border-radius:10px;font-weight:700;font-size:11px;white-space:nowrap;background:'+m[0]+';color:'+m[1]+'">'+m[2]+'</span>';
   }
   function fraseHtml(r){
-    return '<span style="white-space:nowrap"><input class="tt-in" data-id="'+r.id+'" value="'+ELP.esc(r.parola)+'" style="width:280px"> '
+    return '<span style="white-space:nowrap"><input class="tt-in" data-id="'+r.id+'" value="'+ELP.esc(r.parola)+'" style="width:200px"> '
       + '<button class="btn btn-f btn-s tt-ok" data-ok="'+r.id+'" title="conferma la frase (anche Invio)">&#10003;</button></span>';
   }
   function correggi(id){
