@@ -65,6 +65,8 @@ class GoocrClaudeConfig(AppConfig):
                     path('statistiche/', statistiche.statistiche, name='elparet-statistiche'),
                     path('statistiche/dati.json', statistiche.statistiche_dati),
                     path('statistiche/cognomi/', statistiche.pulizia_cognomi),
+                    path('scrittori/<int:pk>/', __import__('goocr_claude.scrittori_registro', fromlist=['x']).strisce_pagina),
+                    path('scrittori/<int:pk>/strisce.png', __import__('goocr_claude.scrittori_registro', fromlist=['x']).strisce_png),
                     path('statistiche/cognomi.json', statistiche.pulizia_cognomi_json),
                     path('lotto/', lotto.lotto, name='elparet-lotto'),
                     path('lotto/carica.json', lotto.lotto_carica),
