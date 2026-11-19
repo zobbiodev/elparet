@@ -313,6 +313,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Da fare se il carico resta alto: limitare i thread (`OMP_NUM_THREADS`, già nel compose) richiede di ricreare i container worker (riavvio di pochi minuti).
 - **Grafici processi e thread** (Lavori): ogni campione (30 s) registra processi figli e thread di tutti i worker. Il conteggio lo chiede ogni worker con il comando remoto `elparet_threads` (`concorrenza.py`, registrato in `apps.py`). Migrazione 0020.
   Riavviati tutti i worker per registrare il comando: l'ultimo riavvio ha interrotto le trascrizioni in volo del recupero di tutti i comuni.
+## ORACOLI_V1 senza file (19/11/2026) — trascrizioni in errore
+- Il modello 87 ORACOLI_V1 risulta addestrato (38 epoche, 0.714) nel database, ma il file `models/b692d24c/oracoli_v1.safetensors` non esiste su disco (cartella vuota).
+  Ogni trascrizione con quel modello falliva con «is not a regular file».
+- Fermato il recupero di tutti i comuni. Tolte dalle code `live`, `default` e `low-priority` le trascrizioni con il modello 87 (38.603). Backup di tutte le code in `/tmp/code_backup_oracoli.json` (nel worker live).
+- DA DECIDERE: riaddestrare ORACOLI_V1 salvando il file, oppure cancellare il modello 87. Non ripartire il recupero con il modello 87 prima.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
