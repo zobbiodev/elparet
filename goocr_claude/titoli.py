@@ -171,12 +171,13 @@ def _json_titoli(request):
     return JsonResponse({'righe': righe})
 
 
+from django.contrib.auth.decorators import login_required  # noqa: E402
+
+
+@login_required
 def pagina(request):
     """Scheda delle titoli della mano estensore: approvare i candidati, assegnare il titolo, scartarli o riportarli tra i candidati."""
-    from django.http import Http404
     from .ui import guscio
-    if not request.user.is_authenticated:
-        raise Http404
     corpo = (
         '<section class="card" style="max-width:1100px;margin:12px auto;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Titoli della mano estensore</h2>'
@@ -215,8 +216,6 @@ def pagina(request):
     return guscio(request, 'Titoli della mano estensore', 'ind', corpo)
 
 
+@login_required
 def json_titoli(request):
-    from django.http import Http404
-    if not request.user.is_authenticated:
-        raise Http404
     return _json_titoli(request)
