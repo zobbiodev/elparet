@@ -181,42 +181,114 @@ from django.contrib.auth.decorators import login_required  # noqa: E402
 
 @login_required
 def pagina(request):
-    """Scheda delle titoli della mano estensore: approvare i candidati, assegnare il titolo, scartarli o riportarli tra i candidati."""
+    """Scheda dei titoli della mano estensore: approvare, correggere la frase, scartare, riportare tra i candidati."""
     from .ui import guscio
-    corpo = (
-        '<section class="card" style="max-width:1100px;margin:12px auto;padding:var(--py) var(--px)">'
-        '<h2 style="margin:0 0 4px">Titoli della mano estensore</h2>'
-        '<p class="small muted">Le parole candidate vengono dalle firme. Passa il mouse sulla riga per vedere la striscia e ciò che l\'OCR ha letto. Puoi correggere la frase prima di approvarla. '
-        'Un candidato entra nel vocabolario solo quando lo approvi con un titolo. Gli scartati restano in fondo: li puoi riportare tra i candidati.</p>'
-        '<div class="row wrap" style="gap:8px;margin:6px 0"><input id="tt-titolo" placeholder="titolo, es. delegato" style="width:200px">'
-        '<button class="btn btn-f btn-s" id="tt-approva">Approva le righe scelte</button>'
-        '<button class="btn btn-o btn-s" id="tt-scarta">Scarta le righe scelte</button>'
-        '<button class="btn btn-o btn-s" id="tt-ripromuovi">Riporta tra i candidati</button><span class="small muted" id="tt-info"></span></div>'
-        '<div id="tt-popup" style="display:none;position:fixed;z-index:2000;pointer-events:none;background:#fffdf8;border:1px solid #b9ae98;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:6px;max-width:min(720px,90vw)"><img id="tt-popup-img" alt="" style="display:block;max-width:100%;background:#fff"><div id="tt-popup-testo" class="small" style="margin-top:4px"></div></div>'
-        '<div class="card flat" id="tt-tab"></div></section>'
-        '<script>(function(){var tab=null;'
-        'function carica(){fetch("/titoli.json",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(d){'
-        'var cols=ELP.tre([{k:"testo",n:"Lettura OCR",cls:"wr"},{k:"parola",n:"Frase",cls:"b",html:function(r){return "<span style=\'white-space:nowrap\'><input class=\'tt-in\' data-id=\'"+r.id+"\' value=\'"+ELP.esc(r.parola)+"\' style=\'width:240px\'> <button class=\'btn btn-o btn-s\' data-ok=\'"+r.id+"\' title=\'conferma la frase\'>&#10003;</button></span>"}},{k:"occorrenze",n:"Occorrenze",cls:"num"},{k:"confidenza",n:"Conf. OCR",cls:"num"},{k:"registro",n:"Primo registro"},{k:"titolo",n:"Titolo",cls:"b"},{k:"stato",n:"Stato"}],{testo:"in",parola:"in",occorrenze:"in",confidenza:"par",registro:"par",titolo:"out",stato:"out"});'
-        'document.getElementById("tt-tab").innerHTML="";tab=new ElTab(document.getElementById("tt-tab"),{cols:cols,gruppi:ELP.G,scelta:true,fisse:0,ordina:"occorrenze",dir:-1});tab.dati(d.righe);'
-        'var box=document.getElementById("tt-tab");box.onmouseover=function(e){var tr=e.target.closest&&e.target.closest("tr[data-i]");if(!tr){return}'
-        'var r=tab.righe[+tr.dataset.i];var pop=document.getElementById("tt-popup");if(!r||!r.riga){pop.style.display="none";return}'
-        'document.getElementById("tt-popup-img").src="/archivio/riga/"+r.riga+".png";document.getElementById("tt-popup-testo").textContent=r.testo||"";pop.style.display="block"};'
-        'box.onmousemove=function(e){var pop=document.getElementById("tt-popup");if(pop.style.display==="none"){return}var x=e.clientX+18,y=e.clientY+18;'
-        'if(x+pop.offsetWidth>window.innerWidth)x=e.clientX-pop.offsetWidth-18;if(y+pop.offsetHeight>window.innerHeight)y=window.innerHeight-pop.offsetHeight-8;pop.style.left=x+"px";pop.style.top=y+"px"};'
-        'box.onmouseleave=function(){document.getElementById("tt-popup").style.display="none"};'
-        'document.getElementById("tt-info").textContent=d.righe.length+" voci"})}'
-        'function invia(azione){var s=tab?tab.scelte():[];if(!s.length){document.getElementById("tt-info").textContent="Scegli almeno una riga.";return}'
-        'fetch("/titoli.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},'
-        'body:JSON.stringify({azione:azione,ids:s.map(function(x){return x.id}),titolo:document.getElementById("tt-titolo").value})})'
-        '.then(function(r){return r.json()}).then(function(x){document.getElementById("tt-info").textContent=x.errore?x.errore:({approva:"Approvati ",scarta:"Scartati ",ripromuovi:"Riportati tra i candidati "}[azione])+x.ok+".";carica()})}'
-        'function correggi(id){var inp=document.querySelector(\'#tt-tab input[data-id="\'+id+\'"]\');if(!inp)return;'
-        'fetch("/titoli.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify({azione:"correggi",ids:[+id],frase:inp.value})})'
-        '.then(function(r){return r.json()}).then(function(x){document.getElementById("tt-info").textContent=x.errore?x.errore:"Frase corretta.";carica()})}'
-        'var box0=document.getElementById("tt-tab");'
-        'box0.addEventListener("click",function(e){var b=e.target.closest("[data-ok]");if(!b)return;e.stopPropagation();correggi(b.dataset.ok)});'
-        'box0.addEventListener("keydown",function(e){if(e.key!=="Enter"||!e.target.classList.contains("tt-in"))return;e.preventDefault();correggi(e.target.dataset.id)});'
-        'document.getElementById("tt-approva").onclick=function(){invia("approva")};document.getElementById("tt-scarta").onclick=function(){invia("scarta")};'
-        'document.getElementById("tt-ripromuovi").onclick=function(){invia("ripromuovi")};carica()})();</script>')
+    corpo = r"""
+<section class="card" style="margin:8px;max-width:none;padding:var(--py) var(--px)">
+  <h2 style="margin:0 0 4px">Titoli della mano estensore</h2>
+  <p class="small muted">Passa il mouse sulla riga per vedere la striscia e la lettura dell'OCR. Scrivi la frase giusta nella casella e premi ✓ (o Invio) per salvarla. Approva con il titolo scritto, oppure con quello proposto se il campo è vuoto. Gli scartati restano in fondo.</p>
+  <div class="row wrap" style="gap:8px;margin:6px 0">
+    <input id="tt-titolo" placeholder="titolo, es. delegato" style="width:200px">
+    <button class="btn btn-f btn-s" id="tt-approva">Approva le righe scelte</button>
+    <button class="btn btn-o btn-s" id="tt-scarta">Scarta le righe scelte</button>
+    <button class="btn btn-o btn-s" id="tt-ripromuovi">Riporta tra i candidati</button>
+    <span class="small muted" id="tt-info"></span>
+  </div>
+  <div id="tt-popup" style="display:none;position:fixed;z-index:2000;pointer-events:none;background:#fffdf8;border:1px solid #b9ae98;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:6px;max-width:min(720px,90vw)">
+    <img id="tt-popup-img" alt="" style="display:block;max-width:100%;background:#fff">
+    <div id="tt-popup-testo" class="small" style="margin-top:4px"></div>
+  </div>
+  <div class="card flat" id="tt-tab"></div>
+</section>
+<script>
+(function(){
+  var tab = null, box = document.getElementById('tt-tab');
+  function msg(t){ document.getElementById('tt-info').textContent = t; }
+  function post(corpo){
+    return fetch('/titoli.json', {method:'POST', credentials:'same-origin',
+      headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()}, body:JSON.stringify(corpo)}).then(function(r){ return r.json(); });
+  }
+  function stato(s){
+    var m = {approvato:['#d7f0dd','#14532d','APPROVATO'], candidato:['#fde9c4','#7c4a00','CANDIDATO'], scartato:['#e5e7eb','#374151','SCARTATO']}[s] || ['#eee','#333',s];
+    return '<span style="display:inline-block;padding:2px 9px;border-radius:10px;font-weight:700;font-size:11px;white-space:nowrap;background:'+m[0]+';color:'+m[1]+'">'+m[2]+'</span>';
+  }
+  function fraseHtml(r){
+    return '<span style="white-space:nowrap"><input class="tt-in" data-id="'+r.id+'" value="'+ELP.esc(r.parola)+'" style="width:280px"> '
+      + '<button class="btn btn-f btn-s tt-ok" data-ok="'+r.id+'" title="conferma la frase (anche Invio)">&#10003;</button></span>';
+  }
+  function correggi(id){
+    var inp = box.querySelector('input[data-id="'+id+'"]');
+    if(!inp) return;
+    msg('Salvo la frase…');
+    post({azione:'correggi', ids:[+id], frase: inp.value}).then(function(x){
+      if(x.errore){ msg(x.errore); inp.style.borderColor = '#c62828'; return; }
+      msg('Frase salvata.'); carica();
+    }).catch(function(){ msg('Errore di rete: la frase non è stata salvata.'); });
+  }
+  function invia(azione){
+    var s = tab ? tab.scelte() : [];
+    if(!s.length){ msg('Scegli almeno una riga (casella a sinistra).'); return; }
+    post({azione:azione, ids:s.map(function(x){ return x.id; }), titolo: document.getElementById('tt-titolo').value})
+      .then(function(x){
+        var nomi = {approva:'Approvate ', scarta:'Scartate ', ripromuovi:'Riportate tra i candidati: '};
+        msg(x.errore ? x.errore : (nomi[azione] + x.ok + '.'));
+        carica();
+      }).catch(function(){ msg('Errore di rete.'); });
+  }
+  function carica(){
+    fetch('/titoli.json', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
+      var cols = ELP.tre([
+        {k:'testo', n:'Lettura OCR', cls:'wr'},
+        {k:'parola', n:'Frase', cls:'b', html:fraseHtml},
+        {k:'occorrenze', n:'Occorrenze', cls:'num'},
+        {k:'confidenza', n:'Conf. OCR', cls:'num'},
+        {k:'registro', n:'Primo registro'},
+        {k:'titolo', n:'Titolo', cls:'b'},
+        {k:'stato', n:'Stato', html:function(r){ return stato(r.stato); }}
+      ], {testo:'in', parola:'in', occorrenze:'in', confidenza:'par', registro:'par', titolo:'out', stato:'out'});
+      box.innerHTML = '';
+      tab = new ElTab(box, {cols:cols, gruppi:ELP.G, scelta:true, fisse:0, ordina:'occorrenze', dir:-1});
+      tab.dati(d.righe);
+      msg(d.righe.length + ' voci');
+    }).catch(function(){ msg('Non riesco a caricare i titoli: ricarica la pagina.'); });
+  }
+  /* ascoltatori una sola volta, in fase di cattura: il ✓ e Invio agiscono prima che la tabella si ridisegni */
+  box.addEventListener('click', function(e){
+    var b = e.target.closest && e.target.closest('[data-ok]');
+    if(!b) return;
+    e.stopPropagation(); e.preventDefault();
+    correggi(b.getAttribute('data-ok'));
+  }, true);
+  box.addEventListener('keydown', function(e){
+    if(e.key === 'Enter' && e.target.classList && e.target.classList.contains('tt-in')){
+      e.preventDefault(); correggi(e.target.getAttribute('data-id'));
+    }
+  });
+  box.addEventListener('mouseover', function(e){
+    var tr = e.target.closest && e.target.closest('tr[data-i]');
+    var pop = document.getElementById('tt-popup');
+    var r = tr && tab ? tab.righe[+tr.dataset.i] : null;
+    if(!r || !r.riga){ pop.style.display = 'none'; return; }
+    document.getElementById('tt-popup-img').src = '/archivio/riga/' + r.riga + '.png';
+    document.getElementById('tt-popup-testo').textContent = r.testo || '';
+    pop.style.display = 'block';
+  });
+  box.addEventListener('mousemove', function(e){
+    var pop = document.getElementById('tt-popup');
+    if(pop.style.display === 'none') return;
+    var x = e.clientX + 18, y = e.clientY + 18;
+    if(x + pop.offsetWidth > window.innerWidth) x = e.clientX - pop.offsetWidth - 18;
+    if(y + pop.offsetHeight > window.innerHeight) y = window.innerHeight - pop.offsetHeight - 8;
+    pop.style.left = x + 'px'; pop.style.top = y + 'px';
+  });
+  box.addEventListener('mouseleave', function(){ document.getElementById('tt-popup').style.display = 'none'; });
+  document.getElementById('tt-approva').onclick = function(){ invia('approva'); };
+  document.getElementById('tt-scarta').onclick = function(){ invia('scarta'); };
+  document.getElementById('tt-ripromuovi').onclick = function(){ invia('ripromuovi'); };
+  carica();
+})();
+</script>
+"""
     return guscio(request, 'Titoli della mano estensore', 'ind', corpo)
 
 
