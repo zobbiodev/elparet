@@ -329,3 +329,24 @@ class RunIndice(models.Model):
     creati = models.IntegerField(default=0)
     manuali = models.IntegerField(default=0)
     rimossi = models.IntegerField(default=0)
+
+
+class TitoloFirma(models.Model):
+    """Una parola che indica il titolo di chi firma (arcip, delegat…). Nel database, non nel codice: l'indicizzazione
+    aggiunge i candidati nuovi, che restano in attesa finché un umano non li approva. Le confidenze vengono dall'OCR."""
+    parola = models.CharField(max_length=60, unique=True)     # radice minuscola, cercata come parte di parola
+    titolo = models.CharField(max_length=60)                  # arciprete, delegato, parroco…
+    stato = models.CharField(max_length=12, default='candidato', db_index=True)   # candidato, approvato, scartato
+    occorrenze = models.IntegerField(default=0)
+    confidenza = models.FloatField(null=True, blank=True)     # media dell'OCR sulle righe dove compare
+    primo_registro = models.CharField(max_length=200, blank=True)
+    ultimo_registro = models.CharField(max_length=200, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+
+
+class TitoloRegistro(models.Model):
+    """Il titolo dominante di un registro (quello che lo scrittore usa in quel registro), con la quota."""
+    registro = models.CharField(max_length=200, unique=True)
+    titolo = models.CharField(max_length=60, blank=True)
+    quota = models.IntegerField(default=0)
+    aggiornato = models.DateTimeField(auto_now=True)
