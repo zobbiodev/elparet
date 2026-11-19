@@ -1,0 +1,44 @@
+"""elParet: registro degli scrittori (fase 11, Identificazione scrittore).
+
+Una riga per scrittore: anno di inizio e fine in cui compare negli atti (dagli eventi indicizzati), comuni in cui
+si è visto, numero di atti e di righe. Le date vengono dagli eventi collegati alle righe (ScrittoreRiga.atto).
+Finché la fase non ha assegnato gli scrittori, il registro è vuoto e lo dice."""
+from collections import defaultdict
+
+
+def _righe_scrittori(user=None, docs=None, opz=None):
+    from .models import Evento, Scrittore, ScrittoreRiga
+    limite = (opz or {}).get('limite') or 500
+    assegnate = ScrittoreRiga.objects.exclude(scrittore=None).exclude(atto='').values_list('scrittore_id', 'atto', 'line_id')
+    per_scrittore = defaultdict(lambda: {'atti': set(), 'righe': 0})
+    atti_ids = set()
+    for sid, atto, _ in assegnate.iterator(chunk_size=5000):
+        per_scrittore[sid]['atti'].add(atto)
+        per_scrittore[sid]['righe'] += 1
+        if atto.isdigit():
+            atti_ids.add(int(atto))
+    eventi = {e['pk']: e for e in Evento.objects.filter(pk__in=atti_ids).values('pk', 'anno', 'fonte__comune')}
+    nomi = dict(Scrittore.objects.values_list('pk', 'nome'))
+    righe = []
+    for sid, dati in per_scrittore.items():
+        anni, comuni = [], set()
+        for a in dati['atti']:
+            e = eventi.get(int(a)) if a.isdigit() else None
+            if e:
+                if e['anno']:
+                    anni.append(e['anno'])
+                if e['fonte__comune']:
+                    comuni.add(e['fonte__comune'])
+        righe.append({
+            'id': sid, 'scrittore': nomi.get(sid) or f'Scrittore {sid}',
+            'inizio': min(anni) if anni else '', 'fine': max(anni) if anni else '',
+            'comuni': ', '.join(sorted(comuni)), 'atti': len(dati['atti']), 'righe_n': dati['righe'],
+        })
+    righe.sort(key=lambda r: (r['inizio'] == '', r['inizio'], r['scrittore']))
+    return {
+        'colonne_input': [{'k': 'scrittore', 'n': 'Scrittore'}],
+        'colonne_parametri': [{'k': 'inizio', 'n': 'Dal', 'cls': 'num'}, {'k': 'fine', 'n': 'Al', 'cls': 'num'}],
+        'colonne_output': [{'k': 'comuni', 'n': 'Comuni'}, {'k': 'atti', 'n': 'Atti', 'cls': 'num'},
+                           {'k': 'righe_n', 'n': 'Righe', 'cls': 'num'}],
+        'righe': righe[:limite], 'altre': len(righe) > limite, 'hover': 'riga',
+    }

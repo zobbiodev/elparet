@@ -535,3 +535,7 @@ var c0=q.get('comune')||(PRED_C!=null?String(PRED_C):''),r0=q.get('registro')||(
 if(c0){el('fs-comune').value=c0;registri(c0,function(){if(r0){el('fs-registro').value=r0;el('fs-carica').disabled=!el('fs-registro').value;if(el('fs-registro').value)carica()}})}
 })();
 """
+
+# registro degli scrittori (fase 11): scrittori_registro.py
+from . import scrittori_registro as _scrittori_registro  # noqa: E402
+FORNITORI['scrit'] = _scrittori_registro._righe_scrittori
