@@ -510,8 +510,17 @@ function disegna(d){
    fetch('/goocr/claude/fase/'+CH+'/azione.json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify(o)})
    .then(function(x){return x.json()}).then(function(x){if(x.errore){el('fs-info').textContent=x.errore;return}Object.assign(r,x.riga);tab.disegna()})}}
  tab=new ElTab(el('fs-tab'),opt);tab.dati(d.righe)}
+function scrPannello(){var p=document.getElementById('scr-pannello');
+  if(!p){p=document.createElement('div');p.id='scr-pannello';
+   p.setAttribute('style','position:fixed;top:0;right:0;bottom:0;width:min(680px,100vw);min-height:0;overflow:auto;background:var(--bg,#fff);color:var(--tx,#202124);font-size:var(--fs,14px);box-shadow:-4px 0 18px rgba(0,0,0,.25);z-index:1000;padding:12px 14px;box-sizing:border-box;display:none');
+   p.innerHTML='<div class="row" style="justify-content:space-between;align-items:center"><b data-titolo>Scrittore</b><button class="btn btn-o btn-s" data-chiudi>✕ chiudi</button></div><div data-det style="margin-top:10px"></div>';
+   document.body.appendChild(p);p.querySelector('[data-chiudi]').onclick=function(){p.style.display='none'};
+   document.addEventListener('keydown',function(e){if(e.key==='Escape')p.style.display='none'})}
+  return p}
 function dettaglio(r,d){var b=el('fs-dett');b.style.display='';
- if(d.strisce){b.innerHTML='<div class="col" style="gap:8px"><b>'+esc(r.scrittore)+'</b><div class="small muted">dal '+esc(r.inizio)+' al '+esc(r.fine)+' · '+esc(r.comuni)+' · atti '+esc(r.atti)+' · righe '+esc(r.righe_n)+'</div><img src="/scrittori/'+r.id+'/strisce.png" style="max-width:100%;border:1px solid #ddd6c8;border-radius:4px;background:#fff"></div>';b.scrollIntoView({behavior:'smooth',block:'nearest'});return}
+ if(d.strisce){var p=scrPannello();p.querySelector('[data-titolo]').textContent=r.scrittore||'Scrittore';
+  p.querySelector('[data-det]').innerHTML='<div class="small muted">dal '+esc(r.inizio)+' al '+esc(r.fine)+' · '+esc(r.comuni)+' · atti '+esc(r.atti)+' · righe '+esc(r.righe_n)+'</div><img src="/scrittori/'+r.id+'/strisce.png" style="max-width:100%;margin-top:8px;border:1px solid #ddd6c8;border-radius:4px;background:#fff">';
+  p.style.display='block';return}
  var img=!conImg(d)?'':d.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="max-width:100%;max-height:160px;border-radius:4px;background:#fff">':'<img src="/anteprima/'+r.parte+'.jpg?w=g'+(d.linee?'&linee=1':'')+'" style="max-height:360px;border-radius:4px">';
  var altri='';if(d.hover==='riga'){var vs=d.righe.filter(function(x){return x.riga===r.riga});
   altri='<table class="small" style="width:auto"><thead><tr><th>Modello</th><th>Testo</th><th>Conf.</th></tr></thead><tbody>'+vs.map(function(x){return '<tr'+(x.id===r.id?' style="font-weight:600"':'')+'><td>'+esc(x.modello)+'</td><td>'+esc(x.testo)+'</td><td class="num">'+esc(x.conf)+'</td></tr>'}).join('')+'</tbody></table>'}
