@@ -336,6 +336,8 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Verificato su 3 registri: Battesimi 1738-1816 → arciprete (87%); Morti 1812 → delegato (64%); Nati 1807 → delegato (78%). Matrimoni allegati non trovato: il nome nel database differisce, da sistemare.
 - Titoli nel database (TitoloFirma, TitoloRegistro, migrazione 0023). Seme inserito una volta; l'indicizzazione (indice.indicizza_parte → titoli.registra_pagina) aggiorna occorrenze e aggiunge candidati con confidenza OCR.
 - Fase 10 Indicizzazione: tabella «Titoli per registro» e livello «Parole candidate». I candidati sono ancora quasi tutti nomi di persona: serve l'approvazione a mano prima di usarli.
+- Nomenclatura: la fase si chiama «Identificazione mano estensore» (estensore = chi redige e firma l'atto, mano = la scrittura). Nei nomi di codice resta «scrittore» (da rinominare a parte).
+- Scheda «Titoli della mano estensore»: scartati in fondo, riportabili tra i candidati; striscia della riga letta al passaggio del mouse, con la lettura dell'OCR.
 - Da fare: approvazione dei candidati, lista di nomi più completa, collegamento all'ufficiale.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).

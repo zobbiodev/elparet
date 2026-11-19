@@ -152,7 +152,7 @@ def flowchart_svg(medie=None, ordine=None):
         'camp': ('Campagna Oracolo', ['pagine incerte'], ['lotti'], 'n.d.', 'fase'),
         'class': ('Classificazione', ['immagini'], ['tipo di pagina'], 'n.d.', 'fase'),
         'ctrl': ('Controllo', ['linee pulite'], ['esito: ok o risegmenta'], 'manuale', 'umano'),
-        'scrit': ('Scrittore', ['righe'], ['scrittore per atto'], 'automatico', 'fase'),
+        'scrit': ('Mano estensore', ['righe'], ['mano per atto'], 'automatico', 'fase'),
         'modelli': ('Modelli', ['modelli provati'], ['modello per registro'], 'manuale', 'umano'),
         'esporta': ('Esporta', ['archivio', 'albero'], ['CSV, Excel, Word'], 'istantaneo', 'nota'),
         'orac': ('Oracolo', ['lotti'], ['letture verificate'], 'manuale', 'umano'),
