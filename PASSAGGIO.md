@@ -331,6 +331,10 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   Test su 300 righe di Marasino: a soglia 0.90 → 132 gruppi, 119 da una riga. Il raggruppamento non è ancora affidabile.
   Serve un campione etichettato a mano (gruppi confermati) per scegliere la soglia. Il calcolo sulla CPU è lento: 300 righe in un comando.
 - Righe con atto: 13.566 `ScrittoreRiga.atto` = id dell'evento indicizzato (atto). Una riga con due eventi (indice) non assegnata.
+## Titoli di chi firma (19/11)
+- `goocr_claude/titoli.py`: vocabolario dei titoli (arciprete, curato, parroco, economo, delegato, ufficiale, sindaco, segretario, notaio, podestà, sacerdote) e titolo_registro(nome) che dà il titolo dominante del registro con la quota.
+- Verificato su 3 registri: Battesimi 1738-1816 → arciprete (87%); Morti 1812 → delegato (64%); Nati 1807 → delegato (78%). Matrimoni allegati non trovato: il nome nel database differisce, da sistemare.
+- Da fare: collegare il titolo all'indicizzazione (per registro) e all'ufficiale.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
