@@ -323,6 +323,10 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
   **Regola**: non riavviare il worker GPU mentre è in corso un addestramento.
 - Il 19/11 su richiesta: svuotate tutte le code (backup completo in `/tmp/code_backup_completo.json` nel worker live) e annullati nel registro 37.770 lavori in attesa.
 - DA DECIDERE: riaddestrare ORACOLI_V1 salvando il file, oppure cancellare il modello 87. Non ripartire il recupero con il modello 87 prima.
+## Identificazione scrittore (fase 9, 19/11)
+- Nuova fase «Identificazione scrittore» (`scrit`) tra Controllo segmentazione e Trascrizione, nel gruppo Elaborazione, corsia GPU.
+- Modalità automatico/GPU/CPU già nelle impostazioni. Il calcolo della firma delle righe NON è ancora scritto: la fase è solo il posto nel flusso.
+- Prossimo: calcolo della firma per riga (GPU), raggruppamento per scrittura (CPU), conferma dei gruppi con nome.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.

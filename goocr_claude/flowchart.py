@@ -26,7 +26,7 @@ LANE_NOME = dict(LANES)
 # corsia di ogni fase
 FASE_LANE = {'scarico': 'antenati', 'carico': 'gen', 'corr': 'gen', 'ctrl': 'gen', 'modelli': 'gen', 'esporta': 'gen',
              'conv': 'cpu1', 'class': 'cpu1', 'vett': 'cpu1', 'pul': 'cpu1', 'rete': 'gpu1',
-             'tra': 'gpu2', 'addes': 'gpu2', 'ind': 'cpu2', 'camp': 'cpu2',
+             'scrit': 'gpu1', 'tra': 'gpu2', 'addes': 'gpu2', 'ind': 'cpu2', 'camp': 'cpu2',
              'orac': 'orac', 'arch': 'arch', 'albero': 'disc', 'interesse': 'disc', 'stat': 'disc'}
 # macro-fasi, in ordine: nome, colore, fasi
 MACRO = [(g, c, [f[1] for f in FASI if f[2] == g]) for g, c in COLORE_GRUPPO.items()]
@@ -34,7 +34,7 @@ COLORE = {f: c for _, c, fasi in MACRO for f in fasi}
 MAX_CAR = 22
 # frecce: (da, a, tratteggiata). L'ordine conta: le frecce che partono o arrivano allo stesso riquadro si distribuiscono.
 EDGES = [('scarico', 'carico', False), ('carico', 'conv', False), ('conv', 'class', False), ('class', 'rete', False),
-         ('rete', 'vett', False), ('vett', 'pul', False), ('pul', 'ctrl', False), ('ctrl', 'tra', False),
+         ('rete', 'vett', False), ('vett', 'pul', False), ('pul', 'ctrl', False), ('ctrl', 'scrit', False), ('scrit', 'tra', False),
          ('ctrl', 'rete', True),                                   # «risegmenta»: la pagina torna alla rete
          ('tra', 'ind', False), ('ind', 'arch', False),
          ('tra', 'corr', True), ('corr', 'ind', False),
@@ -152,6 +152,7 @@ def flowchart_svg(medie=None, ordine=None):
         'camp': ('Campagna Oracolo', ['pagine incerte'], ['lotti'], 'n.d.', 'fase'),
         'class': ('Classificazione', ['immagini'], ['tipo di pagina'], 'n.d.', 'fase'),
         'ctrl': ('Controllo', ['linee pulite'], ['esito: ok o risegmenta'], 'manuale', 'umano'),
+        'scrit': ('Scrittore', ['righe'], ['scrittore per atto'], 'automatico', 'fase'),
         'modelli': ('Modelli', ['modelli provati'], ['modello per registro'], 'manuale', 'umano'),
         'esporta': ('Esporta', ['archivio', 'albero'], ['CSV, Excel, Word'], 'istantaneo', 'nota'),
         'orac': ('Oracolo', ['lotti'], ['letture verificate'], 'manuale', 'umano'),
