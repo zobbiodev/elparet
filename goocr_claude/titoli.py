@@ -186,6 +186,16 @@ def titolo_registro(nome_registro):
     return titolo, quota
 
 
+def _linee(es):
+    """Le righe coinvolte nel primo esempio. Gli esempi vecchi (una riga per voce) vengono letti come una riga sola."""
+    if not es:
+        return []
+    e = es[0]
+    if 'righe' in e:
+        return e['righe']
+    return [{'riga': e.get('riga'), 'testo': e.get('testo', ''), 'conf': e.get('conf')}]
+
+
 def _json_titoli(request):
     """Elenco dei titoli (approvati e candidati). POST {ids:[…], azione:'approva'|'scarta', titolo:'…'} cambia lo stato."""
     import json
@@ -227,11 +237,11 @@ def _json_titoli(request):
     for t in TitoloFirma.objects.order_by('-occorrenze'):
         es = _j.loads(t.esempi or '[]')
         riga_ex = es[0] if es else {}
-        linee = es[0].get('righe', []) if es else []
+        linee = _linee(es)
         righe.append({'id': t.pk, 'parola': t.parola, 'titolo': t.titolo or '—', 'stato': t.stato, 'occorrenze': t.occorrenze,
                       'confidenza': round(t.confidenza * 100) if t.confidenza is not None else '', 'registro': t.primo_registro,
                       'testo': ' / '.join(x.get('testo', '') for x in linee),
-                      'linee': (es[0].get('righe', []) if es else []), 'letto': len(es), 'firmatario': (es[0].get('firmatario', '') if es else '')})
+                      'linee': _linee(es), 'letto': len(es), 'firmatario': (es[0].get('firmatario', '') if es else '')})
     righe.sort(key=lambda r: (r['stato'] == 'scartato', r['stato'] == 'approvato', -r['occorrenze']))
     return JsonResponse({'righe': righe})
 
