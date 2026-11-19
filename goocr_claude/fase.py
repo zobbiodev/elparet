@@ -549,3 +549,25 @@ if(c0){el('fs-comune').value=c0;registri(c0,function(){if(r0){el('fs-registro').
 # registro degli scrittori (fase 11): scrittori_registro.py
 from . import scrittori_registro as _scrittori_registro  # noqa: E402
 FORNITORI['scrit'] = _scrittori_registro._righe_scrittori
+
+# fase 10 (Indicizzazione): tabella dei titoli di chi firma, per registro (titoli.py)
+def _titoli_indicizzazione(user, docs, opz):
+    from .models import TitoloFirma, TitoloRegistro
+    from .titoli import titolo_registro
+    righe = []
+    for doc in docs.order_by('name')[:300]:
+        titolo, quota = titolo_registro(doc.name)
+        righe.append({'id': doc.pk, 'registro': doc.name, 'titolo': titolo or '—', 'quota': quota})
+    candidati = [{'id': 'c%d' % t.pk, 'registro': 'parola: ' + t.parola, 'titolo': t.titolo or 'da approvare',
+                  'quota': t.occorrenze, 'confidenza': round(t.confidenza or 0, 1)} for t in TitoloFirma.objects.filter(stato='candidato').order_by('-occorrenze')[:200]]
+    if (opz or {}).get('livello') == 'candidati':
+        righe = candidati
+    return {'colonne_input': [{'k': 'registro', 'n': 'Registro'}],
+            'colonne_parametri': [{'k': 'titolo', 'n': 'Titolo'}],
+            'colonne_output': [{'k': 'quota', 'n': 'Quota / occorrenze', 'cls': 'num'}, {'k': 'confidenza', 'n': 'Conf. OCR', 'cls': 'num'}],
+            'righe': righe, 'altre': False, 'hover': 'riga'}
+
+
+FORNITORI['ind'] = _titoli_indicizzazione
+LIVELLI['ind'] = [('registri', 'Titoli per registro'), ('candidati', 'Parole candidate')]
+

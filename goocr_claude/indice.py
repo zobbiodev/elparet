@@ -119,6 +119,12 @@ def indicizza_parte(part):
     doc = part.document
     info = info_registro(doc.name)
     etichetta(doc)
+    try:                                       # titoli di chi firma: vocabolario nel database, candidati nuovi in attesa
+        from .titoli import registra_pagina
+        registra_pagina(part)
+    except Exception:
+        import logging
+        logging.getLogger('goocr').exception('goocr: titoli della pagina %s non registrati', part.pk)
     from .battesimi import e_battesimi
     from .morti import e_morti
     if info['fonte'] != 'indice' and not e_battesimi(doc.name) and not e_morti(doc.name):

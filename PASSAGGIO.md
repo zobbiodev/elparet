@@ -334,7 +334,9 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 ## Titoli di chi firma (19/11)
 - `goocr_claude/titoli.py`: vocabolario dei titoli (arciprete, curato, parroco, economo, delegato, ufficiale, sindaco, segretario, notaio, podestà, sacerdote) e titolo_registro(nome) che dà il titolo dominante del registro con la quota.
 - Verificato su 3 registri: Battesimi 1738-1816 → arciprete (87%); Morti 1812 → delegato (64%); Nati 1807 → delegato (78%). Matrimoni allegati non trovato: il nome nel database differisce, da sistemare.
-- Da fare: collegare il titolo all'indicizzazione (per registro) e all'ufficiale.
+- Titoli nel database (TitoloFirma, TitoloRegistro, migrazione 0023). Seme inserito una volta; l'indicizzazione (indice.indicizza_parte → titoli.registra_pagina) aggiorna occorrenze e aggiunge candidati con confidenza OCR.
+- Fase 10 Indicizzazione: tabella «Titoli per registro» e livello «Parole candidate». I candidati sono ancora quasi tutti nomi di persona: serve l'approvazione a mano prima di usarli.
+- Da fare: approvazione dei candidati, lista di nomi più completa, collegamento all'ufficiale.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
