@@ -317,6 +317,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Il modello 87 ORACOLI_V1 risulta addestrato (38 epoche, 0.714) nel database, ma il file `models/b692d24c/oracoli_v1.safetensors` non esiste su disco (cartella vuota).
   Ogni trascrizione con quel modello falliva con «is not a regular file».
 - Fermato il recupero di tutti i comuni. Tolte dalle code `live`, `default` e `low-priority` le trascrizioni con il modello 87 (38.603). Backup di tutte le code in `/tmp/code_backup_oracoli.json` (nel worker live).
+- **Causa trovata (19/11)**: l'addestramento è arrivato all'epoca 38 (accuratezza di validazione 0.72) e alle 20:52 del 18/11 il worker GPU ha ricevuto lo spegnimento ordinato
+  (un mio riavvio di `celery-gpu` per la misura dei processi). Il processo di addestramento è morto prima di salvare il file. Il modello è rimasto nel database con i valori
+  dell'ultima validazione, ma senza file. Il registro del task (`train_from_collection`) è rimasto «in corso», senza data di fine.
+  **Regola**: non riavviare il worker GPU mentre è in corso un addestramento.
+- Il 19/11 su richiesta: svuotate tutte le code (backup completo in `/tmp/code_backup_completo.json` nel worker live) e annullati nel registro 37.770 lavori in attesa.
 - DA DECIDERE: riaddestrare ORACOLI_V1 salvando il file, oppure cancellare il modello 87. Non ripartire il recupero con il modello 87 prima.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
