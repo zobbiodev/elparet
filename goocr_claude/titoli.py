@@ -111,3 +111,65 @@ def titolo_registro(nome_registro):
         quota = round(100 * n / tot)
     TitoloRegistro.objects.update_or_create(registro=nome_registro, defaults={'titolo': titolo, 'quota': quota})
     return titolo, quota
+
+
+def _json_titoli(request):
+    """Elenco dei titoli (approvati e candidati). POST {ids:[…], azione:'approva'|'scarta', titolo:'…'} cambia lo stato."""
+    import json
+    from django.http import JsonResponse
+    from .models import TitoloFirma
+    if request.method == 'POST':
+        d = json.loads(request.body or b'{}')
+        azione, ids = d.get('azione'), [int(i) for i in d.get('ids') or []]
+        titolo = (d.get('titolo') or '').strip().lower()[:60]
+        if azione == 'approva' and not titolo:
+            return JsonResponse({'errore': 'scrivi il titolo prima di approvare'}, status=400)
+        if azione in ('approva', 'scarta'):
+            q = TitoloFirma.objects.filter(pk__in=ids)
+            if azione == 'approva':
+                q.update(stato='approvato', titolo=titolo)
+            else:
+                q.update(stato='scartato')
+            return JsonResponse({'ok': q.count()})
+        return JsonResponse({'errore': 'azione non valida'}, status=400)
+    righe = [{'id': t.pk, 'parola': t.parola, 'titolo': t.titolo or '—', 'stato': t.stato, 'occorrenze': t.occorrenze,
+              'confidenza': round(t.confidenza or 0, 1), 'registro': t.primo_registro}
+             for t in TitoloFirma.objects.exclude(stato='scartato').order_by('stato', '-occorrenze')]
+    return JsonResponse({'righe': righe})
+
+
+def pagina(request):
+    """Scheda dei titoli di chi firma: approvare i candidati e assegnare il titolo, o scartarli."""
+    from django.http import Http404
+    from .ui import guscio
+    if not request.user.is_authenticated:
+        raise Http404
+    corpo = (
+        '<section class="card" style="max-width:1000px;margin:12px auto;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Titoli di chi firma</h2>'
+        '<p class="small muted">Le parole candidate vengono dalle firme. Un candidato entra nel vocabolario solo quando lo approvi: '
+        'scrivi il titolo (per esempio delegato, arciprete, parroco) e scegli le righe. Gli approvati guidano l\'indicizzazione.</p>'
+        '<div class="row wrap" style="gap:8px;margin:6px 0"><input id="tt-titolo" placeholder="titolo, es. delegato" style="width:200px">'
+        '<button class="btn btn-f btn-s" id="tt-approva">Approva le righe scelte</button>'
+        '<button class="btn btn-o btn-s" id="tt-scarta">Scarta le righe scelte</button><span class="small muted" id="tt-info"></span></div>'
+        '<div class="card flat" id="tt-tab"></div></section>'
+        '<script>(function(){var tab=null;'
+        'function carica(){fetch("/titoli.json",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(d){'
+        'var cols=ELP.tre([{k:"parola",n:"Parola",cls:"b"},{k:"occorrenze",n:"Occorrenze",cls:"num"},{k:"confidenza",n:"Conf. OCR",cls:"num"},{k:"registro",n:"Primo registro"}],{parola:"in",occorrenze:"in",confidenza:"par",registro:"par"});'
+        'cols.push({k:"titolo",n:"Titolo",cls:"b"},{k:"stato",n:"Stato"});'
+        'document.getElementById("tt-tab").innerHTML="";tab=new ElTab(document.getElementById("tt-tab"),{cols:cols,gruppi:ELP.G,scelta:true,fisse:0,ordina:"occorrenze",dir:-1});tab.dati(d.righe);'
+        'document.getElementById("tt-info").textContent=d.righe.length+" voci"})}'
+        'function invia(azione){var s=tab?tab.scelte():[];if(!s.length){document.getElementById("tt-info").textContent="Scegli almeno una riga.";return}'
+        'fetch("/titoli.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},'
+        'body:JSON.stringify({azione:azione,ids:s.map(function(x){return x.id}),titolo:document.getElementById("tt-titolo").value})})'
+        '.then(function(r){return r.json()}).then(function(x){document.getElementById("tt-info").textContent=x.errore?x.errore:(azione==="approva"?"Approvati ":"Scartati ")+x.ok+".";carica()})}'
+        'document.getElementById("tt-approva").onclick=function(){invia("approva")};document.getElementById("tt-scarta").onclick=function(){invia("scarta")};'
+        'carica()})();</script>')
+    return guscio(request, 'Titoli di chi firma', 'ind', corpo)
+
+
+def json_titoli(request):
+    from django.http import Http404
+    if not request.user.is_authenticated:
+        raise Http404
+    return _json_titoli(request)
