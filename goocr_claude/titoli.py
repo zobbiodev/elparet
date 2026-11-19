@@ -59,7 +59,7 @@ def frasi_posizioni(testo):
             while fine > k + 1 and parole[fine - 1][1] in CODA_NON_TITOLO:
                 fine -= 1
             if fine > k + 1:                   # una parola sola è già contata dalla radice
-                out.append((parole[k][0], ' '.join(w for _, w in parole[k:fine])))
+                out.append((parole[k][0], parole[fine - 1][0] + len(parole[fine - 1][1]), ' '.join(w for _, w in parole[k:fine])))
             k = max(fine, k + 1)
         else:
             k += 1
@@ -67,7 +67,7 @@ def frasi_posizioni(testo):
 
 
 def frasi_titolo(testo):
-    return [f for _, f in frasi_posizioni(testo)]
+    return [f for _, _, f in frasi_posizioni(testo)]
 
 
 def firmatario(testo, inizio):
@@ -121,36 +121,43 @@ def registra_pagina(part):
         mappa.append((pos, pos + len(t), riga_id, t, conf))
         testo += t + ' '
         pos = len(testo)
-    # inizio della pagina successiva, per le frasi a cavallo tra le pagine
+    # inizio della pagina successiva, per le frasi a cavallo tra le pagine (le sue righe hanno posizione propria)
     succ = DocumentPart.objects.filter(document=part.document, order=part.order + 1).first()
-    coda = ''
+    coda_righe = []
     if succ is not None:
-        coda = ' '.join(LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=succ)
-                        .exclude(content='').order_by('line__order').values_list('content', flat=True)[:3])
-    completo = testo + coda
+        coda_righe = list(LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=succ)
+                          .exclude(content='').order_by('line__order').values_list('line_id', 'content', 'avg_confidence')[:3])
+    for riga_id, t, conf in coda_righe:
+        mappa.append((pos, pos + len(t), riga_id, t, conf))
+        testo += t + ' '
+        pos = len(testo)
+    completo = testo
     # conteggio delle frasi approvate (solo quelle che iniziano in questa pagina)
+    limite_pagina = len(testo) - sum(len(t) + 1 for _, t, _ in coda_righe)
     for frase in sorted((f for f in voc if ' ' in f), key=len, reverse=True):
         for m in re.finditer(re.escape(frase), completo.lower()):
-            if m.start() < len(testo):
+            if m.start() < limite_pagina:
                 TitoloFirma.objects.filter(parola=frase).update(occorrenze=F('occorrenze') + 1, ultimo_registro=registro[:200])
-    for inizio, frase in frasi_posizioni(completo):
-        if inizio >= len(testo) or frase in voc:
+    for inizio, fine, frase in frasi_posizioni(completo):
+        if inizio >= limite_pagina or frase in voc:
             continue
         titolo_proposto = titolo_da_radice(frase)
         if not titolo_proposto:
             continue
-        riga = next((m for m in mappa if m[0] <= inizio < m[1] + 1), mappa[-1])
+        coinvolte = [m for m in mappa if m[0] < fine and m[1] > inizio]
         nome = firmatario(completo, inizio)
         obj, _ = TitoloFirma.objects.get_or_create(parola=frase[:60], defaults={'titolo': titolo_proposto, 'stato': 'candidato', 'primo_registro': registro[:200]})
         esempi = json.loads(obj.esempi or '[]')
         if len(esempi) < 3:
-            esempi.append({'riga': riga[2], 'testo': (riga[3] + ' / ' + (mappa[mappa.index(riga)+1][3] if mappa.index(riga) + 1 < len(mappa) else coda))[:300],
-                           'conf': round(riga[4], 2) if riga[4] is not None else None, 'firmatario': nome})
+            esempi.append({'firmatario': nome,
+                           'righe': [{'riga': m[2], 'testo': m[3], 'conf': round(m[4], 2) if m[4] is not None else None} for m in coinvolte]})
         obj.esempi = json.dumps(esempi, ensure_ascii=False)
         obj.occorrenze = F('occorrenze') + 1
         obj.ultimo_registro = registro[:200]
-        if riga[4] is not None:
-            obj.confidenza = riga[4] if obj.confidenza is None else (obj.confidenza + riga[4]) / 2
+        conf = [m[4] for m in coinvolte if m[4] is not None]
+        if conf:
+            c = sum(conf) / len(conf)
+            obj.confidenza = c if obj.confidenza is None else (obj.confidenza + c) / 2
         obj.save()
 
 
@@ -213,7 +220,7 @@ def _json_titoli(request):
         riga_ex = es[0] if es else {}
         righe.append({'id': t.pk, 'parola': t.parola, 'titolo': t.titolo or '—', 'stato': t.stato, 'occorrenze': t.occorrenze,
                       'confidenza': round(t.confidenza or 0, 1), 'registro': t.primo_registro,
-                      'riga': riga_ex.get('riga', ''), 'testo': riga_ex.get('testo', ''), 'letto': len(es)})
+                      'linee': (es[0].get('righe', []) if es else []), 'letto': len(es), 'firmatario': (es[0].get('firmatario', '') if es else '')})
     righe.sort(key=lambda r: (r['stato'] == 'scartato', r['stato'] == 'approvato', -r['occorrenze']))
     return JsonResponse({'righe': righe})
 
@@ -236,10 +243,7 @@ def pagina(request):
     <button class="btn btn-o btn-s" id="tt-ripromuovi">Riporta tra i candidati</button>
     <span class="small muted" id="tt-info"></span>
   </div>
-  <div id="tt-popup" style="display:none;position:fixed;z-index:2000;pointer-events:none;background:#fffdf8;border:1px solid #b9ae98;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:6px;max-width:min(720px,90vw)">
-    <img id="tt-popup-img" alt="" style="display:block;max-width:100%;background:#fff">
-    <div id="tt-popup-testo" class="small" style="margin-top:4px"></div>
-  </div>
+  <div id="tt-popup" style="display:none;position:fixed;z-index:2000;pointer-events:none;background:#fffdf8;border:1px solid #b9ae98;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:6px;max-width:min(720px,90vw)"></div>
   <div class="card flat" id="tt-tab"></div>
 </section>
 <script>
@@ -310,9 +314,12 @@ def pagina(request):
     var tr = e.target.closest && e.target.closest('tr[data-i]');
     var pop = document.getElementById('tt-popup');
     var r = tr && tab ? tab.righe[+tr.dataset.i] : null;
-    if(!r || !r.riga){ pop.style.display = 'none'; return; }
-    document.getElementById('tt-popup-img').src = '/archivio/riga/' + r.riga + '.png';
-    document.getElementById('tt-popup-testo').textContent = r.testo || '';
+    var l = r && r.linee ? r.linee : [];
+    if(!l.length){ pop.style.display = 'none'; return; }
+    pop.innerHTML = l.map(function(x){
+      return '<div style="margin-bottom:6px"><img src="/archivio/riga/' + x.riga + '.png" alt="" style="display:block;max-width:100%;background:#fff">'
+        + '<div class="small">' + ELP.esc(x.testo) + '</div></div>';
+    }).join('') + (r.firmatario ? '<div class="small muted">Firmatario: ' + ELP.esc(r.firmatario) + '</div>' : '');
     pop.style.display = 'block';
   });
   box.addEventListener('mousemove', function(e){
