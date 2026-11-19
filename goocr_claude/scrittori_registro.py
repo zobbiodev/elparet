@@ -40,5 +40,57 @@ def _righe_scrittori(user=None, docs=None, opz=None):
         'colonne_parametri': [{'k': 'inizio', 'n': 'Dal', 'cls': 'num'}, {'k': 'fine', 'n': 'Al', 'cls': 'num'}],
         'colonne_output': [{'k': 'comuni', 'n': 'Comuni'}, {'k': 'atti', 'n': 'Atti', 'cls': 'num'},
                            {'k': 'righe_n', 'n': 'Righe', 'cls': 'num'}],
-        'righe': righe[:limite], 'altre': len(righe) > limite, 'hover': 'riga',
+        'righe': righe[:limite], 'altre': len(righe) > limite, 'hover': 'riga', 'strisce': True,
     }
+
+
+def strisce_png(request, pk):
+    """Foglio PNG con le strisce di scrittura di uno scrittore (fino a 40 righe), ritagliate dalle pagine."""
+    from django.http import HttpResponse, Http404
+    from io import BytesIO
+    from PIL import Image, ImageDraw
+    from core.models import DocumentPart, Line
+    from .models import ScrittoreRiga
+    from . import scrittori_firma as sf
+    if not request.user.is_authenticated:
+        raise Http404
+    righe = list(ScrittoreRiga.objects.filter(scrittore_id=pk).order_by('line_id').values_list('line_id', flat=True)[:40])
+    W, H = 900, 60
+    foglio = Image.new('RGB', (W, max(H, H * len(righe))), 'white')
+    d = ImageDraw.Draw(foglio)
+    cache = {}
+    for i, lid in enumerate(righe):
+        l = Line.objects.filter(pk=lid).values('document_part_id', 'mask').first()
+        if not l:
+            continue
+        dp = l['document_part_id']
+        if dp not in cache:
+            cache.clear()
+            cache[dp] = Image.open(DocumentPart.objects.get(pk=dp).image.path)
+        r = sf.ritaglia(cache[dp], l['mask'])
+        if r is None:
+            continue
+        h = 50
+        w = min(W - 120, int(r.width * h / r.height))
+        foglio.paste(r.convert('RGB').resize((w, h)), (120, i * H + 5))
+        d.text((6, i * H + 20), f'#{lid}', fill='black')
+    buf = BytesIO()
+    foglio.save(buf, format='PNG')
+    return HttpResponse(buf.getvalue(), content_type='image/png')
+
+
+def strisce_pagina(request, pk):
+    """Pagina con il foglio di strisce di uno scrittore."""
+    from django.http import HttpResponse, Http404
+    from .models import Scrittore
+    if not request.user.is_authenticated:
+        raise Http404
+    s = Scrittore.objects.filter(pk=pk).first()
+    if not s:
+        raise Http404
+    nome = s.nome or f'Scrittore {s.pk}'
+    corpo = (f'<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+             f'<title>{nome} · strisce</title><style>body{{font:14px system-ui,sans-serif;margin:16px;background:#fffdf8;color:#24211c}}'
+             f'img{{max-width:100%;border:1px solid #ddd6c8}}</style></head><body><h3>{nome}</h3>'
+             f'<p>{s.note}</p><img src="/scrittori/{s.pk}/strisce.png" alt="strisce di scrittura"></body></html>')
+    return HttpResponse(corpo)

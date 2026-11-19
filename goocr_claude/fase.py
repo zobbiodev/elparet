@@ -500,6 +500,7 @@ function g(cols,k){return cols.map(function(c){return Object.assign({},c,{g:k})}
 function conImg(d){return !!d.immagine&&d.righe.length>0&&(d.hover==='riga'?d.righe[0].riga!=null:d.righe[0].parte!=null)}
 function disegna(d){
  var cols=g(d.colonne_input,'in').concat(g(d.colonne_parametri||[],'par'),g(d.colonne_output,'out')),striscia=d.immagine==='striscia';
+ if(d.strisce)cols.push({k:'strisce',n:'Strisce',html:function(r){return '<a href="/scrittori/'+r.id+'/" target="_blank" rel="noopener">strisce</a>'}});
  el('fs-img-l').textContent=striscia?'strisce in tabella':'anteprime in tabella';el('fs-img').parentNode.style.display=conImg(d)?'':'none';
  if(conImg(d)&&el('fs-img').checked)cols.splice(striscia?3:0,0,striscia?{k:'riga',n:'Striscia',g:'in',html:function(r){return '<img class="fs-str" loading="lazy" src="/archivio/riga/'+r.riga+'.png" alt="">'}}
   :{k:'parte',n:'Anteprima',g:'in',html:function(r){return '<img class="fs-mini" loading="lazy" src="/anteprima/'+r.parte+'.jpg'+(d.linee?'?linee=1':'')+'" alt="">'}});
