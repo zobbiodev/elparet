@@ -480,7 +480,7 @@ html[style*="--sw: 60px"] .logo-btn .tl{display:none}
 # gruppi del menu laterale: la linea di ogni gruppo si spezza, come nel flowchart
 GRUPPI_MENU = [('Panoramica', ['flowchart']),
                ('Caricamento', ['scarico', 'carico', 'conv', 'class', 'documenti']),
-               ('Elaborazione', ['rete', 'vett', 'pul', 'ctrl', 'scrit', 'tra', 'ind']),
+               ('Elaborazione', ['rete', 'vett', 'pul', 'ctrl', 'tra', 'ind', 'scrit']),
                ('Addestramento', ['corr', 'camp', 'orac', 'addes', 'modelli']),
                ('Consultazione', ['arch', 'albero', 'interesse', 'stat', 'esporta']),
                ('Controllo', ['lavori', 'errori', 'manutenzione'])]

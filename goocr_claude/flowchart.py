@@ -34,9 +34,9 @@ COLORE = {f: c for _, c, fasi in MACRO for f in fasi}
 MAX_CAR = 22
 # frecce: (da, a, tratteggiata). L'ordine conta: le frecce che partono o arrivano allo stesso riquadro si distribuiscono.
 EDGES = [('scarico', 'carico', False), ('carico', 'conv', False), ('conv', 'class', False), ('class', 'rete', False),
-         ('rete', 'vett', False), ('vett', 'pul', False), ('pul', 'ctrl', False), ('ctrl', 'scrit', False), ('scrit', 'tra', False),
+         ('rete', 'vett', False), ('vett', 'pul', False), ('pul', 'ctrl', False), ('ctrl', 'tra', False),
          ('ctrl', 'rete', True),                                   # «risegmenta»: la pagina torna alla rete
-         ('tra', 'ind', False), ('ind', 'arch', False),
+         ('tra', 'ind', False), ('ind', 'scrit', False), ('scrit', 'arch', False),
          ('tra', 'corr', True), ('corr', 'ind', False),
          ('tra', 'camp', True), ('camp', 'orac', True), ('orac', 'addes', False), ('corr', 'addes', True),
          ('addes', 'modelli', False), ('modelli', 'tra', True),
