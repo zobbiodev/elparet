@@ -163,6 +163,20 @@ def _importa(doc, testo, user):
     dati = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
     righe = dati['righe']
     fonte = fonte_oracolo(dati)
+    # controllo prima di scrivere: pagina per pagina, le letture devono coincidere con le altre trascrizioni della riga
+    from collections import defaultdict
+    from .verifica_lettura import verifica_pagina
+    per_pagina = defaultdict(dict)
+    for line_pk, contenuto in righe.items():
+        riga = Line.objects.only('pk', 'document_part_id').get(pk=int(line_pk), document_part__document=doc)
+        per_pagina[riga.document_part_id][int(line_pk)] = str(contenuto)
+    rifiutate = []
+    for part_pk, nuove in per_pagina.items():
+        esito = verifica_pagina(nuove)
+        if esito['esito'] == 'rifiutata':
+            rifiutate.append(f"pagina {part_pk}: {esito['concordi']} su {esito['confrontabili']} righe coincidono")
+    if rifiutate:
+        raise ValueError('lettura non coerente con la segmentazione, nulla salvato: ' + '; '.join(rifiutate[:5]))
     trascrizione, _ = Transcription.objects.get_or_create(document=doc, name=TRASCRIZIONE, archived=False)
     parti = set()
     for line_pk, contenuto in righe.items():
