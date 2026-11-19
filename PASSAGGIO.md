@@ -327,6 +327,10 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Nuova fase «Identificazione scrittore» (`scrit`) tra Controllo segmentazione e Trascrizione, nel gruppo Elaborazione, corsia GPU.
 - Modalità automatico/GPU/CPU già nelle impostazioni. Il calcolo della firma delle righe NON è ancora scritto: la fase è solo il posto nel flusso.
 - Prossimo: calcolo della firma per riga (GPU), raggruppamento per scrittura (CPU), conferma dei gruppi con nome.
+- Firma appresa (19/11): `scrittori_firma.firma_appresa` usa l'uscita dello strato L_16 del modello di trascrizione, media sulla larghezza, 400 valori.
+  Test su 300 righe di Marasino: a soglia 0.90 → 132 gruppi, 119 da una riga. Il raggruppamento non è ancora affidabile.
+  Serve un campione etichettato a mano (gruppi confermati) per scegliere la soglia. Il calcolo sulla CPU è lento: 300 righe in un comando.
+- Righe con atto: 13.566 `ScrittoreRiga.atto` = id dell'evento indicizzato (atto). Una riga con due eventi (indice) non assegnata.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
