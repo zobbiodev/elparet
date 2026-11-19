@@ -42,28 +42,47 @@ CONNETTIVI = {'dello', 'della', 'dell', 'dall', 'del', 'dei', 'degli', 'delle', 
               'delegato', 'comune', 'sale', 'marasino', 'con', 'generale', 'regio', 'il', 'la', 'lo', 'parrocchia', 'parrocchiale'}
 CODA_NON_TITOLO = {'il', 'la', 'lo', 'di', 'del', 'con', 'e', 'ed', 'a', 'al', 'dell', 'dall', 'della', 'dello'}
 RADICI_TITOLO = ['arcip', 'curato', 'parroco', 'economo', 'delegat', 'uffic', 'offic', 'sindaco', 'segretario', 'notaio', 'podest', 'sacerd', 'prete']
-_PAROLE = re.compile(r"[a-zà-ù]+")
+_PAROLE = re.compile(r"[a-zà-ù]+", re.IGNORECASE)
 
 
-def frasi_titolo(testo):
-    """Frasi intere che contengono un titolo: la parola del titolo più le parole di ufficio che la seguono, fermandosi
-    prima di un nome proprio. «Delegato dall'Ufficiale dello Stato Civile» → «delegato dall ufficiale dello stato civile»."""
-    parole = _PAROLE.findall(testo.lower())
+def frasi_posizioni(testo):
+    """Frasi intere che contengono un titolo, con la posizione nel testo. Il testo può unire più righe (anche di pagine
+    diverse): la frase può essere spezzata tra una riga e l'altra. Ritorna [(inizio, frase)]."""
+    parole = [(m.start(), m.group(0).lower()) for m in _PAROLE.finditer(testo)]
     out = []
     k = 0
     while k < len(parole):
-        if any(parole[k].startswith(r) for r in RADICI_TITOLO):
+        if any(parole[k][1].startswith(r) for r in RADICI_TITOLO):
             fine = k + 1
-            while fine < len(parole) and fine - k < 6 and parole[fine] in CONNETTIVI:
+            while fine < len(parole) and fine - k < 6 and parole[fine][1] in CONNETTIVI:
                 fine += 1
-            while fine > k + 1 and parole[fine - 1] in CODA_NON_TITOLO:
+            while fine > k + 1 and parole[fine - 1][1] in CODA_NON_TITOLO:
                 fine -= 1
             if fine > k + 1:                   # una parola sola è già contata dalla radice
-                out.append(' '.join(parole[k:fine]))
+                out.append((parole[k][0], ' '.join(w for _, w in parole[k:fine])))
             k = max(fine, k + 1)
         else:
             k += 1
     return out
+
+
+def frasi_titolo(testo):
+    return [f for _, f in frasi_posizioni(testo)]
+
+
+def firmatario(testo, inizio):
+    """Il nome scritto subito prima della parola del titolo (per esempio «Paolo Antonioli Delegato»): le parole con la
+    maiuscola che la precedono senza interruzioni, fino a tre. Se prima c'è una parola minuscola («avanti di me Delegato») non c'è nome."""
+    prima = testo[max(0, inizio - 80):inizio].split()
+    nomi = []
+    for tok in reversed(prima):
+        parola = tok.strip(",.;:()[]'\"")
+        if not re.match(r"^[A-ZÀ-Ù][a-zà-ù']+$", parola) or parola.lower() in CONNETTIVI or any(parola.lower().startswith(r) for r in RADICI_TITOLO):
+            break
+        nomi.insert(0, parola)
+        if len(nomi) == 3:
+            break
+    return ' '.join(nomi)
 
 
 def conta_titoli(testi, voc):
@@ -83,37 +102,56 @@ def conta_titoli(testi, voc):
 
 
 def registra_pagina(part):
-    """Chiamata dall'indicizzazione per ogni pagina: aggiorna le occorrenze delle frasi approvate, aggiunge le frasi
-    candidate (con il titolo proposto dalla radice) e salva fino a tre righe di esempio per ciascuna."""
+    """Chiamata dall'indicizzazione per ogni pagina. Legge il testo come un flusso (righe unite nell'ordine di lettura),
+    più l'inizio della pagina successiva, così una frase spezzata o un nome nella pagina dopo non si perdono. Conta
+    una frase nella pagina in cui inizia."""
     import json
     from django.db.models import F
-    from core.models import LineTranscription
+    from core.models import DocumentPart, LineTranscription
     from .models import TitoloFirma
-    semina()
     voc = vocabolario()
     righe = list(LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=part)
-                 .exclude(content='').values_list('line_id', 'content', 'avg_confidence'))
+                 .exclude(content='').order_by('line__order').values_list('line_id', 'content', 'avg_confidence'))
     if not righe:
         return
     registro = part.document.name
-    for riga_id, testo, conf in righe:
-        for frase in frasi_titolo(testo):
-            if frase in voc:
+    # testo della pagina con la posizione di ogni riga
+    testo, mappa, pos = '', [], 0
+    for riga_id, t, conf in righe:
+        mappa.append((pos, pos + len(t), riga_id, t, conf))
+        testo += t + ' '
+        pos = len(testo)
+    # inizio della pagina successiva, per le frasi a cavallo tra le pagine
+    succ = DocumentPart.objects.filter(document=part.document, order=part.order + 1).first()
+    coda = ''
+    if succ is not None:
+        coda = ' '.join(LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=succ)
+                        .exclude(content='').order_by('line__order').values_list('content', flat=True)[:3])
+    completo = testo + coda
+    # conteggio delle frasi approvate (solo quelle che iniziano in questa pagina)
+    for frase in sorted((f for f in voc if ' ' in f), key=len, reverse=True):
+        for m in re.finditer(re.escape(frase), completo.lower()):
+            if m.start() < len(testo):
                 TitoloFirma.objects.filter(parola=frase).update(occorrenze=F('occorrenze') + 1, ultimo_registro=registro[:200])
-                continue
-            titolo_proposto = titolo_da_radice(frase)
-            if not titolo_proposto:
-                continue
-            obj, _ = TitoloFirma.objects.get_or_create(parola=frase[:60], defaults={'titolo': titolo_proposto, 'stato': 'candidato', 'primo_registro': registro[:200]})
-            esempi = json.loads(obj.esempi or '[]')
-            if len(esempi) < 3:
-                esempi.append({'riga': riga_id, 'testo': testo[:200], 'conf': round(conf, 2) if conf is not None else None})
-            obj.esempi = json.dumps(esempi, ensure_ascii=False)
-            obj.occorrenze = F('occorrenze') + 1
-            obj.ultimo_registro = registro[:200]
-            if conf is not None:
-                obj.confidenza = conf if obj.confidenza is None else (obj.confidenza + conf) / 2
-            obj.save()
+    for inizio, frase in frasi_posizioni(completo):
+        if inizio >= len(testo) or frase in voc:
+            continue
+        titolo_proposto = titolo_da_radice(frase)
+        if not titolo_proposto:
+            continue
+        riga = next((m for m in mappa if m[0] <= inizio < m[1] + 1), mappa[-1])
+        nome = firmatario(completo, inizio)
+        obj, _ = TitoloFirma.objects.get_or_create(parola=frase[:60], defaults={'titolo': titolo_proposto, 'stato': 'candidato', 'primo_registro': registro[:200]})
+        esempi = json.loads(obj.esempi or '[]')
+        if len(esempi) < 3:
+            esempi.append({'riga': riga[2], 'testo': (riga[3] + ' / ' + (mappa[mappa.index(riga)+1][3] if mappa.index(riga) + 1 < len(mappa) else coda))[:300],
+                           'conf': round(riga[4], 2) if riga[4] is not None else None, 'firmatario': nome})
+        obj.esempi = json.dumps(esempi, ensure_ascii=False)
+        obj.occorrenze = F('occorrenze') + 1
+        obj.ultimo_registro = registro[:200]
+        if riga[4] is not None:
+            obj.confidenza = riga[4] if obj.confidenza is None else (obj.confidenza + riga[4]) / 2
+        obj.save()
 
 
 def titolo_registro(nome_registro):
