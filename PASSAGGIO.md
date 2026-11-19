@@ -341,6 +341,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Titoli come frasi intere (19/11): «ufficiale dello stato civile», «delegato dall'ufficiale dello stato civile». «notificante» tolto dai segnali (indica il dichiarante, non l'ufficiale). Candidati ricostruiti su tutte le 264 pagine con trascrizione.
 - 19/11 sera: le 13 parole di base (arcip, delegat…) sono cancellate dal database: non derivavano da nessuna frase. Il seme non viene più reinserito; il titolo proposto per una frase nuova viene da SEME nel codice (titolo_da_radice). Frammenti riapprovati, tre nomi (carlo, simone, l'acqua) tornati candidati.
 - Da fare: approvazione dei candidati, lista di nomi più completa, collegamento all'ufficiale.
+## Cancellazione delle letture di Oracolo (19/11, notte)
+- Cancellate 11.156 trascrizioni «Claude» (importazione non affidabile: su una pagina di prova nessuna lettura coincideva con quella di Kraken). Backup in `/usr/src/app/media/backup_oracolo.json` nel container web (2,2 MB).
+- Non cancellata la trascrizione «kraken:SaleMarasino-Battesimi-Claude19c» (modello di Kraken, 535 righe).
+- Verifica prima dell'import (views._importa → verifica_lettura.verifica_pagina): per ogni pagina le letture nuove devono coincidere almeno al 50% con le altre trascrizioni della riga; altrimenti nulla viene salvato. Pagine senza altre letture risultano «non verificate».
+- Titoli: senza le letture di Oracolo il rilevatore non trova nuove frasi finché non si reimporta.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
