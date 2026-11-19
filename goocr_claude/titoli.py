@@ -13,17 +13,6 @@ SEME = {
     'delegato': ['delegat'], 'ufficiale': ['uffic', 'offic'], 'sindaco': ['sindaco'], 'segretario': ['segretario'],
     'notaio': ['notaio'], 'podestà': ['podest'], 'sacerdote': ['sacerd', 'prete'],
 }
-# frasi che precedono il nome o il titolo di chi firma
-FRASI_FIRMA = re.compile(r"(?:da me|p me|avanti di me|delegat[oa]|presenza d[eiell]+|notificante|sotto ?scritto)\s+([a-zà-ù']{4,})")
-# parole comuni nelle frasi di firma che non sono titoli
-NON_TITOLI = {'sottoscritto', 'presente', 'presenza', 'signori', 'testimonj', 'testimoni', 'sposi', 'parti', 'stato',
-              'civile', 'comune', 'casa', 'ufficiale', 'officiale', 'sudetto', 'suddetto', 'stesso', 'detto', 'assieme',
-              'unitamente', 'sottonotati', 'ispettore', 'signor', 'signora', 'iale', 'dell', 'arci', 'zeni', 'zeno',
-              'domenico', 'giovanni', 'bortolo', 'francesco', 'pietro', 'marco', 'marc', 'giacomo', 'giuseppe', 'tomaso',
-              'stefano', 'faustino', 'vincenzo', 'antonio', 'paolo', 'angelo', 'lorenzo', 'battista', 'batta', 'anna'}
-PREFISSI_UFFICIO = ("dall'uffic", "dall' uffic", "dell'uffic", "dell' uffic", "dall'offic", "dell'offic", "dall' offic", "dell' offic")
-
-
 def semina():
     """Inserisce il seme nel database (una volta: le voci già presenti restano come sono)."""
     from .models import TitoloFirma
@@ -44,31 +33,54 @@ def _pulito(testo):
     return t
 
 
-def conta_titoli(testi, voc):
-    """Conto per titolo delle parole del vocabolario approvato nelle righe date."""
-    conto = Counter()
-    for testo in testi:
-        t = _pulito(testo)
-        for radice, titolo in voc.items():
-            conto[titolo] += t.count(radice)
-    return +conto
+# parole che possono seguire un titolo nella stessa frase («ufficiale dello stato civile»), ma non sono nomi di persona
+CONNETTIVI = {'dello', 'della', 'dell', 'dall', 'del', 'dei', 'degli', 'delle', 'di', 'stato', 'civile', 'ufficiale', 'officiale',
+              'delegato', 'comune', 'sale', 'marasino', 'con', 'generale', 'regio', 'il', 'la', 'lo', 'parrocchia', 'parrocchiale'}
+CODA_NON_TITOLO = {'il', 'la', 'lo', 'di', 'del', 'con', 'e', 'ed', 'a', 'al', 'dell', 'dall', 'della', 'dello'}
+RADICI_TITOLO = ['arcip', 'curato', 'parroco', 'economo', 'delegat', 'uffic', 'offic', 'sindaco', 'segretario', 'notaio', 'podest', 'sacerd', 'prete']
+_PAROLE = re.compile(r"[a-zà-ù]+")
 
 
-def candidati(testi, voc):
-    """Parole nelle frasi di firma che non sono nel vocabolario né tra le parole comuni: {parola: [occorrenze, confidenze]}."""
-    out = {}
-    for testo in testi:
-        for m in FRASI_FIRMA.finditer(_pulito(testo)):
-            w = m.group(1).strip("'")
-            if len(w) < 5 or w in NON_TITOLI or any(r in w for r in voc):
-                continue
-            out.setdefault(w, 0)
-            out[w] += 1
+def frasi_titolo(testo):
+    """Frasi intere che contengono un titolo: la parola del titolo più le parole di ufficio che la seguono, fermandosi
+    prima di un nome proprio. «Delegato dall'Ufficiale dello Stato Civile» → «delegato dall ufficiale dello stato civile»."""
+    parole = _PAROLE.findall(testo.lower())
+    out = []
+    k = 0
+    while k < len(parole):
+        if any(parole[k].startswith(r) for r in RADICI_TITOLO):
+            fine = k + 1
+            while fine < len(parole) and fine - k < 6 and parole[fine] in CONNETTIVI:
+                fine += 1
+            while fine > k + 1 and parole[fine - 1] in CODA_NON_TITOLO:
+                fine -= 1
+            if fine > k + 1:                   # una parola sola è già contata dalla radice
+                out.append(' '.join(parole[k:fine]))
+            k = max(fine, k + 1)
+        else:
+            k += 1
     return out
 
 
+def conta_titoli(testi, voc):
+    """Conto per titolo. Prima le frasi approvate (le più lunghe per prime), poi le radici sul testo rimasto."""
+    conto = Counter()
+    for testo in testi:
+        t = testo.lower()
+        for frase in sorted((f for f in voc if ' ' in f), key=len, reverse=True):
+            n = t.count(frase)
+            if n:
+                conto[voc[frase]] += n
+                t = t.replace(frase, ' ')
+        for radice, titolo in voc.items():
+            if ' ' not in radice:
+                conto[titolo] += t.count(radice)
+    return +conto
+
+
 def registra_pagina(part):
-    """Chiamata dall'indicizzazione per ogni pagina: aggiorna i candidati, le occorrenze del vocabolario e le righe di esempio."""
+    """Chiamata dall'indicizzazione per ogni pagina: aggiorna le occorrenze delle frasi approvate, aggiunge le frasi
+    candidate (con il titolo proposto dalla radice) e salva fino a tre righe di esempio per ciascuna."""
     import json
     from django.db.models import F
     from core.models import LineTranscription
@@ -80,19 +92,20 @@ def registra_pagina(part):
     if not righe:
         return
     registro = part.document.name
-    testi = [t for _, t, _ in righe]
-    for radice in voc:
-        n = sum(_pulito(t).count(radice) for t in testi)
-        if n:
-            TitoloFirma.objects.filter(parola=radice).update(occorrenze=F('occorrenze') + n, ultimo_registro=registro[:200])
     for riga_id, testo, conf in righe:
-        for w, n in candidati([testo], voc).items():
-            obj, _ = TitoloFirma.objects.get_or_create(parola=w, defaults={'titolo': '', 'stato': 'candidato', 'primo_registro': registro[:200]})
+        for frase in frasi_titolo(testo):
+            if frase in voc:
+                TitoloFirma.objects.filter(parola=frase).update(occorrenze=F('occorrenze') + 1, ultimo_registro=registro[:200])
+                continue
+            titolo_proposto = next((t for rad, t in voc.items() if ' ' not in rad and frase.split()[0].startswith(rad)), '')
+            if not titolo_proposto:
+                continue
+            obj, _ = TitoloFirma.objects.get_or_create(parola=frase[:60], defaults={'titolo': titolo_proposto, 'stato': 'candidato', 'primo_registro': registro[:200]})
             esempi = json.loads(obj.esempi or '[]')
             if len(esempi) < 3:
                 esempi.append({'riga': riga_id, 'testo': testo[:200], 'conf': round(conf, 2) if conf is not None else None})
             obj.esempi = json.dumps(esempi, ensure_ascii=False)
-            obj.occorrenze = F('occorrenze') + n
+            obj.occorrenze = F('occorrenze') + 1
             obj.ultimo_registro = registro[:200]
             if conf is not None:
                 obj.confidenza = conf if obj.confidenza is None else (obj.confidenza + conf) / 2
