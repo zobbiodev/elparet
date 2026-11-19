@@ -338,6 +338,7 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Fase 10 Indicizzazione: tabella «Titoli per registro» e livello «Parole candidate». I candidati sono ancora quasi tutti nomi di persona: serve l'approvazione a mano prima di usarli.
 - Nomenclatura: la fase si chiama «Identificazione mano estensore» (estensore = chi redige e firma l'atto, mano = la scrittura). Nei nomi di codice resta «scrittore» (da rinominare a parte).
 - Scheda «Titoli della mano estensore»: scartati in fondo, riportabili tra i candidati; striscia della riga letta al passaggio del mouse, con la lettura dell'OCR.
+- Titoli come frasi intere (19/11): «ufficiale dello stato civile», «delegato dall'ufficiale dello stato civile». «notificante» tolto dai segnali (indica il dichiarante, non l'ufficiale). Candidati ricostruiti su tutte le 264 pagine con trascrizione.
 - Da fare: approvazione dei candidati, lista di nomi più completa, collegamento all'ufficiale.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
