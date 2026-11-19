@@ -137,7 +137,16 @@ def registra_pagina(part):
     for frase in sorted((f for f in voc if ' ' in f), key=len, reverse=True):
         for m in re.finditer(re.escape(frase), completo.lower()):
             if m.start() < limite_pagina:
-                TitoloFirma.objects.filter(parola=frase).update(occorrenze=F('occorrenze') + 1, ultimo_registro=registro[:200])
+                obj = TitoloFirma.objects.filter(parola=frase).first()
+                if obj is None:
+                    continue
+                esempi = json.loads(obj.esempi or '[]')
+                if len(esempi) < 3:
+                    coinvolte = [x for x in mappa if x[0] < m.end() and x[1] > m.start()]
+                    esempi.append({'firmatario': firmatario(completo, m.start()),
+                                   'righe': [{'riga': x[2], 'testo': x[3], 'conf': round(x[4], 2) if x[4] is not None else None} for x in coinvolte]})
+                TitoloFirma.objects.filter(pk=obj.pk).update(occorrenze=F('occorrenze') + 1, ultimo_registro=registro[:200],
+                                                             esempi=json.dumps(esempi, ensure_ascii=False))
     for inizio, fine, frase in frasi_posizioni(completo):
         if inizio >= limite_pagina or frase in voc:
             continue
