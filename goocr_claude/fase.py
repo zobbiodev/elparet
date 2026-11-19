@@ -67,6 +67,7 @@ ICONE = {'scarico': 'download', 'carico': 'upload_file', 'conv': 'transform', 'c
 URL_DIRETTE = {'arch': '/', 'albero': '/goocr/claude/albero/', 'interesse': '/interesse/', 'stat': '/statistiche/'}
 # pagine operative esistenti di ogni fase (dove si avvia il lavoro): bottoni nella pagina di fase
 STRUMENTI = {'scarico': [('Catalogo e raccolta da Antenati', '/goocr/claude/antenati/')],
+             'ind': [('Titoli di chi firma: approva i candidati', '/titoli/')],
              'carico': [('Carica uno zip', '/goocr/claude/upload/')],
              'corr': [('Correzione a mano', '/goocr/claude/verifica/')],
              'camp': [('Nuova campagna', '/goocr/claude/campagna/nuova/')],
