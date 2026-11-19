@@ -500,7 +500,6 @@ function g(cols,k){return cols.map(function(c){return Object.assign({},c,{g:k})}
 function conImg(d){return !!d.immagine&&d.righe.length>0&&(d.hover==='riga'?d.righe[0].riga!=null:d.righe[0].parte!=null)}
 function disegna(d){
  var cols=g(d.colonne_input,'in').concat(g(d.colonne_parametri||[],'par'),g(d.colonne_output,'out')),striscia=d.immagine==='striscia';
- if(d.strisce)cols.push({k:'strisce',n:'Strisce',html:function(r){return '<a href="/scrittori/'+r.id+'/" target="_blank" rel="noopener">strisce</a>'}});
  el('fs-img-l').textContent=striscia?'strisce in tabella':'anteprime in tabella';el('fs-img').parentNode.style.display=conImg(d)?'':'none';
  if(conImg(d)&&el('fs-img').checked)cols.splice(striscia?3:0,0,striscia?{k:'riga',n:'Striscia',g:'in',html:function(r){return '<img class="fs-str" loading="lazy" src="/archivio/riga/'+r.riga+'.png" alt="">'}}
   :{k:'parte',n:'Anteprima',g:'in',html:function(r){return '<img class="fs-mini" loading="lazy" src="/anteprima/'+r.parte+'.jpg'+(d.linee?'?linee=1':'')+'" alt="">'}});
@@ -512,6 +511,7 @@ function disegna(d){
    .then(function(x){return x.json()}).then(function(x){if(x.errore){el('fs-info').textContent=x.errore;return}Object.assign(r,x.riga);tab.disegna()})}}
  tab=new ElTab(el('fs-tab'),opt);tab.dati(d.righe)}
 function dettaglio(r,d){var b=el('fs-dett');b.style.display='';
+ if(d.strisce){b.innerHTML='<div class="col" style="gap:8px"><b>'+esc(r.scrittore)+'</b><div class="small muted">dal '+esc(r.inizio)+' al '+esc(r.fine)+' · '+esc(r.comuni)+' · atti '+esc(r.atti)+' · righe '+esc(r.righe_n)+'</div><img src="/scrittori/'+r.id+'/strisce.png" style="max-width:100%;border:1px solid #ddd6c8;border-radius:4px;background:#fff"></div>';b.scrollIntoView({behavior:'smooth',block:'nearest'});return}
  var img=!conImg(d)?'':d.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="max-width:100%;max-height:160px;border-radius:4px;background:#fff">':'<img src="/anteprima/'+r.parte+'.jpg?w=g'+(d.linee?'&linee=1':'')+'" style="max-height:360px;border-radius:4px">';
  var altri='';if(d.hover==='riga'){var vs=d.righe.filter(function(x){return x.riga===r.riga});
   altri='<table class="small" style="width:auto"><thead><tr><th>Modello</th><th>Testo</th><th>Conf.</th></tr></thead><tbody>'+vs.map(function(x){return '<tr'+(x.id===r.id?' style="font-weight:600"':'')+'><td>'+esc(x.modello)+'</td><td>'+esc(x.testo)+'</td><td class="num">'+esc(x.conf)+'</td></tr>'}).join('')+'</tbody></table>'}
