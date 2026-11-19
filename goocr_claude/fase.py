@@ -254,9 +254,14 @@ def _righe_tra_riga(docs, limite):
             'quando': _ora(quando) if quando else p['quando_lavoro'],
         })
     altre = bool(limite) and len(righe) > limite
+    from .models import ScrittoreRiga
+    scrittori = dict(ScrittoreRiga.objects.filter(line_id__in={r['riga'] for r in righe}).exclude(scrittore=None)
+                     .values_list('line_id', 'scrittore__nome'))
+    for r in righe:
+        r['scrittore'] = scrittori.get(r['riga'], '') or '—'
     return {
         'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'}, {'k': 'n_riga', 'n': 'Riga', 'cls': 'num'},
-                          {'k': 'lung', 'n': 'Baseline px', 'cls': 'num'}],
+                          {'k': 'lung', 'n': 'Baseline px', 'cls': 'num'}, {'k': 'scrittore', 'n': 'Scrittore'}],
         'colonne_parametri': [{'k': 'modello', 'n': 'Modello', 'cls': 'b'}, {'k': 'origine', 'n': 'Origine'},
                               {'k': 'dispositivo', 'n': 'Disp.'}, {'k': 'durata', 'n': 'Durata pag. s', 'cls': 'num'}],
         'colonne_output': [{'k': 'testo', 'n': 'Testo', 'cls': 'wr'}, {'k': 'conf', 'n': 'Conf. %', 'cls': 'num'}, {'k': 'vuota', 'n': 'Vuota'},

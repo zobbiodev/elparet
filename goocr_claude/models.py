@@ -158,6 +158,23 @@ class CambioModo(models.Model):
         ordering = ['quando']
 
 
+class Scrittore(models.Model):
+    """Una persona che ha scritto i registri (parroco, scrivano). Un identificativo stabile per il database degli scrittori."""
+    nome = models.CharField(max_length=200, blank=True)          # chi è, come lo chiamiamo (vuoto finché non si conferma)
+    note = models.CharField(max_length=500, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+
+
+class ScrittoreRiga(models.Model):
+    """Lo scrittore di una riga (LineTranscription di Line). Tutte le righe dello stesso atto hanno lo stesso scrittore:
+    l'atto è la chiave `atto`. La firma (impronta dell'immagine) e l'origine (a mano, automatica) servono al raggruppamento."""
+    line_id = models.IntegerField(unique=True)
+    atto = models.CharField(max_length=120, blank=True, db_index=True)
+    scrittore = models.ForeignKey(Scrittore, null=True, blank=True, on_delete=models.SET_NULL, related_name='righe')
+    origine = models.CharField(max_length=20, blank=True)        # manuale, automatica
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
 class CognomeEscluso(models.Model):
     """Un «cognome» che in realtà è una lettura sbagliata (articolo, parola comune, frammento): non entra nelle statistiche.
     Si toglie dall'elenco per riammetterlo. Non modifica le persone: il dato resta com'è nell'archivio."""
