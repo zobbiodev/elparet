@@ -220,7 +220,7 @@ def _json_titoli(request):
         riga_ex = es[0] if es else {}
         linee = es[0].get('righe', []) if es else []
         righe.append({'id': t.pk, 'parola': t.parola, 'titolo': t.titolo or '—', 'stato': t.stato, 'occorrenze': t.occorrenze,
-                      'confidenza': round((t.confidenza or 0) * 100), 'registro': t.primo_registro,
+                      'confidenza': round(t.confidenza * 100) if t.confidenza is not None else '', 'registro': t.primo_registro,
                       'testo': ' / '.join(x.get('testo', '') for x in linee),
                       'linee': (es[0].get('righe', []) if es else []), 'letto': len(es), 'firmatario': (es[0].get('firmatario', '') if es else '')})
     righe.sort(key=lambda r: (r['stato'] == 'scartato', r['stato'] == 'approvato', -r['occorrenze']))
@@ -286,7 +286,7 @@ def pagina(request):
   function carica(){
     fetch('/titoli.json', {credentials:'same-origin'}).then(function(r){ return r.json(); }).then(function(d){
       var cols = ELP.tre([
-        {k:'testo', n:'Lettura OCR', cls:'wr'},
+        {k:'testo', n:'Lettura OCR', cls:'wr', html:function(r){ var t = r.testo || ''; return '<span title="' + ELP.esc(t) + '">' + ELP.esc(t.length > 70 ? t.slice(0, 70) + '…' : t) + '</span>'; }},
         {k:'parola', n:'Frase', cls:'b', html:fraseHtml},
         {k:'occorrenze', n:'Occorrenze', cls:'num'},
         {k:'confidenza', n:'Conf. OCR', cls:'num'},
