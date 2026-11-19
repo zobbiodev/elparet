@@ -36,7 +36,7 @@ def _righe_scrittori(user=None, docs=None, opz=None):
         })
     righe.sort(key=lambda r: (r['inizio'] == '', r['inizio'], r['scrittore']))
     return {
-        'colonne_input': [{'k': 'scrittore', 'n': 'Scrittore'}],
+        'colonne_input': [{'k': 'scrittore', 'n': 'Mano estensore'}],
         'colonne_parametri': [{'k': 'inizio', 'n': 'Dal', 'cls': 'num'}, {'k': 'fine', 'n': 'Al', 'cls': 'num'}],
         'colonne_output': [{'k': 'comuni', 'n': 'Comuni'}, {'k': 'atti', 'n': 'Atti', 'cls': 'num'},
                            {'k': 'righe_n', 'n': 'Righe', 'cls': 'num'}],

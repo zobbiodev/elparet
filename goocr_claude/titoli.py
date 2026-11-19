@@ -68,33 +68,35 @@ def candidati(testi, voc):
 
 
 def registra_pagina(part):
-    """Chiamata dall'indicizzazione per ogni pagina: aggiorna i candidati e le occorrenze del vocabolario."""
+    """Chiamata dall'indicizzazione per ogni pagina: aggiorna i candidati, le occorrenze del vocabolario e le righe di esempio."""
+    import json
     from django.db.models import F
     from core.models import LineTranscription
     from .models import TitoloFirma
     semina()
     voc = vocabolario()
-    righe = LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=part) \
-        .exclude(content='').values_list('content', 'avg_confidence')
-    testi = [t for t, _ in righe]
-    if not testi:
+    righe = list(LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=part)
+                 .exclude(content='').values_list('line_id', 'content', 'avg_confidence'))
+    if not righe:
         return
     registro = part.document.name
-    conf = [c for _, c in righe if c is not None]
-    media = sum(conf) / len(conf) if conf else None
+    testi = [t for _, t, _ in righe]
     for radice in voc:
         n = sum(_pulito(t).count(radice) for t in testi)
         if n:
             TitoloFirma.objects.filter(parola=radice).update(occorrenze=F('occorrenze') + n, ultimo_registro=registro[:200])
-    for w, n in candidati(testi, voc).items():
-        obj, nuovo = TitoloFirma.objects.get_or_create(parola=w, defaults={'titolo': '', 'stato': 'candidato', 'primo_registro': registro[:200]})
-        obj.occorrenze = F('occorrenze') + n
-        obj.ultimo_registro = registro[:200]
-        obj.save(update_fields=['occorrenze', 'ultimo_registro'])
-        if media is not None:
-            obj.refresh_from_db()
-            obj.confidenza = media if obj.confidenza is None else (obj.confidenza + media) / 2
-            obj.save(update_fields=['confidenza'])
+    for riga_id, testo, conf in righe:
+        for w, n in candidati([testo], voc).items():
+            obj, _ = TitoloFirma.objects.get_or_create(parola=w, defaults={'titolo': '', 'stato': 'candidato', 'primo_registro': registro[:200]})
+            esempi = json.loads(obj.esempi or '[]')
+            if len(esempi) < 3:
+                esempi.append({'riga': riga_id, 'testo': testo[:200], 'conf': round(conf, 2) if conf is not None else None})
+            obj.esempi = json.dumps(esempi, ensure_ascii=False)
+            obj.occorrenze = F('occorrenze') + n
+            obj.ultimo_registro = registro[:200]
+            if conf is not None:
+                obj.confidenza = conf if obj.confidenza is None else (obj.confidenza + conf) / 2
+            obj.save()
 
 
 def titolo_registro(nome_registro):
@@ -124,6 +126,8 @@ def _json_titoli(request):
         titolo = (d.get('titolo') or '').strip().lower()[:60]
         if azione == 'approva' and not titolo:
             return JsonResponse({'errore': 'scrivi il titolo prima di approvare'}, status=400)
+        if azione == 'ripromuovi':
+            return JsonResponse({'ok': TitoloFirma.objects.filter(pk__in=ids).update(stato='candidato')})
         if azione in ('approva', 'scarta'):
             q = TitoloFirma.objects.filter(pk__in=ids)
             if azione == 'approva':
@@ -132,40 +136,50 @@ def _json_titoli(request):
                 q.update(stato='scartato')
             return JsonResponse({'ok': q.count()})
         return JsonResponse({'errore': 'azione non valida'}, status=400)
-    righe = [{'id': t.pk, 'parola': t.parola, 'titolo': t.titolo or '—', 'stato': t.stato, 'occorrenze': t.occorrenze,
-              'confidenza': round(t.confidenza or 0, 1), 'registro': t.primo_registro}
-             for t in TitoloFirma.objects.exclude(stato='scartato').order_by('stato', '-occorrenze')]
+    import json as _j
+    righe = []
+    for t in TitoloFirma.objects.order_by('-occorrenze'):
+        es = _j.loads(t.esempi or '[]')
+        riga_ex = es[0] if es else {}
+        righe.append({'id': t.pk, 'parola': t.parola, 'titolo': t.titolo or '—', 'stato': t.stato, 'occorrenze': t.occorrenze,
+                      'confidenza': round(t.confidenza or 0, 1), 'registro': t.primo_registro,
+                      'riga': riga_ex.get('riga', ''), 'testo': riga_ex.get('testo', ''), 'letto': len(es)})
+    righe.sort(key=lambda r: (r['stato'] == 'scartato', r['stato'] == 'approvato', -r['occorrenze']))
     return JsonResponse({'righe': righe})
 
 
 def pagina(request):
-    """Scheda dei titoli di chi firma: approvare i candidati e assegnare il titolo, o scartarli."""
+    """Scheda delle titoli della mano estensore: approvare i candidati, assegnare il titolo, scartarli o riportarli tra i candidati."""
     from django.http import Http404
     from .ui import guscio
     if not request.user.is_authenticated:
         raise Http404
     corpo = (
-        '<section class="card" style="max-width:1000px;margin:12px auto;padding:var(--py) var(--px)">'
-        '<h2 style="margin:0 0 4px">Titoli di chi firma</h2>'
-        '<p class="small muted">Le parole candidate vengono dalle firme. Un candidato entra nel vocabolario solo quando lo approvi: '
-        'scrivi il titolo (per esempio delegato, arciprete, parroco) e scegli le righe. Gli approvati guidano l\'indicizzazione.</p>'
+        '<section class="card" style="max-width:1100px;margin:12px auto;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Titoli della mano estensore</h2>'
+        '<p class="small muted">Le parole candidate vengono dalle firme. Passa il mouse sulla striscia per leggere la riga e ciò che l\'OCR ha letto. '
+        'Un candidato entra nel vocabolario solo quando lo approvi con un titolo. Gli scartati restano in fondo: li puoi riportare tra i candidati.</p>'
         '<div class="row wrap" style="gap:8px;margin:6px 0"><input id="tt-titolo" placeholder="titolo, es. delegato" style="width:200px">'
         '<button class="btn btn-f btn-s" id="tt-approva">Approva le righe scelte</button>'
-        '<button class="btn btn-o btn-s" id="tt-scarta">Scarta le righe scelte</button><span class="small muted" id="tt-info"></span></div>'
+        '<button class="btn btn-o btn-s" id="tt-scarta">Scarta le righe scelte</button>'
+        '<button class="btn btn-o btn-s" id="tt-ripromuovi">Riporta tra i candidati</button><span class="small muted" id="tt-info"></span></div>'
+        '<style>.tt-str{display:block;height:34px;max-width:260px;object-fit:contain;object-position:left;background:#fff;border:1px solid #ddd6c8;border-radius:3px;transition:transform .15s,height .15s}'
+        '.tt-str:hover{height:auto;max-width:min(900px,80vw);transform:scale(1);position:relative;z-index:50;box-shadow:0 4px 16px rgba(0,0,0,.25)}</style>'
         '<div class="card flat" id="tt-tab"></div></section>'
         '<script>(function(){var tab=null;'
         'function carica(){fetch("/titoli.json",{credentials:"same-origin"}).then(function(r){return r.json()}).then(function(d){'
-        'var cols=ELP.tre([{k:"parola",n:"Parola",cls:"b"},{k:"occorrenze",n:"Occorrenze",cls:"num"},{k:"confidenza",n:"Conf. OCR",cls:"num"},{k:"registro",n:"Primo registro"}],{parola:"in",occorrenze:"in",confidenza:"par",registro:"par"});'
-        'cols.push({k:"titolo",n:"Titolo",cls:"b"},{k:"stato",n:"Stato"});'
-        'document.getElementById("tt-tab").innerHTML="";tab=new ElTab(document.getElementById("tt-tab"),{cols:cols,gruppi:ELP.G,scelta:true,fisse:0,ordina:"occorrenze",dir:-1});tab.dati(d.righe);'
+        'var cols=[{k:"striscia",n:"Riga letta",html:function(r){return r.riga?\'<img class="tt-str" loading="lazy" src="/archivio/riga/\'+r.riga+\'.png" alt="">\':\'\'}},'
+        '{k:"testo",n:"Lettura OCR",cls:"wr"},{k:"parola",n:"Parola",cls:"b"},{k:"occorrenze",n:"Occorrenze",cls:"num"},{k:"confidenza",n:"Conf. OCR",cls:"num"},'
+        '{k:"registro",n:"Primo registro"},{k:"titolo",n:"Titolo",cls:"b"},{k:"stato",n:"Stato"}];'
+        'document.getElementById("tt-tab").innerHTML="";tab=new ElTab(document.getElementById("tt-tab"),{cols:cols,fisse:0,scelta:true,ordina:"occorrenze",dir:-1});tab.dati(d.righe);'
         'document.getElementById("tt-info").textContent=d.righe.length+" voci"})}'
         'function invia(azione){var s=tab?tab.scelte():[];if(!s.length){document.getElementById("tt-info").textContent="Scegli almeno una riga.";return}'
         'fetch("/titoli.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},'
         'body:JSON.stringify({azione:azione,ids:s.map(function(x){return x.id}),titolo:document.getElementById("tt-titolo").value})})'
-        '.then(function(r){return r.json()}).then(function(x){document.getElementById("tt-info").textContent=x.errore?x.errore:(azione==="approva"?"Approvati ":"Scartati ")+x.ok+".";carica()})}'
+        '.then(function(r){return r.json()}).then(function(x){document.getElementById("tt-info").textContent=x.errore?x.errore:({approva:"Approvati ",scarta:"Scartati ",ripromuovi:"Riportati tra i candidati "}[azione])+x.ok+".";carica()})}'
         'document.getElementById("tt-approva").onclick=function(){invia("approva")};document.getElementById("tt-scarta").onclick=function(){invia("scarta")};'
-        'carica()})();</script>')
-    return guscio(request, 'Titoli di chi firma', 'ind', corpo)
+        'document.getElementById("tt-ripromuovi").onclick=function(){invia("ripromuovi")};carica()})();</script>')
+    return guscio(request, 'Titoli della mano estensore', 'ind', corpo)
 
 
 def json_titoli(request):

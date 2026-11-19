@@ -341,6 +341,7 @@ class TitoloFirma(models.Model):
     confidenza = models.FloatField(null=True, blank=True)     # media dell'OCR sulle righe dove compare
     primo_registro = models.CharField(max_length=200, blank=True)
     ultimo_registro = models.CharField(max_length=200, blank=True)
+    esempi = models.TextField(blank=True)                     # JSON: [{riga, testo, conf}] dove la parola compare, per leggere la striscia
     creato = models.DateTimeField(auto_now_add=True)
 
 
