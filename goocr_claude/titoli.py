@@ -137,8 +137,13 @@ def _json_titoli(request):
         d = json.loads(request.body or b'{}')
         azione, ids = d.get('azione'), [int(i) for i in d.get('ids') or []]
         titolo = (d.get('titolo') or '').strip().lower()[:60]
-        if azione == 'approva' and not titolo:
-            return JsonResponse({'errore': 'scrivi il titolo prima di approvare'}, status=400)
+        if azione == 'approva':
+            # senza titolo scritto si usa quello proposto per ciascuna frase (se c'è)
+            for t in TitoloFirma.objects.filter(pk__in=ids):
+                if not (titolo or t.titolo):
+                    return JsonResponse({'errore': 'scrivi il titolo: questa frase non ha un titolo proposto'}, status=400)
+                TitoloFirma.objects.filter(pk=t.pk).update(stato='approvato', titolo=titolo or t.titolo)
+            return JsonResponse({'ok': len(ids)})
         if azione == 'correggi':
             from django.db import IntegrityError
             frase = ' '.join((d.get('frase') or '').lower().split())[:60]
