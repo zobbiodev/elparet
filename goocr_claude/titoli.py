@@ -14,11 +14,15 @@ SEME = {
     'notaio': ['notaio'], 'podestà': ['podest'], 'sacerdote': ['sacerd', 'prete'],
 }
 def semina():
-    """Inserisce il seme nel database (una volta: le voci già presenti restano come sono)."""
-    from .models import TitoloFirma
-    for titolo, radici in SEME.items():
-        for r in radici:
-            TitoloFirma.objects.get_or_create(parola=r, defaults={'titolo': titolo, 'stato': 'approvato'})
+    """Il seme (SEME) non viene più inserito nel database: le parole di base sono cancellate dalla scheda
+    perché non derivano da nessuna frase. Resta nel codice solo per proporre il titolo di una frase nuova."""
+    return None
+
+
+def titolo_da_radice(frase):
+    """Titolo proposto per una frase, dalla radice di base (SEME, nel codice)."""
+    prima = frase.split()[0] if frase.split() else ''
+    return next((titolo for titolo, radici in SEME.items() for r in radici if prima.startswith(r)), '')
 
 
 def vocabolario():
@@ -97,7 +101,7 @@ def registra_pagina(part):
             if frase in voc:
                 TitoloFirma.objects.filter(parola=frase).update(occorrenze=F('occorrenze') + 1, ultimo_registro=registro[:200])
                 continue
-            titolo_proposto = next((t for rad, t in voc.items() if ' ' not in rad and frase.split()[0].startswith(rad)), '')
+            titolo_proposto = titolo_da_radice(frase)
             if not titolo_proposto:
                 continue
             obj, _ = TitoloFirma.objects.get_or_create(parola=frase[:60], defaults={'titolo': titolo_proposto, 'stato': 'candidato', 'primo_registro': registro[:200]})
