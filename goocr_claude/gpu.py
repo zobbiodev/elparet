@@ -17,7 +17,7 @@ from django.http import JsonResponse
 log = logging.getLogger('goocr')
 CHIAVE = 'goocr:gpu_modo'
 MODI = ('auto', 'gpu', 'cpu')
-FASI = {'rete': '1a Rete neurale', 'vett': '1b Vettorizzazione (filtro Sato)', 'tra': '3 Trascrizione'}
+FASI = {'rete': '1a Rete neurale', 'vett': '1b Vettorizzazione (filtro Sato)', 'scrit': '2 Identificazione scrittore', 'tra': '3 Trascrizione'}
 INFERENZA = ('segment', 'transcribe', 'recalculate_masks', 'forced_align')
 ADDESTRAMENTO = ('train', 'train_from_collection', 'segtrain', 'segtrain_from_collection')
 # Dispositivo reale dell'ultima trascrizione in questo processo, scritto da fasi_segmentazione.predict_r.
