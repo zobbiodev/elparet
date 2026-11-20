@@ -69,7 +69,7 @@ var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:
    if(!confirm('Spostare '+nd+' registri da '+alt.map(function(r){return '«'+r.nome+'»'}).join(', ')+' in «'+dn.nome+'»?\nIl nome del comune nell\'archivio diventa quello di destinazione. I comuni svuotati vengono eliminati (i registri no). Non si torna indietro con un clic.'))return;
    ELP.post('/progetti/unisci.json',{ids:sc.map(function(r){return r.id}),dest:d}).then(function(x){tab.scelti={};un.innerHTML='';fine(x)})}},
  clic:function(r){location.href='/documenti/?progetto='+r.id}});
-document.getElementById('tab').addEventListener('click',function(e){var b=e.target.closest('button[data-op="priorita"]');if(!b||b.disabled)return;var r=tab.righe[+b.closest('tr').dataset.i];ELP.post('/progetti/modifica.json',{id:r.id,priorita:b.dataset.val}).then(fine)});
+document.getElementById('tab').addEventListener('click',function(e){var b=e.target.closest('button[data-op="priorita"]');if(!b||b.disabled)return;e.stopPropagation();var r=tab.righe[+b.closest('tr').dataset.i];ELP.post('/progetti/modifica.json',{id:r.id,priorita:b.dataset.val}).then(fine)},true);
 document.getElementById('tab').addEventListener('change',function(e){var t=e.target;if(!t.dataset.op)return;var r=tab.righe[+t.closest('tr').dataset.i],o={id:r.id};o[t.dataset.op]=t.type==='checkbox'?t.checked:t.value;
  ELP.post('/progetti/modifica.json',o).then(fine)});
 function fine(x){if(x&&x.messaggio)msg.innerHTML='<span class="snack">'+E(x.messaggio)+'</span>';carica()}
