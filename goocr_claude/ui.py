@@ -269,7 +269,7 @@ function ElTab(box,o){
   var W=box.clientWidth,fisse=0,libere=0;
   keys.forEach(function(k){if(manuali[k]!=null)fisse+=manuali[k];else libere+=nat[k]});
   var f=libere>0?(W-fisse)/libere:1;
-  keys.forEach(function(k){larg[k]=manuali[k]!=null?manuali[k]:Math.max(40,Math.floor(nat[k]*f))});
+  keys.forEach(function(k){larg[k]=manuali[k]!=null?manuali[k]:Math.max(40,Math.floor(nat[k]*Math.max(1,f)))});
   var somma=keys.reduce(function(t,k){return t+larg[k]},0);
   /* se il minimo porta fuori dallo schermo, si toglie dalle colonne libere più larghe (fino a 40 px) */
   var libereK=keys.filter(function(k){return manuali[k]==null});
