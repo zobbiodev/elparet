@@ -142,7 +142,15 @@ def _da_trascrivere(user, m):
     from core.models import DocumentPart, LineTranscription
     fatte = LineTranscription.objects.filter(transcription__name=f'kraken:{m.name}').exclude(content='') \
         .values('line__document_part_id')
-    return DocumentPart.objects.filter(document__in=_docs(user), workflow_state__in=STATI_SEGMENTATE).exclude(pk__in=fatte)
+    # 20/11: escluse le pagine senza righe e quelle già passate da questo modello senza testo: non daranno mai testo,
+    # e tenevano la fase di trascrizione aperta per sempre (la segmentazione non ripartiva più)
+    from core.models import Line
+    from reporting.models import TaskReport
+    tentate = TaskReport.objects.filter(method='core.tasks.transcribe', ocr_model=m,
+                                        workflow_state=TaskReport.WORKFLOW_STATE_DONE).values('document_part_id')
+    con_righe = Line.objects.values('document_part_id')
+    return (DocumentPart.objects.filter(document__in=_docs(user), workflow_state__in=STATI_SEGMENTATE, pk__in=con_righe)
+            .exclude(pk__in=fatte).exclude(pk__in=tentate))
 
 
 def _fase_lavoro(user, m):
