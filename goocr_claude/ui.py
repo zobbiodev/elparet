@@ -89,7 +89,7 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 .sw{width:28px;height:28px;border-radius:50%;border:2px solid var(--ln);cursor:pointer;padding:0}.sw.on{border:3px solid var(--p)}
 .seg{display:inline-flex;border:1px solid var(--ol);border-radius:16px;overflow:hidden;max-width:100%;flex-wrap:wrap}
 .seg button{border:0;border-left:1px solid var(--ol);background:none;padding:var(--by) var(--bx);font:500 var(--fs2) Roboto,system-ui,sans-serif;cursor:pointer;color:var(--tx)}
-.seg button:first-child{border-left:0}.seg button.on{background:var(--pc);color:var(--onpc)}
+.seg button:first-child{border-left:0}.seg button.on{background:var(--pc);color:var(--onpc)}.main .seg button{background:none!important;color:var(--tx)!important;padding:2px 9px;font-size:12px}.main .seg button.on{background:var(--pc)!important;color:var(--onpc)!important;font-weight:600}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:60;display:none}.scrim.on{display:block}
 .dialog{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:61;width:960px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;background:var(--surf);color:var(--tx);border-radius:20px;box-shadow:0 8px 32px rgba(0,0,0,.35);padding:var(--py) var(--px);display:none;flex-direction:column;gap:var(--g)}
 .dialog.on{display:flex}
