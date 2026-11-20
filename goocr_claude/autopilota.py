@@ -157,7 +157,10 @@ def _da_trascrivere(user, m):
 
 
 def _fase_lavoro(user, m):
-    """Fase 1: segmenta tutte le immagini che mancano (con la coda del lotto, in tutti i comuni)."""
+    """Fase 1: segmenta tutte le immagini che mancano (con la coda del lotto, in tutti i comuni).
+    SOSPESA il 20/11: il recupero del lotto risegmentava con sovrascrittura pagine già segmentate (righe e testo cancellati
+    su 213 pagine). Torna attiva solo dopo che lotto_antenati non tocca più le pagine che hanno righe."""
+    return None
     import json
     from types import SimpleNamespace
     from .lotto import lotto_avvia
