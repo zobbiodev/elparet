@@ -354,7 +354,8 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Corretti: riquadro «Macchina e produzione» di Lavori non chiuso (la tabella Per comune finiva lontana dal titolo); clic sui pulsanti dentro una riga ElTab apriva la riga (la priorità in Comuni non si salvava).
 - GUASTO PRINCIPALE: priorita.accoda rimetteva in trascrizione ogni 5 minuti 97 pagine segmentate ma senza righe (28.000 trascrizioni/giorno su 769 pagine, più 11.000 indicizzazioni a cascata). Corretto: salta pagine senza righe e pagine già passate dallo stesso modello. Verificato: giro delle 09:58 → 0 pagine.
 - Da decidere: 1.861 pagine mai segmentate (stato 0): la loro coda è stata svuotata il 19/11 su richiesta e nessuno le rimette in segmentazione.
-- Rumore nei log: il pianificatore scrive «user attribute is mandatory» a ogni attività periodica (registro lavori di eScriptorium senza utente). Non blocca nulla.
+- Autopilota: anche la sua fase di trascrizione girava per sempre sulle pagine senza righe, e non tornava mai alla segmentazione. Corretto (35915a4d): ora invia pagine nuove, 40 ogni 10 minuti; restano ~3.781 pagine da trascrivere, poi passa a segmentare le 1.861 pagine.
+- Rumore nei log eliminato (48d987cb): attività periodiche nella REPORTING_TASKS_BLACKLIST. Verificato: 0 errori in 5 minuti, 49 attività riuscite. Worker live, main e gpu non riavviati: prendono la modifica al prossimo riavvio.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
