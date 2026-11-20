@@ -264,7 +264,7 @@ function ElTab(box,o){
  function larghezze(){var tb=box.querySelector('table');if(!tb)return;var keys=chiaviColonne(),hc=box.querySelectorAll('thead tr:last-child>th'),righe=tb.querySelectorAll('tbody tr');
   tb.querySelectorAll('colgroup').forEach(function(c){c.remove()});tb.style.tableLayout='auto';tb.style.width='auto';
   /* larghezza naturale: intestazione o contenuto delle prime 80 righe, la più larga */
-  var nat={};keys.forEach(function(k,i){var m=hc[i]?hc[i].getBoundingClientRect().width:0;
+  var nat={};keys.forEach(function(k,i){var m=0;if(hc[i]){var bt=hc[i].querySelector('.thb');var sw=bt?bt.style.whiteSpace:'';if(bt){bt.style.whiteSpace='nowrap';m=bt.getBoundingClientRect().width+26;bt.style.whiteSpace=sw}else{m=hc[i].getBoundingClientRect().width}}
    for(var r=0;r<righe.length&&r<80;r++){var td=righe[r].children[i];if(td)m=Math.max(m,td.getBoundingClientRect().width)}nat[k]=Math.ceil(m)+2});
   var W=box.clientWidth,fisse=0,libere=0;
   keys.forEach(function(k){if(manuali[k]!=null)fisse+=manuali[k];else libere+=nat[k]});
