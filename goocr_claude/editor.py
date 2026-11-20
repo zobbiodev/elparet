@@ -137,13 +137,15 @@ def conteggi_comuni(user):
         comune_di[p['pk']] = p['document__project_id']
         if p['workflow_state'] in STATI_SEGMENTATE:
             seg[p['document__project_id']] += 1
-    trascr_pagine, corr_pagine = set(), set()
-    for pk, nome in (LineTranscription.objects.filter(line__document_part__document__in=docs)
-                     .values_list('line__document_part_id', 'transcription__name').distinct()):
-        if nome and (nome == 'Claude' or nome.startswith('kraken:') or nome.startswith(PREFISSO)):
-            trascr_pagine.add(pk)
-        if nome and nome.startswith(PREFISSO):
-            corr_pagine.add(pk)
-    trascr = collections.Counter(comune_di.get(pk) for pk in trascr_pagine)
-    corr = collections.Counter(comune_di.get(pk) for pk in corr_pagine)
-    return {c: {'segmentate': seg[c], 'trascritte': trascr[c], 'corrette': corr[c]} for c in set(comune_di.values())}
+    # conteggi fatti dal database (prima si scaricavano tutte le trascrizioni dell'archivio: lentissimo)
+    from django.db.models import Count, Q
+    from core.models import LineTranscription as LT, Transcription
+    # prima le trascrizioni (tabella piccola), poi le righe per id: evita di filtrare il nome su milioni di righe
+    tid_tr = list(Transcription.objects.filter(Q(name='Claude') | Q(name__startswith='kraken:') | Q(name__startswith=PREFISSO)).values_list('pk', 'name'))
+    tid_corr = [pk for pk, nome in tid_tr if nome.startswith(PREFISSO)]
+    per_comune = lambda ids: {r['line__document_part__document__project_id']: r['n'] for r in
+                              LT.objects.filter(transcription_id__in=ids, line__document_part__document__in=docs)
+                              .values('line__document_part__document__project_id').annotate(n=Count('line__document_part_id', distinct=True))}
+    trascr = per_comune([pk for pk, _ in tid_tr])
+    corr = per_comune(tid_corr)
+    return {c: {'segmentate': seg[c], 'trascritte': trascr.get(c, 0), 'corrette': corr.get(c, 0)} for c in set(comune_di.values())}

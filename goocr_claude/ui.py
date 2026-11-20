@@ -659,3 +659,11 @@ def avvolgi(request, contenuto):
     p = request.path
     scheda = 'addestra' if '/addestra' in p else 'campagne' if p.startswith('/goocr/claude/') else ''
     return guscio(request, titolo, scheda, corpo, legacy=True).content
+
+
+def tabella(cols, dati, ordina=None, dir=1):
+    """Tabella ElTab dal server: cols = [{'k','n','cls'}], dati = lista di dizionari. Si costruisce nel browser (vedi elTabDaAttributo)."""
+    import json
+    cfg = {'cols': cols, 'dati': dati, 'ordina': ordina or cols[0]['k'], 'dir': dir}
+    attr = html.escape(json.dumps(cfg, ensure_ascii=False), quote=True)
+    return f'<div class="card flat" style="overflow-x:auto" data-eltab-json="{attr}"></div>'
