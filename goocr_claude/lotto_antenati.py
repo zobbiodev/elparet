@@ -385,7 +385,11 @@ def main():
                     if fermi.get(pk, (None,))[0] != firma:
                         fermi[pk] = (firma, time.time())
                     elif time.time() - fermi[pk][1] > 1800:
-                        rif = [p['pk'] for p, w in zip(parti, wf) if w.get('segment') != 'done']
+                        # 20/11: le pagine «pending» sono solo in fila (coda lunga): rilanciarle creava doppioni a migliaia
+                        rif = [p['pk'] for p, w in zip(parti, wf) if w.get('segment') not in ('done', 'pending')]
+                        if not rif:
+                            fermi[pk] = (firma, time.time())
+                            continue
                         api.post(f'/api/documents/{pk}/segment/', {'parts': rif, 'steps': a.passi, 'override': True})
                         log(f'{nome}: segmentazione ferma da 30 minuti, rilanciata su {len(rif)} pagine')
                         fermi[pk] = (firma, time.time())
@@ -412,8 +416,11 @@ def main():
                         fermi[pk] = (firma, time.time())
                     elif time.time() - fermi[pk][1] > 3600:
                         parti = api.tutti(f'/api/documents/{pk}/parts/')
-                        rif = [p['pk'] for p in parti if (p.get('workflow') or {}).get('transcribe') not in STATO_FINE
+                        rif = [p['pk'] for p in parti if (p.get('workflow') or {}).get('transcribe') not in STATO_FINE + ('pending',)
                                and (p.get('workflow') or {}).get('segment') == 'done']
+                        if not rif:   # tutte in fila: non è un blocco
+                            fermi[pk] = (firma, time.time())
+                            continue
                         tr = api.post(f'/api/documents/{pk}/transcriptions/', {'name': nome_trascr})
                         api.post(f'/api/documents/{pk}/transcribe/', {'parts': rif, 'model': modello_pk, 'transcription': tr['pk']})
                         log(f'{nome}: trascrizione ferma da un\'ora, rilanciata su {len(rif)} pagine')
