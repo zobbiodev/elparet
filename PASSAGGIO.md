@@ -499,3 +499,6 @@ né sull'host.
   mostra il nome del pacchetto, che contiene già comune, anno e tipo.
 - Fase 2 Caricamento (`carico`): fatta, unità lotto (`Lavoro` tipo lotto). Ci sono lotti rimasti «in corso» dal
   16/11: il registro li mostra come «in corso (da verificare)», non li chiude.
+- Fase 13 Oracolo (`orac`): fatta. Unità pagina con lettura «Claude»; righe, lette, vuote, chi, quando. Verificato: 34 pagine.
+- Fase 12 Campagna Oracolo (`camp`): fatta sui lavori `Lavoro` tipo campagna, senza i modelli Campagna e Lotto (da
+  creare, spec 12). Verificato: 3 campagne.
