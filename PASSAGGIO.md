@@ -369,6 +369,9 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Ripristino: 208 pagine rimesse in trascrizione su live con SaleMarasino-Morti-Oracolo.
 - Autopilota: fase di segmentazione SOSPESA (e017d7a4). PRIMA di riattivarla: lotto_antenati deve escludere le pagine che hanno righe e non usare override su di esse.
 - Nessun backup del database trovato: va previsto un backup periodico (pg_dump).
+## Pulizia modelli e trascrizioni (20/11 sera, scelta dell'utente)
+- Eliminati 11 modelli: senza file (Autopilota-20261113-2133, ORACOLI_V1), addestramenti mai finiti (Generale_v1, GEnerale_v2, Battesimi-Opus5-da-Oracolo pk 16, Claude19, Claude19b), prove piccole (McCATMuS, SaleMarasino-v1, Claude19c, Battesimi-Opus5). Restano 9 modelli.
+- Cancellati i loro livelli (665 livelli, 29.021 righe), il livello tutto vuoto SaleMarasino-1738-1816-Battesimi, 1.649 livelli con meno di 5 righe e 805 righe vuote. Livelli «Manuale» e livelli usati da collezioni esclusi. Nessun backup, per scelta.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
