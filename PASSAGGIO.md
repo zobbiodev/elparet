@@ -361,6 +361,14 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Terzo ciclo: il recupero del lotto rilanciava le pagine «pending» (solo in fila) → migliaia di doppioni. Corretto (7618d8c4) e recupero riavviato.
 - Doppioni tolti con backup (media/backup_code_dedup*.json): segment da 19.001 a 6.430; default da 21.329 a 7.987 (doppioni per pagina, stesso modello). Script in media/dedup.py e media/dedup_pagine.py.
 - I record dei doppioni restano «in coda»: li chiude l'attività orfani ogni 30 minuti.
+## INCIDENTE 20/11 pomeriggio — risegmentazione con perdita di testo
+- Il recupero del lotto (lotto_antenati.py, avviato dall'autopilota) considerava «da segmentare» le pagine con ultima segmentazione «annullata» (effetto della cancellazione del 19/11), anche se avevano già righe, e le risegmentava con override=True.
+- Danno: 213 pagine risegmentate (208 indici di Marone, 3 Lumezzane, 2 Carcina): righe e trascrizioni automatiche cancellate (Morti-Oracolo, v5, Generale_v3, v4, Battesimi-Oracolo). Nessuna correzione a mano persa; i 612 eventi restano (1 corretto a mano) ma puntano a righe vecchie: si rigenerano dopo la nuova trascrizione.
+- Fermato in tempo: 4.710 risegmentazioni di pagine già trascritte tolte dalla coda (backup media/backup_segment_prima_di_solo_nuove.json, record annullati).
+- Il mio dedup delle 13:12 teneva il messaggio più vecchio (già annullato): la segmentazione era ferma. Ripulito tenendo solo messaggi con lavoro in attesa/in corso (backup media/backup_code_validi.json).
+- Ripristino: 208 pagine rimesse in trascrizione su live con SaleMarasino-Morti-Oracolo.
+- Autopilota: fase di segmentazione SOSPESA (e017d7a4). PRIMA di riattivarla: lotto_antenati deve escludere le pagine che hanno righe e non usare override su di esse.
+- Nessun backup del database trovato: va previsto un backup periodico (pg_dump).
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
