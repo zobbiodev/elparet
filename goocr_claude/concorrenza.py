@@ -19,14 +19,16 @@ def _app():
 
 def stato():
     """Per ogni coda: il nodo che la serve e i processi attuali. Chiede ai worker (timeout breve)."""
-    ins = _app().control.inspect(timeout=3)
+    ins = _app().control.inspect(timeout=10)   # un worker occupato risponde lento
     attive = ins.active_queues() or {}
     pool = ins.stats() or {}
     out = {}
     for nodo, code in attive.items():
         nomi = [c.get('name') for c in code]
-        n = (pool.get(nodo, {}).get('pool', {}) or {}).get('max-concurrency')
+        pl = (pool.get(nodo, {}).get('pool', {}) or {})
+        n = len(pl.get('processes') or []) or pl.get('max-concurrency')   # processi attivi (cambiano con pool_grow)
         for q in nomi:
+            q = 'main' if q in ('segment', 'default') else q   # il worker «main» serve le code segment e default
             if q in CODE:
                 out[q] = {'nodo': nodo, 'processi': n}
     return out
