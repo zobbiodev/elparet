@@ -63,6 +63,7 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 .app th{text-align:left;font-weight:500;font-size:var(--fs2);line-height:1.15;color:var(--bartx);background:var(--bar);padding:var(--cy) var(--cx);white-space:normal;vertical-align:bottom}
 .app td{padding:var(--cy) var(--cx);border-top:1px solid var(--ln);vertical-align:top;white-space:normal;overflow-wrap:anywhere}
 .eltab td{white-space:nowrap;overflow-wrap:normal}
+.eltab td.cella-a-capo{white-space:normal;overflow-wrap:anywhere}
 .app td code,.app th code{white-space:nowrap;overflow-wrap:normal}
 .app td+td{border-left:1px solid var(--ln)}.app th+th{border-left:1px solid rgba(255,255,255,.18)}
 .app tbody>tr:nth-child(even),.app table>tr:nth-child(even){background:var(--zb)}

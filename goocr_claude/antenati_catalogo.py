@@ -754,7 +754,7 @@ document.querySelectorAll('[data-copia]').forEach(function(b){b.onclick=function
 function colonneCat(){return ELP.tre([
  {k:'localita',n:'Località',cls:'b'},{k:'titolo',n:'Titolo',cls:'wr'},{k:'segnatura',n:'Segnatura'},{k:'fondo',n:'Fondo',cls:'wr'},{k:'conservato',n:'Conservato da'},
  {k:'tipo',n:'Tipo'},{k:'anni',n:'Anni',tipo:'num'},
- {k:'stato',n:'Stato'},{k:'pagine',n:'Pagine',cls:'num'},{k:'importato',n:'Importato'},
+ {k:'stato',n:'Stato',cls:'cella-a-capo'},{k:'pagine',n:'Pagine',cls:'num'},{k:'importato',n:'Importato',cls:'cella-a-capo'},
  {k:'link',n:'Portale',html:function(r){return '<a class="ap" target="_blank" rel="noopener" href="'+esc(r.link)+'" title="Apri il registro sul portale">↗</a>'}},
  {k:'manifest',n:'Link di scarico',html:function(r){return r.manifest?'<a class="ap" target="_blank" rel="noopener" href="'+esc(r.manifest)+'" title="'+esc(r.manifest)+'">⬇ manifest</a>':'<span class="muted">da ricavare</span>'}}],
  {localita:'in',titolo:'in',segnatura:'in',fondo:'in',conservato:'in',tipo:'par',anni:'par'})}
