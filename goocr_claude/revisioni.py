@@ -33,7 +33,7 @@ def _nota_memoria():
 def _scheda_video():
     """Impostazioni delle fasi: scheda video (dove c'è una scelta), metodo di calcolo del tempo e valore fisso."""
     return (
-        '<section class="card" style="max-width:1000px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Fasi: dispositivo e tempi</h2>'
         '<p class="small muted">Scheda video: «automatico» usa la scheda video, e il processore solo mentre un addestramento è in corso '
         '(più efficiente, predefinito). Tempo: «mediana 24 ore» usa la misura reale per pagina (predefinito); «valore fisso» '
@@ -75,7 +75,7 @@ def _scheda_segmentazioni():
     from .segmentazioni import in_pausa
     stato = 'in pausa' if in_pausa() else 'attive'
     return (
-        '<section class="card" style="max-width:1000px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Segmentazione</h2>'
         '<p class="small muted">Spento, il worker non prende nuove pagine da segmentare; quelle in corso finiscono. '
         'Non ferma il container: si può riprendere in qualsiasi momento. Se il worker si riavvia, '
@@ -112,7 +112,7 @@ def _scheda_code():
         f'<td><b>{html.escape(os.environ.get(n, v))}</b></td><td class="muted">{html.escape(e)}</td></tr>'
         for n, d, e, v in righe)
     return (
-        '<section class="card" style="max-width:1000px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Code di lavoro</h2>'
         '<p class="small muted">Valori attuali e cosa cambiano. Per cambiarli si modifica il file .env sul server e si esegue '
         '<code>docker compose up -d</code> (un semplice riavvio non basta: i worker prendono i valori alla creazione).</p>'
@@ -131,7 +131,7 @@ def impostazioni(request):
         f'<td>{html.escape(t)}</td></tr>'
         for r, d, t in REVISIONI)
     corpo = (
-        '<section class="card" style="max-width:900px;margin:16px auto;padding:var(--py) var(--px)">'
+        '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Indice delle revisioni</h2>'
         f'<p class="small muted">{len(REVISIONI)} revisioni di elParet, dalla più recente.</p>'
         '<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Revisione</th><th>Descrizione</th></tr></thead>'

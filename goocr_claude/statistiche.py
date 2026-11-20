@@ -368,7 +368,7 @@ def pulizia_cognomi_json(request):
 def pulizia_cognomi(request):
     from .ui import guscio
     corpo = (
-        '<section class="card" style="max-width:1000px;margin:12px auto;padding:var(--py) var(--px)">'
+        '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Cognomi da pulire</h2>'
         '<p class="small muted">Letture sbagliate del testo (articoli, parole comuni, frammenti). «Escludi» le toglie dalle statistiche: '
         'l\'archivio non cambia e si possono riammettere in ogni momento. Controlla la colonna Occorrenze prima di escludere.</p>'
