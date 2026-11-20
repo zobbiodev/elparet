@@ -129,10 +129,10 @@ def _costruisci_progetti(user):
     from core.models import DocumentPart
     from .models import OpzioniProgetto, Ritaglio
     docs = _documenti(user)
-    nd = dict(docs.values_list('project_id').order_by().annotate(n=Count('pk')))
-    npg = dict(DocumentPart.objects.filter(document__in=docs).values_list('document__project_id').order_by().annotate(n=Count('pk')))
-    nev = dict(Evento.objects.filter(fonte__documento__in=docs).values_list('fonte__documento__project_id').order_by().annotate(n=Count('pk')))
-    nrit = dict(Ritaglio.objects.filter(parte__document__in=docs).values_list('parte__document__project_id').order_by().annotate(n=Count('pk')))
+    nd = dict(docs.values_list('project_id').order_by().annotate(n=Count('pk', distinct=True)))
+    npg = dict(DocumentPart.objects.filter(document__in=docs).values_list('document__project_id').order_by().annotate(n=Count('pk', distinct=True)))
+    nev = dict(Evento.objects.filter(fonte__documento__in=docs).values_list('fonte__documento__project_id').order_by().annotate(n=Count('pk', distinct=True)))
+    nrit = dict(Ritaglio.objects.filter(parte__document__in=docs).values_list('parte__document__project_id').order_by().annotate(n=Count('pk', distinct=True)))
     from .editor import conteggi_comuni
     flusso = conteggi_comuni(user)
     op = {o.progetto_id: o for o in OpzioniProgetto.objects.all()}
