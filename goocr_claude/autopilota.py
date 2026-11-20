@@ -149,8 +149,11 @@ def _da_trascrivere(user, m):
     tentate = TaskReport.objects.filter(method='core.tasks.transcribe', ocr_model=m,
                                         workflow_state=TaskReport.WORKFLOW_STATE_DONE).values('document_part_id')
     con_righe = Line.objects.values('document_part_id')
+    # i Battesimi parrocchiali 1738-1816 hanno un'altra scrittura: il modello generale li legge male (20/11: confidenza 0,71)
     return (DocumentPart.objects.filter(document__in=_docs(user), workflow_state__in=STATI_SEGMENTATE, pk__in=con_righe)
-            .exclude(pk__in=fatte).exclude(pk__in=tentate))
+            .exclude(document__name__icontains='Battesimi', document__name__contains='1738')
+            .exclude(pk__in=fatte).exclude(pk__in=tentate)
+            .exclude(pk__in=TaskReport.objects.filter(method='core.tasks.transcribe', done_at__isnull=True, workflow_state__in=(0, 1)).values('document_part_id')))
 
 
 def _fase_lavoro(user, m):

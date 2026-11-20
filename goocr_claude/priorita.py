@@ -42,7 +42,7 @@ def accoda(limite=LIMITE):
     nome = f'kraken:{m.name}'
     fatte = set(LineTranscription.objects.filter(transcription__name=nome).exclude(content='')
                 .values_list('line__document_part_id', flat=True).distinct())
-    in_coda = set(TaskReport.objects.filter(method='core.tasks.transcribe', done_at__isnull=True)
+    in_coda = set(TaskReport.objects.filter(method='core.tasks.transcribe', done_at__isnull=True, workflow_state__in=(0, 1))
                   .values_list('document_part_id', flat=True))
     # pagine già passate da questo modello (anche se non hanno prodotto testo): non si rifanno, altrimenti
     # le pagine che danno righe vuote tornavano in coda ogni 5 minuti all'infinito (20/11: 28.000 lavori al giorno su 769 pagine)
