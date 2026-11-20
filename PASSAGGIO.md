@@ -349,6 +349,12 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 ## Standard delle tabelle (20/11)
 - Stile unico per le tabelle a mano (ui.py): il testo va a capo, le intestazioni anche, i nomi di codice restano su una riga. Le tabelle ElTab restano su una riga.
 - Da convertire a ElTab (regola: ogni tabella passa da ElTab): circa 33 tabelle a mano in 17 file. Priorità: pagine.py (7), campagna.py (4), addestra.py (4), revisioni.py (3), poi il resto.
+## Audit 20/11 (pagine e lato server)
+- 43 pagine controllate con Chrome di controllo (127.0.0.1:9555, autorizzato): nessun errore JavaScript, nessuna richiesta fallita. Strumento: audit.ps1 (scratchpad).
+- Corretti: riquadro «Macchina e produzione» di Lavori non chiuso (la tabella Per comune finiva lontana dal titolo); clic sui pulsanti dentro una riga ElTab apriva la riga (la priorità in Comuni non si salvava).
+- GUASTO PRINCIPALE: priorita.accoda rimetteva in trascrizione ogni 5 minuti 97 pagine segmentate ma senza righe (28.000 trascrizioni/giorno su 769 pagine, più 11.000 indicizzazioni a cascata). Corretto: salta pagine senza righe e pagine già passate dallo stesso modello. Verificato: giro delle 09:58 → 0 pagine.
+- Da decidere: 1.861 pagine mai segmentate (stato 0): la loro coda è stata svuotata il 19/11 su richiesta e nessuno le rimette in segmentazione.
+- Rumore nei log: il pianificatore scrive «user attribute is mandatory» a ogni attività periodica (registro lavori di eScriptorium senza utente). Non blocca nulla.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
