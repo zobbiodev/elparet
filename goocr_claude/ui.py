@@ -73,7 +73,7 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 .thb{border:0;background:none;padding:0 2px;font:500 var(--fs2) Roboto,system-ui,sans-serif;color:var(--bartx);cursor:pointer;text-align:left;line-height:1.15;white-space:normal}
 .fbtn{cursor:pointer;border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--bartx);border-radius:4px;padding:0 4px;font-size:10px;line-height:14px;margin-left:2px}
 .fbtn.on{background:var(--bartx);color:var(--bar);border-color:var(--bartx)}
-.eltab thead th{position:relative;padding-bottom:20px!important}.eltab thead th .thb{display:block}.eltab thead th .fbtn{position:absolute;right:4px;bottom:3px;margin:0}
+.eltab thead th{position:relative;padding-bottom:20px!important}.eltab thead th .thb{display:block}.eltab thead th[style*="right"] .thb{text-align:right;width:100%}.eltab thead th .fbtn{position:absolute;right:4px;bottom:3px;margin:0}
 .fab-filtro{position:fixed;right:16px;bottom:44px;z-index:40;width:48px;height:48px;border-radius:50%;border:0;background:var(--p);color:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .serif{font-family:Georgia,serif}
 .legacy .box{background:var(--surf);border-radius:var(--r);padding:var(--py) var(--px);margin:var(--g) 0;box-shadow:0 1px 2px rgba(0,0,0,.12)}
