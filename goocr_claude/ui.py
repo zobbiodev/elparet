@@ -61,14 +61,16 @@ h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-siz
 /* tabelle (anche quelle delle pagine vecchie) */
 .app table{border-collapse:collapse;width:100%;background:var(--surf)}
 .app th{text-align:left;font-weight:500;font-size:var(--fs2);line-height:1.15;color:var(--bartx);background:var(--bar);padding:var(--cy) var(--cx);white-space:normal;vertical-align:bottom}
-.app td{padding:var(--cy) var(--cx);border-top:1px solid var(--ln);vertical-align:top;white-space:nowrap}
+.app td{padding:var(--cy) var(--cx);border-top:1px solid var(--ln);vertical-align:top;white-space:normal;overflow-wrap:anywhere}
+.eltab td{white-space:nowrap;overflow-wrap:normal}
+.app td code,.app th code{white-space:nowrap;overflow-wrap:normal}
 .app td+td{border-left:1px solid var(--ln)}.app th+th{border-left:1px solid rgba(255,255,255,.18)}
 .app tbody>tr:nth-child(even),.app table>tr:nth-child(even){background:var(--zb)}
 .app tr.click{cursor:pointer}.app tr.sel{background:var(--sel)!important}.app tr.click:hover{background:var(--hov)}
 .app td.wr,.legacy td{white-space:normal}.app td.wr{min-width:220px}
 .app .num{text-align:right;font-variant-numeric:tabular-nums}.app .b{font-weight:500}.app .p{color:var(--p);font-weight:500}
 .app td.sub{background:var(--bg2)!important;padding:var(--py) var(--px) var(--py) 22px;white-space:normal}
-.thb{border:0;background:none;padding:0 2px;font:500 var(--fs2) Roboto,system-ui,sans-serif;color:var(--bartx);cursor:pointer;text-align:left;line-height:1.15}
+.thb{border:0;background:none;padding:0 2px;font:500 var(--fs2) Roboto,system-ui,sans-serif;color:var(--bartx);cursor:pointer;text-align:left;line-height:1.15;white-space:normal}
 .fbtn{cursor:pointer;border:1px solid rgba(255,255,255,.35);background:transparent;color:var(--bartx);border-radius:4px;padding:0 4px;font-size:10px;line-height:14px;margin-left:2px}
 .fbtn.on{background:var(--bartx);color:var(--bar);border-color:var(--bartx)}
 .eltab thead th{position:relative;padding-bottom:20px!important}.eltab thead th .thb{display:block}.eltab thead th .fbtn{position:absolute;right:4px;bottom:3px;margin:0}

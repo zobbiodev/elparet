@@ -346,6 +346,9 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Non cancellata la trascrizione «kraken:SaleMarasino-Battesimi-Claude19c» (modello di Kraken, 535 righe).
 - Verifica prima dell'import (views._importa → verifica_lettura.verifica_pagina): per ogni pagina le letture nuove devono coincidere almeno al 50% con le altre trascrizioni della riga; altrimenti nulla viene salvato. Pagine senza altre letture risultano «non verificate».
 - Titoli: senza le letture di Oracolo il rilevatore non trova nuove frasi finché non si reimporta.
+## Standard delle tabelle (20/11)
+- Stile unico per le tabelle a mano (ui.py): il testo va a capo, le intestazioni anche, i nomi di codice restano su una riga. Le tabelle ElTab restano su una riga.
+- Da convertire a ElTab (regola: ogni tabella passa da ElTab): circa 33 tabelle a mano in 17 file. Priorità: pagine.py (7), campagna.py (4), addestra.py (4), revisioni.py (3), poi il resto.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
