@@ -356,6 +356,11 @@ in una rete durante il lavoro. È fisica, non configurazione: se dice cuda, il c
 - Da decidere: 1.861 pagine mai segmentate (stato 0): la loro coda è stata svuotata il 19/11 su richiesta e nessuno le rimette in segmentazione.
 - Autopilota: anche la sua fase di trascrizione girava per sempre sulle pagine senza righe, e non tornava mai alla segmentazione. Corretto (35915a4d): ora invia pagine nuove, 40 ogni 10 minuti; restano ~3.781 pagine da trascrivere, poi passa a segmentare le 1.861 pagine.
 - Rumore nei log eliminato (48d987cb): attività periodiche nella REPORTING_TASKS_BLACKLIST. Verificato: 0 errori in 5 minuti, 49 attività riuscite. Worker live, main e gpu non riavviati: prendono la modifica al prossimo riavvio.
+## Smaltimento coda (20/11 pomeriggio)
+- Worker di segmentazione portato a 2 processi (pool_grow, senza riavvio): segmentazioni ~3x, memoria stabile, swap ~3,3 GB. Non salire a 3 (ogni processo fino a 2,2 GB).
+- Terzo ciclo: il recupero del lotto rilanciava le pagine «pending» (solo in fila) → migliaia di doppioni. Corretto (7618d8c4) e recupero riavviato.
+- Doppioni tolti con backup (media/backup_code_dedup*.json): segment da 19.001 a 6.430; default da 21.329 a 7.987 (doppioni per pagina, stesso modello). Script in media/dedup.py e media/dedup_pagine.py.
+- I record dei doppioni restano «in coda»: li chiude l'attività orfani ogni 30 minuti.
 ## Prossimi passi
 1. Screenshot delle pagine attuali (browser headless o tool browser).
 2. Questionario al proprietario: flowchart proposto, numerazione, pagine eScriptorium da inglobare.
