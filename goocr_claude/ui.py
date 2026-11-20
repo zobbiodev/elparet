@@ -273,7 +273,7 @@ function ElTab(box,o){
   var somma=keys.reduce(function(t,k){return t+larg[k]},0);
   /* se il minimo porta fuori dallo schermo, si toglie dalle colonne libere più larghe (fino a 40 px) */
   var libereK=keys.filter(function(k){return manuali[k]==null});
-  for(var g=0;g<300&&somma>W;g++){var mx=null;libereK.forEach(function(k){if(larg[k]>40&&(mx==null||larg[k]>larg[mx]))mx=k});if(mx==null)break;var taglio=Math.min(somma-W,larg[mx]-40);larg[mx]-=taglio;somma-=taglio}
+  for(var g=0;g<300&&somma>W;g++){var mx=null,min=function(k){return Math.min(nat[k],120)};libereK.forEach(function(k){if(larg[k]>min(k)&&(mx==null||larg[k]>larg[mx]))mx=k});if(mx==null)break;var taglio=Math.min(somma-W,larg[mx]-min(mx));larg[mx]-=taglio;somma-=taglio}
   tb.insertAdjacentHTML('afterbegin','<colgroup>'+keys.map(function(k){return '<col data-k="'+k+'" style="width:'+larg[k]+'px">'}).join('')+'</colgroup>');
   tb.style.tableLayout='fixed';tb.style.width=somma+'px';
   hc.forEach(function(th,i){if(keys[i]&&!th.querySelector('.rz')){var z=document.createElement('span');z.className='rz';z.dataset.rz=keys[i];th.appendChild(z)}})}
