@@ -103,26 +103,43 @@ def _mio(p, user):
 
 @login_required
 def progetti_dati(request):
+    """Elenco dei comuni. Il conteggio pesa su milioni di righe: il risultato resta in cache un minuto per utente."""
+    from django.core.cache import cache
+    chiave = f'progetti:dati:{request.user.pk}'
+    try:
+        dati = cache.get(chiave)
+    except Exception:
+        dati = None
+    if dati is None:
+        dati = _costruisci_progetti(request.user)
+        try:
+            cache.set(chiave, dati, 60)
+        except Exception:
+            pass
+    return JsonResponse(dati)
+
+
+def _costruisci_progetti(user):
     from core.models import DocumentPart
     from .models import OpzioniProgetto, Ritaglio
-    docs = _documenti(request.user)
+    docs = _documenti(user)
     nd = dict(docs.values_list('project_id').order_by().annotate(n=Count('pk')))
     npg = dict(DocumentPart.objects.filter(document__in=docs).values_list('document__project_id').order_by().annotate(n=Count('pk')))
     nev = dict(Evento.objects.filter(fonte__documento__in=docs).values_list('fonte__documento__project_id').order_by().annotate(n=Count('pk')))
     nrit = dict(Ritaglio.objects.filter(parte__document__in=docs).values_list('parte__document__project_id').order_by().annotate(n=Count('pk')))
     from .editor import conteggi_comuni
-    flusso = conteggi_comuni(request.user)
+    flusso = conteggi_comuni(user)
     op = {o.progetto_id: o for o in OpzioniProgetto.objects.all()}
-    for p in _progetti(request.user):          # nomi del comune uguali ovunque nell'archivio
+    for p in _progetti(user):          # nomi del comune uguali ovunque nell'archivio
         allinea_comune(p)
     righe = [{'id': p.pk, 'nome': p.name, 'documenti': nd.get(p.pk, 0), 'pagine': npg.get(p.pk, 0), 'eventi': nev.get(p.pk, '') or '',
               'nritagli': nrit.get(p.pk, '') or '', 'segmentate': flusso.get(p.pk, {}).get('segmentate', 0),
               'trascritte': flusso.get(p.pk, {}).get('trascritte', 0), 'corrette': flusso.get(p.pk, {}).get('corrette', 0),
               'ritagli': bool(op.get(p.pk) and op[p.pk].ritagli),
               'strisce': bool(op.get(p.pk) and op[p.pk].strisce), 'priorita': op[p.pk].priorita if op.get(p.pk) else 'normale',
-              'mio': _mio(p, request.user)}
-             for p in _progetti(request.user)]
-    return JsonResponse({'righe': righe})
+              'mio': _mio(p, user)}
+             for p in _progetti(user)]
+    return {'righe': righe}
 
 
 @login_required
