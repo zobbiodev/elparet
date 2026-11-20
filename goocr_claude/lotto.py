@@ -55,7 +55,7 @@ def progetti(request):
     js = r"""
 var E=ELP.esc,msg=document.getElementById('msg'),un=document.getElementById('unisci');
 function sw(r,k){return '<label class="small" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;line-height:1"><input type="checkbox" style="margin:0" data-op="'+k+'"'+(r[k]?' checked':'')+(r.mio?'':' disabled')+'> '+(r[k]?'accesa':'spenta')+'</label>'}
-function pri(r){var o=['normale','alta','massima'];return '<span class="seg">'+o.map(function(x){return '<button type="button" data-op="priorita" data-val="'+x+'" class="'+(r.priorita===x?'on':'')+'"'+(r.mio?'':' disabled')+'>'+x+'</button>'}).join('')+'</span>'}'}
+function pri(r){var o=['normale','alta','massima'];return '<span class="seg">'+o.map(function(x){return '<button type="button" data-op="priorita" data-val="'+x+'" class="'+(r.priorita===x?'on':'')+'"'+(r.mio?'':' disabled')+'>'+x+'</button>'}).join('')+'</span>'}
 var COLS=[{k:'nome',n:'Comune',cls:'p'},{k:'priorita',n:'Priorità',html:pri},{k:'documenti',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segmentate',n:'Segmentate',cls:'num'},{k:'trascritte',n:'Trascritte',cls:'num'},{k:'corrette',n:'Corrette a mano',cls:'num'},{k:'eventi',n:'Eventi indicizzati',cls:'num'},
  {k:'nritagli',n:'Riquadri salvati',cls:'num'},{k:'ritagli_t',n:'Ritagli',html:function(r){return sw(r,'ritagli')}},{k:'strisce_t',n:'Strisce',html:function(r){return sw(r,'strisce')}}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),scelta:true,
