@@ -298,6 +298,8 @@ var tComuni=new ElTab(el('cr-comuni'),{cols:COMUNI,ordina:'comune',clic:function
  return {comune:'<b>Totale</b>',registri:'<b>'+num(s('registri'))+'</b>',pagine:'<b>'+num(pg)+'</b>',segm:'<b>'+pct(s('_s'),pg)+'%</b>',tras:'<b>'+pct(s('_t'),pg)+'%</b>',ind:'<b>'+pct(s('_i'),pg)+'%</b>',corr:'<b>'+num(s('_c'))+'</b>',in_corso:'<b>'+num(s('in_corso'))+'</b>',in_coda:'<b>'+num(s('in_coda'))+'</b>',fatti_24:'<b>'+num(s('fatti_24'))+'</b>'}}});
 var tErrori=new ElTab(el('cr-errori'),{cols:ERRORI,ordina:'n',dir:-1,clic:function(){}});
 var tUltimi=new ElTab(el('cr-ultimi'),{cols:ULTIMI,ordina:'quando',dir:-1,clic:function(){}});
+var FATTO=[{k:'tipo',n:'Fase',cls:'b'},{k:'f10',n:'10 min',cls:'num'},{k:'f60',n:'1 ora',cls:'num'},{k:'f24',n:'24 ore',cls:'num b'},{k:'err',n:'Errori',cls:'num',html:function(r){return r.err?'<span class="cr-err">'+num(r.err)+'</span>':'0'}},{k:'dur',n:'Durata media',cls:'num',html:function(r){return r.dur!=null?durata(r.dur):'—'}}];
+var tFatto=new ElTab(el('cr-fatto'),{cols:FATTO,ordina:'tipo',dir:1,clic:function(){}});
 var tIndice=new ElTab(el('cr-indice'),{cols:INDICE,ordina:'inizio',dir:-1,clic:function(){}});
 function frase(d){
  var t=(d.tipi||[]).filter(function(x){return x.in_corso||x.in_coda});
@@ -317,9 +319,7 @@ function coda(d){var t=d.tipi||[];var mx=Math.max.apply(null,t.map(function(x){r
  var c=d.code||{};h+='<div class="small muted" style="margin-top:6px">Code Redis: '+Object.keys(c).map(function(k){return k+' '+num(c[k])}).join(' · ')+'</div>';
  el('cr-coda').innerHTML=h}
 function fatto(d){var t=d.tipi||[];
- var h='<div class="cr-riga small muted"><span style="min-width:92px"></span><span class="num" style="min-width:56px">10 min</span><span class="num" style="min-width:56px">1 ora</span><span class="num" style="min-width:60px">24 ore</span><span class="num" style="min-width:60px">errori</span><span class="num grow">durata media</span></div>';
- h+=t.map(function(x){return '<div class="cr-riga"><span style="min-width:92px">'+esc(x.tipo)+'</span><span class="num" style="min-width:56px">'+num(x.fatti_10)+'</span><span class="num" style="min-width:56px">'+num(x.fatti_60)+'</span><span class="num" style="min-width:60px"><b>'+num(x.fatti_24)+'</b></span><span class="num '+(x.errori_24?'cr-err':'')+'" style="min-width:60px">'+num(x.errori_24)+'</span><span class="num grow muted">'+(x.durata_media!=null?durata(x.durata_media):'—')+'</span></div>'}).join('');
- el('cr-fatto').innerHTML=h}
+  tFatto.dati(t.map(function(x){return {id:x.tipo,tipo:x.tipo,f10:x.fatti_10,f60:x.fatti_60,f24:x.fatti_24,err:x.errori_24,dur:x.durata_media}}));}
 function comuni(d){tComuni.dati((d.comuni||[]).map(function(c){return {id:c.id,comune:c.comune,stato:c.stato,registri:c.registri,pagine:c.pagine,
  segm:num(c.segmentate)+' ('+pct(c.segmentate,c.pagine)+'%)',tras:num(c.trascritte)+' ('+pct(c.trascritte,c.pagine)+'%)',ind:num(c.indicizzate)+' ('+pct(c.indicizzate,c.pagine)+'%)',corr:c.corrette,
  _s:c.segmentate,_t:c.trascritte,_i:c.indicizzate,_c:c.corrette,in_corso:c.in_corso,in_coda:c.in_coda,fatti_24:c.fatti_24,posizione:c.posizione==null?'':c.posizione,fine:c.eta_secondi!=null?fine(c.eta_secondi)+' (~'+durata(c.eta_secondi)+')':(c.in_coda?'':'—')}}))}
