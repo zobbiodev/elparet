@@ -55,7 +55,7 @@ def progetti(request):
     js = r"""
 var E=ELP.esc,msg=document.getElementById('msg'),un=document.getElementById('unisci');
 function sw(r,k){return '<label class="small" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;line-height:1"><input type="checkbox" style="margin:0" data-op="'+k+'"'+(r[k]?' checked':'')+(r.mio?'':' disabled')+'> '+(r[k]?'accesa':'spenta')+'</label>'}
-function pri(r){var o=['normale','alta','massima'];return '<select data-op="priorita"'+(r.mio?'':' disabled')+' style="font-size:12px">'+o.map(function(x){return '<option value="'+x+'"'+(r.priorita===x?' selected':'')+'>'+x+'</option>'}).join('')+'</select>'}
+function pri(r){var o=['normale','alta','massima'];return '<span class="seg">'+o.map(function(x){return '<button type="button" data-op="priorita" data-val="'+x+'" class="'+(r.priorita===x?'on':'')+'"'+(r.mio?'':' disabled')+'>'+x+'</button>'}).join('')+'</span>'}'}
 var COLS=[{k:'nome',n:'Comune',cls:'p'},{k:'priorita',n:'Priorità',html:pri},{k:'documenti',n:'Registri',cls:'num'},{k:'pagine',n:'Pagine',cls:'num'},{k:'segmentate',n:'Segmentate',cls:'num'},{k:'trascritte',n:'Trascritte',cls:'num'},{k:'corrette',n:'Corrette a mano',cls:'num'},{k:'eventi',n:'Eventi indicizzati',cls:'num'},
  {k:'nritagli',n:'Riquadri salvati',cls:'num'},{k:'ritagli_t',n:'Ritagli',html:function(r){return sw(r,'ritagli')}},{k:'strisce_t',n:'Strisce',html:function(r){return sw(r,'strisce')}}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:document.getElementById('conta'),scelta:true,
@@ -69,6 +69,7 @@ var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'nome',conta:
    if(!confirm('Spostare '+nd+' registri da '+alt.map(function(r){return '«'+r.nome+'»'}).join(', ')+' in «'+dn.nome+'»?\nIl nome del comune nell\'archivio diventa quello di destinazione. I comuni svuotati vengono eliminati (i registri no). Non si torna indietro con un clic.'))return;
    ELP.post('/progetti/unisci.json',{ids:sc.map(function(r){return r.id}),dest:d}).then(function(x){tab.scelti={};un.innerHTML='';fine(x)})}},
  clic:function(r){location.href='/documenti/?progetto='+r.id}});
+document.getElementById('tab').addEventListener('click',function(e){var b=e.target.closest('button[data-op="priorita"]');if(!b||b.disabled)return;var r=tab.righe[+b.closest('tr').dataset.i];ELP.post('/progetti/modifica.json',{id:r.id,priorita:b.dataset.val}).then(fine)});
 document.getElementById('tab').addEventListener('change',function(e){var t=e.target;if(!t.dataset.op)return;var r=tab.righe[+t.closest('tr').dataset.i],o={id:r.id};o[t.dataset.op]=t.type==='checkbox'?t.checked:t.value;
  ELP.post('/progetti/modifica.json',o).then(fine)});
 function fine(x){if(x&&x.messaggio)msg.innerHTML='<span class="snack">'+E(x.messaggio)+'</span>';carica()}
