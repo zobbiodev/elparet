@@ -927,3 +927,119 @@ def _azione_ctrl(user, dati):
 FORNITORI['ctrl'] = _righe_ctrl
 CONTEGGI['ctrl'] = _conteggi_ctrl
 AZIONI['ctrl'] = _azione_ctrl
+
+
+# ---------------------------------------------------------------- 16 Archivio (arch), 18 Interesse (interesse), 19 Statistiche (stat)
+# 16: unità l'evento estratto dall'indice. INPUT registro, pagina, riga (dalla fonte). PARAMETRI tipo di documento.
+#     OUTPUT tipo di evento, data, persone collegate, avvisi, corretto a mano.
+# 18: unità la pagina di interesse. INPUT registro, pagina, eventi della pagina. PARAMETRI punti (abbinamenti).
+#     OUTPUT livello (★), motivo, segnata a mano, nota.
+# 19: unità il conteggio per tipo di evento e anno, sui registri scelti. Nessuna pagina: CONTEGGI {}.
+
+def _conteggi_vuoti_arch(docs):
+    return {}
+
+
+def _righe_arch(user, docs, opz):
+    from .models import Evento, Persona
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = (Evento.objects.filter(fonte__parte__document__in=docs)
+          .order_by('fonte__parte__document__name', 'fonte__parte__order', 'pk')
+          .values('pk', 'tipo', 'data_testo', 'anno', 'avvisi', 'corretto_a_mano', 'righe', 'fonte__tipo_documento',
+                  'fonte__parte_id', 'fonte__parte__order', 'fonte__parte__document_id', 'fonte__parte__document__name'))
+    eventi = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(eventi) > limite
+    eventi = eventi[:limite] if limite else eventi
+    persone = dict(Persona.objects.filter(evento__in=[e['pk'] for e in eventi]).order_by()
+                   .values('evento_id').annotate(n=Count('pk')).values_list('evento_id', 'n'))
+    righe = []
+    for e in eventi:
+        righe.append({
+            'id': str(e['pk']), 'parte': e['fonte__parte_id'], 'documento': e['fonte__parte__document_id'],
+            'registro': _nome_breve(e['fonte__parte__document__name']), 'pagina': (e['fonte__parte__order'] or 0) + 1,
+            'riga': e['righe'] or '', 'tipo_documento': e['fonte__tipo_documento'] or '',
+            'evento': e['tipo'], 'data': e['data_testo'] or (str(e['anno']) if e['anno'] else ''),
+            'persone': persone.get(e['pk'], 0), 'avvisi': e['avvisi'] or '',
+            'corretto': 'sì' if e['corretto_a_mano'] else 'no',
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                          {'k': 'riga', 'n': 'Righe'}],
+        'colonne_parametri': [{'k': 'tipo_documento', 'n': 'Tipo documento'}],
+        'colonne_output': [{'k': 'evento', 'n': 'Evento', 'cls': 'b'}, {'k': 'data', 'n': 'Data'},
+                           {'k': 'persone', 'n': 'Persone', 'cls': 'num'}, {'k': 'avvisi', 'n': 'Avvisi', 'cls': 'muted'},
+                           {'k': 'corretto', 'n': 'Corretto a mano'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+def _conteggi_interesse(docs):
+    """Per registro: pagine con livello di interesse ≥ 1 / pagine totali."""
+    from core.models import DocumentPart
+    from .models import Interesse
+    tot = dict(DocumentPart.objects.filter(document__in=docs).order_by().values('document_id')
+               .annotate(n=Count('pk')).values_list('document_id', 'n'))
+    fatte = dict(Interesse.objects.filter(parte__document__in=docs, livello_auto__gte=1).order_by()
+                 .values('parte__document_id').annotate(n=Count('pk')).values_list('parte__document_id', 'n'))
+    return {d: (fatte.get(d, 0), n) for d, n in tot.items()}
+
+
+def _righe_interesse(user, docs, opz):
+    from core.models import DocumentPart
+    from .models import Evento, Interesse, InteresseEvento
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    qs = (Interesse.objects.filter(parte__document__in=docs).order_by('parte__document__name', 'parte__order')
+          .values('parte_id', 'livello_auto', 'motivo_auto', 'eventi', 'manuale', 'nota', 'parte__order',
+                  'parte__document_id', 'parte__document__name'))
+    pagine = list(qs[:limite + 1] if limite else qs)
+    altre = bool(limite) and len(pagine) > limite
+    pagine = pagine[:limite] if limite else pagine
+    eventi_pag = dict(Evento.objects.filter(fonte__parte__document__in=docs).order_by()
+                      .values('fonte__parte_id').annotate(n=Count('pk')).values_list('fonte__parte_id', 'n'))
+    punti = dict(InteresseEvento.objects.order_by().values('parte_id').annotate(p=Max('punti'))
+                 .values_list('parte_id', 'p'))
+    righe = []
+    for i in pagine:
+        livello = i['livello_auto'] or 0
+        righe.append({
+            'id': str(i['parte_id']), 'parte': i['parte_id'], 'documento': i['parte__document_id'],
+            'registro': _nome_breve(i['parte__document__name']), 'pagina': (i['parte__order'] or 0) + 1,
+            'eventi': eventi_pag.get(i['parte_id'], 0), 'punti': punti.get(i['parte_id'], ''),
+            'livello': '★' * livello if livello else '–',
+            'motivo': i['motivo_auto'] or '', 'manuale': {'si': 'segnata', 'no': 'esclusa'}.get(i['manuale'], ''),
+            'nota': i['nota'] or '',
+        })
+    return {
+        'colonne_input': [{'k': 'registro', 'n': 'Registro'}, {'k': 'pagina', 'n': 'Pag.', 'cls': 'num'},
+                          {'k': 'eventi', 'n': 'Eventi', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'punti', 'n': 'Punti', 'cls': 'num'}],
+        'colonne_output': [{'k': 'livello', 'n': 'Livello'}, {'k': 'motivo', 'n': 'Motivo'},
+                           {'k': 'manuale', 'n': 'A mano'}, {'k': 'nota', 'n': 'Nota', 'cls': 'muted'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+def _righe_stat(user, docs, opz):
+    from .models import Evento
+    limite = opz.get('limite', LIMITE_RIGHE) or 0
+    gruppi = (Evento.objects.filter(fonte__parte__document__in=docs).order_by('tipo', 'anno')
+              .values('tipo', 'anno').annotate(n=Count('pk')))
+    gruppi = list(gruppi[:limite + 1] if limite else gruppi)
+    altre = bool(limite) and len(gruppi) > limite
+    gruppi = gruppi[:limite] if limite else gruppi
+    righe = [{'id': f"{g['tipo']}-{g['anno'] or 0}", 'tipo': g['tipo'], 'anno': g['anno'] or '',
+              'eventi': g['n']} for g in gruppi]
+    return {
+        'colonne_input': [{'k': 'tipo', 'n': 'Tipo di evento', 'cls': 'b'}, {'k': 'anno', 'n': 'Anno', 'cls': 'num'}],
+        'colonne_parametri': [],
+        'colonne_output': [{'k': 'eventi', 'n': 'Eventi', 'cls': 'num'}],
+        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+    }
+
+
+FORNITORI['arch'] = _righe_arch
+CONTEGGI['arch'] = _conteggi_vuoti_arch
+FORNITORI['interesse'] = _righe_interesse
+CONTEGGI['interesse'] = _conteggi_interesse
+FORNITORI['stat'] = _righe_stat
+CONTEGGI['stat'] = _conteggi_vuoti_arch

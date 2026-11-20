@@ -502,3 +502,8 @@ né sull'host.
 - Fase 13 Oracolo (`orac`): fatta. Unità pagina con lettura «Claude»; righe, lette, vuote, chi, quando. Verificato: 34 pagine.
 - Fase 12 Campagna Oracolo (`camp`): fatta sui lavori `Lavoro` tipo campagna, senza i modelli Campagna e Lotto (da
   creare, spec 12). Verificato: 3 campagne.
+- Fase 16 Archivio (`arch`): fatta. Unità evento estratto; registro, pagina, riga, tipo di documento; evento, data,
+  persone, avvisi, corretto a mano. Verificato: 635 eventi in 0,46 s.
+- Fase 18 Interesse (`interesse`): fatta. Unità pagina di interesse; eventi, punti, livello ★, motivo, a mano, nota.
+  Verificato: 1 pagina (con dati di interesse nel registro). Pagine senza Interesse non compaiono.
+- Fase 19 Statistiche (`stat`): fatta. Unità tipo di evento × anno; eventi per tipo e anno. Verificato: 47 gruppi in 0,32 s.
