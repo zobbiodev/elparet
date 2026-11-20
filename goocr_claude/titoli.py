@@ -280,8 +280,8 @@ def pagina(request):
     return '<span style="display:inline-block;padding:2px 9px;border-radius:10px;font-weight:700;font-size:11px;white-space:nowrap;background:'+m[0]+';color:'+m[1]+'">'+m[2]+'</span>';
   }
   function fraseHtml(r){
-    return '<span style="white-space:nowrap"><input class="tt-in" data-id="'+r.id+'" value="'+ELP.esc(r.parola)+'" style="width:200px"> '
-      + '<button class="btn btn-f btn-s tt-ok" data-ok="'+r.id+'" title="salva la frase (anche Invio)">Salva</button></span>';
+    return '<span style="white-space:nowrap"><input class="tt-in" data-id="'+r.id+'" value="'+ELP.esc(r.parola)+'" style="width:calc(100% - 66px);min-width:200px;box-sizing:border-box"> '
+      + '<button class="btn btn-f tt-ok" data-ok="'+r.id+'" title="salva la frase (anche Invio)" style="padding:2px 10px;font-size:12px">Salva</button></span>';
   }
   function correggi(id){
     var inp = box.querySelector('input[data-id="'+id+'"]');
@@ -308,7 +308,7 @@ def pagina(request):
         {k:'testo', n:'Lettura OCR', cls:'wr', html:function(r){ var t = r.testo || ''; return '<span title="' + ELP.esc(t) + '">' + ELP.esc(t.length > 70 ? t.slice(0, 70) + '…' : t) + '</span>'; }},
         {k:'parola', n:'Frase', cls:'b', html:fraseHtml},
         {k:'occorrenze', n:'Occorrenze', cls:'num'},
-        {k:'confidenza', n:'Conf. OCR', cls:'num'},
+        {k:'confidenza', n:'Conf. OCR', cls:'num', html:function(r){ return (r.confidenza === '' || r.confidenza == null) ? '—' : ELP.esc(r.confidenza) + '%'; }},
         {k:'registro', n:'Primo registro', html:function(r){ var t = r.registro || ''; return '<span title="' + ELP.esc(t) + '">' + ELP.esc(t.length > 34 ? t.slice(0, 34) + '…' : t) + '</span>'; }},
         {k:'titolo', n:'Titolo', cls:'b'},
         {k:'stato', n:'Stato', html:function(r){ return stato(r.stato); }}
