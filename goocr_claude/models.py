@@ -52,6 +52,7 @@ class Evento(models.Model):
     righe = models.CharField(max_length=300, blank=True)    # id delle righe eScriptorium
     trascrizione = models.CharField(max_length=200, blank=True)
     corretto_a_mano = models.BooleanField(default=False)
+    autore = models.CharField(max_length=100, blank=True)    # chi ha fatto la correzione a mano (es. Autore A)
     aggiornato = models.DateTimeField(auto_now=True)
 
 
