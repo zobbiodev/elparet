@@ -281,7 +281,7 @@ def pagina(request):
   }
   function fraseHtml(r){
     return '<span style="white-space:nowrap"><input class="tt-in" data-id="'+r.id+'" value="'+ELP.esc(r.parola)+'" style="width:200px"> '
-      + '<button class="btn btn-f btn-s tt-ok" data-ok="'+r.id+'" title="conferma la frase (anche Invio)">&#10003;</button></span>';
+      + '<button class="btn btn-f btn-s tt-ok" data-ok="'+r.id+'" title="salva la frase (anche Invio)">Salva</button></span>';
   }
   function correggi(id){
     var inp = box.querySelector('input[data-id="'+id+'"]');
@@ -309,7 +309,7 @@ def pagina(request):
         {k:'parola', n:'Frase', cls:'b', html:fraseHtml},
         {k:'occorrenze', n:'Occorrenze', cls:'num'},
         {k:'confidenza', n:'Conf. OCR', cls:'num'},
-        {k:'registro', n:'Primo registro'},
+        {k:'registro', n:'Primo registro', html:function(r){ var t = r.registro || ''; return '<span title="' + ELP.esc(t) + '">' + ELP.esc(t.length > 34 ? t.slice(0, 34) + '…' : t) + '</span>'; }},
         {k:'titolo', n:'Titolo', cls:'b'},
         {k:'stato', n:'Stato', html:function(r){ return stato(r.stato); }}
       ], {testo:'in', parola:'in', occorrenze:'in', confidenza:'par', registro:'par', titolo:'out', stato:'out'});

@@ -46,7 +46,7 @@ FASI = [
     (8, 'ctrl', 'Elaborazione', 'Controllo segmentazione', False, 'pagina', 'anteprima con le linee', 'esito umano: ok, risegmenta, nota', []),
     (9, 'tra', 'Elaborazione', 'Trascrizione', True, 'riga', 'striscia della riga e modello', 'testo, confidenza', ['core.tasks.transcribe']),
     (10, 'ind', 'Elaborazione', 'Indicizzazione', True, 'pagina', 'testo della pagina', 'eventi estratti, avvisi, run', ['goocr_claude.indicizza']),
-    (11, 'scrit', 'Elaborazione', 'Identificazione mano estensore', True, 'riga', 'striscia della riga (firma della scrittura)', 'scrittore assegnato, atto', []),
+    (11, 'scrit', 'Elaborazione', 'Mano estensore', True, 'riga', 'striscia della riga (firma della scrittura)', 'scrittore assegnato, atto', []),
     (12, 'corr', 'Addestramento', 'Correzione a mano', False, 'correzione', 'lettura automatica', 'testo corretto, chi, quando', []),
     (13, 'camp', 'Addestramento', 'Campagna Oracolo', False, 'lotto', 'pagine incerte', 'pacchetto per Oracolo', []),
     (14, 'orac', 'Addestramento', 'Oracolo', False, 'risposta', 'pacchetto', 'righe lette, applicate', []),
