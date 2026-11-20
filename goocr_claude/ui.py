@@ -329,7 +329,7 @@ function ElTab(box,o){
   var b=e.target.closest('[data-ord]');if(b){var k=b.dataset.ord;s={col:k,dir:s.col===k?-s.dir:1};self.disegna();return}
   b=e.target.closest('[data-fil]');if(b){e.stopPropagation();filtro(b.dataset.fil,b);return}
   b=e.target.closest('[data-azione]');if(b){var r0=self.righe[+b.closest('tr').dataset.i];if(o.azione)o.azione(b.dataset.azione,r0,b);return}
-  if(e.target.closest('[data-sel],[data-selall],input,select,label'))return;
+  if(e.target.closest('[data-sel],[data-selall],input,select,label,button,a'))return;
   var tr=e.target.closest('tr[data-i]');if(tr){var r=self.righe[+tr.dataset.i];if(o.clic)o.clic(r,e);else{self.aperta=self.aperta===r.id?null:r.id;self.disegna()}}});
  function chiudi(){if(dd){dd.remove();dd=null;document.removeEventListener('click',fuori,true)}}
  function fuori(e){if(dd&&!dd.contains(e.target))chiudi()}
