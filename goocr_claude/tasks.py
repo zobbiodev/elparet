@@ -117,3 +117,13 @@ def importa_antenati():
         return controlla_tutti()
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.progetti_cache')
+def progetti_cache():
+    """Ogni minuto: ricalcola l'elenco dei comuni per ogni utente, così la pagina Comuni si apre subito."""
+    from .lotto import aggiorna_progetti_cache
+    try:
+        return f'aggiornati {aggiorna_progetti_cache()} utenti'
+    except Exception as e:
+        return f'errore: {type(e).__name__}: {e}'

@@ -101,21 +101,26 @@ def _mio(p, user):
     return user.is_superuser or getattr(p, 'owner_id', None) == user.pk
 
 
+def aggiorna_progetti_cache():
+    """Ricalcola l'elenco dei comuni per ogni utente attivo e lo mette in cache per dieci minuti (lo chiama il worker ogni minuto)."""
+    from django.core.cache import cache
+    from users.models import User
+    n = 0
+    for u in User.objects.filter(is_active=True):
+        cache.set(f'progetti:dati:{u.pk}', _costruisci_progetti(u), 600)
+        n += 1
+    return n
+
+
 @login_required
 def progetti_dati(request):
     """Elenco dei comuni. Il conteggio pesa su milioni di righe: il risultato resta in cache un minuto per utente."""
     from django.core.cache import cache
     chiave = f'progetti:dati:{request.user.pk}'
-    try:
-        dati = cache.get(chiave)
-    except Exception:
-        dati = None
+    dati = cache.get(chiave)
     if dati is None:
         dati = _costruisci_progetti(request.user)
-        try:
-            cache.set(chiave, dati, 60)
-        except Exception:
-            pass
+        cache.set(chiave, dati, 600)
     return JsonResponse(dati)
 
 
