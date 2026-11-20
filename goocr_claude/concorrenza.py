@@ -76,7 +76,7 @@ def scheda():
             f'<td class="num">{"—" if v is None else v}</td>'
             f'<td><input type="number" min="1" max="{MASSIMO}" value="{v or 1}" data-coda="{q}" style="width:64px">'
             f' <button class="btn btn-o btn-s" data-applica="{q}">Applica</button> <span class="small muted" data-esito="{q}"></span></td></tr>')
-    return ('<section class="card" style="max-width:900px;margin:16px auto;padding:var(--py) var(--px)">'
+    return ('<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
             '<h2 style="margin:0 0 4px">Concorrenza dei worker</h2>'
             '<p class="small muted">Quanti processi lavorano in parallelo su ogni coda. Più processi = più lavoro insieme, ma più CPU e memoria: '
             'se il server è lento, abbassa. Il valore resta finché il worker non si riavvia.</p>'

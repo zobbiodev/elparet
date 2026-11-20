@@ -38,7 +38,7 @@ CSS = r"""
 .ubtn{border:0;background:none;color:var(--bartx);border-radius:50%;width:34px;height:34px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
 .ubtn:hover{background:rgba(255,255,255,.18)}
 .grow{flex-grow:1}
-.main{flex-grow:1;padding:var(--py) var(--px) 16px;width:100%;max-width:1800px;margin:0 auto}
+.main{flex-grow:1;padding:var(--py) var(--px) 16px;width:100%;max-width:none;margin:0 auto}
 .col{display:flex;flex-direction:column;gap:var(--g)}.row{display:flex;gap:var(--g);align-items:center}.wrap{flex-wrap:wrap}
 h1{margin:0;font-size:calc(var(--fs) + 6px);font-weight:400}h2{margin:0;font-size:calc(var(--fs) + 3px);font-weight:500}
 .muted{color:var(--mu)}.small{font-size:var(--fs2)}
@@ -180,7 +180,7 @@ function badge(){var b=document.getElementById('foot-lavori');if(!b)return;
  var K='elp_foot';
  function leggi(){try{return JSON.parse(localStorage.getItem(K)||'null')}catch(e){return null}}
  function mostra(t,at){var m=Math.round((Date.now()-at)/60000);b.textContent=t+(m>=2?' · dati di '+m+' min fa':'')}
- var c=leggi();if(c)mostra(c.t,c.at);else b.textContent='contatore in caricamento…';
+ b.textContent='aggiornamento…';
  if(badge.occupato)return;badge.occupato=true;
  var ctl=typeof AbortController!=='undefined'?new AbortController():null;
  var tm=setTimeout(function(){if(ctl)ctl.abort()},20000);
