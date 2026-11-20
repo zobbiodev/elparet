@@ -44,9 +44,16 @@ def accoda(limite=LIMITE):
                 .values_list('line__document_part_id', flat=True).distinct())
     in_coda = set(TaskReport.objects.filter(method='core.tasks.transcribe', done_at__isnull=True)
                   .values_list('document_part_id', flat=True))
+    # pagine già passate da questo modello (anche se non hanno prodotto testo): non si rifanno, altrimenti
+    # le pagine che danno righe vuote tornavano in coda ogni 5 minuti all'infinito (20/11: 28.000 lavori al giorno su 769 pagine)
+    tentate = set(TaskReport.objects.filter(method='core.tasks.transcribe', ocr_model=m, workflow_state=TaskReport.WORKFLOW_STATE_DONE)
+                  .values_list('document_part_id', flat=True))
+    from core.models import Line
+    con_righe = set(Line.objects.filter(document_part__workflow_state__in=STATI_SEGMENTATE)
+                    .values_list('document_part_id', flat=True).distinct())
     da_fare = [pk for pk in DocumentPart.objects.filter(workflow_state__in=STATI_SEGMENTATE)
                .order_by('document_id', 'order').values_list('pk', flat=True)
-               if pk not in fatte and pk not in in_coda][:limite]
+               if pk not in fatte and pk not in in_coda and pk not in tentate and pk in con_righe][:limite]
     for pk in da_fare:
         pg = DocumentPart.objects.select_related('document').get(pk=pk)
         t, _ = Transcription.objects.get_or_create(document=pg.document, name=nome, archived=False)
