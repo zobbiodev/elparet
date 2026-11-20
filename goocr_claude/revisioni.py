@@ -3,6 +3,7 @@
 L'elenco viene dalla storia git di goocr_claude/ (hash, data, titolo del commit).
 Quando si fa un commit nuovo, aggiungi una riga in cima a REVISIONI.
 """
+import os
 import html
 
 from django.http import HttpResponse
@@ -116,8 +117,21 @@ def _scheda_code():
         '<h2 style="margin:0 0 4px">Code di lavoro</h2>'
         '<p class="small muted">Valori attuali e cosa cambiano. Per cambiarli si modifica il file .env sul server e si esegue '
         '<code>docker compose up -d</code> (un semplice riavvio non basta: i worker prendono i valori alla creazione).</p>'
-        '<div style="overflow-x:auto"><table><thead><tr><th>Parametro</th><th>Coda / uso</th><th>Valore</th><th>Effetto</th></tr></thead>'
-        f'<tbody>{corpo}</tbody></table></div></section>')
+        + _tabella_code(righe) + '</section>')
+
+
+def _tabella_code(righe):
+    from .ui import tabella
+    dati = [{'parametro': n, 'uso': d, 'valore': os.environ.get(n, v), 'effetto': e} for n, d, e, v in righe]
+    return tabella([{'k': 'parametro', 'n': 'Parametro', 'cls': 'b'}, {'k': 'uso', 'n': 'Coda / uso'},
+                    {'k': 'valore', 'n': 'Valore', 'cls': 'num'}, {'k': 'effetto', 'n': 'Effetto', 'cls': 'muted wr'}], dati, ordina='parametro')
+
+
+def _tabella_revisioni():
+    from .ui import tabella
+    dati = [{'data': d, 'revisione': r, 'descrizione': t} for r, d, t in REVISIONI]
+    return tabella([{'k': 'data', 'n': 'Data', 'cls': 'muted'}, {'k': 'revisione', 'n': 'Revisione', 'cls': 'b'},
+                    {'k': 'descrizione', 'n': 'Descrizione', 'cls': 'wr'}], dati, ordina='data', dir=-1)
 
 
 def _scheda_concorrenza():
@@ -134,6 +148,5 @@ def impostazioni(request):
         '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Indice delle revisioni</h2>'
         f'<p class="small muted">{len(REVISIONI)} revisioni di elParet, dalla più recente.</p>'
-        '<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Revisione</th><th>Descrizione</th></tr></thead>'
-        f'<tbody>{righe}</tbody></table></div></section>')
+        + _tabella_revisioni() + '</section>')
     return guscio(request, 'Impostazioni', 'impostazioni', _scheda_code() + _scheda_segmentazioni() + _scheda_video() + _scheda_concorrenza() + corpo)
