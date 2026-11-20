@@ -972,7 +972,9 @@ def _medie_flowchart():
 
 
 def _storico_html(user):
-    """v13 (R3): storico dei lavori dal registro unico, raggruppato per comune e registro, con data e ora."""
+    """Storico dei lavori dal registro unico, in ElTab (filtri e ordinamento come le altre tabelle). I dati vanno nella pagina come JSON."""
+    import json
+    import uuid
     from django.utils import timezone
     from .models import Lavoro
     from .storico import aggiorna_addestramenti, nome_dispositivo
@@ -981,24 +983,26 @@ def _storico_html(user):
     stati = dict(Lavoro.STATI)
     righe = list(Lavoro.objects.all().order_by('comune', 'registro', '-inizio')[:500])
     if not righe:
-        return '<h2 style="font-size:16px">Storico</h2><p class="muted small">Nessun lavoro registrato ancora.</p>'
-    corpo, ultimo = [], None
+        return '<p class="muted small">Nessun lavoro registrato ancora.</p>'
+    dati = []
     for l in righe:
-        if (l.comune, l.registro) != ultimo:
-            ultimo = (l.comune, l.registro)
-            titolo = html.escape(l.comune or 'Altri lavori') + (' · ' + html.escape(l.registro) if l.registro else '')
-            corpo.append(f'<tr class="gruppo"><td colspan="6"><b>{titolo}</b></td></tr>')
         durata = l.durata_secondi()
-        corpo.append(
-            f'<tr><td class="muted">{timezone.localtime(l.inizio).strftime("%d/%m %H:%M")}</td>'
-            f'<td>{html.escape(etichette.get(l.tipo, l.tipo))}</td>'
-            f'<td>{html.escape(stati.get(l.stato, l.stato))}</td>'
-            f'<td class="num">{"" if durata is None else f"{durata} s"}</td>'
-            f'<td class="small">{html.escape(nome_dispositivo(l.dispositivo))}</td>'
-            f'<td class="small wr">{html.escape(l.messaggio[:200])}</td></tr>')
-    return ('<h2 style="font-size:16px">Storico</h2><div class="card flat" style="overflow-x:auto"><table>'
-            '<thead><tr><th>Data e ora</th><th>Lavoro</th><th>Esito</th><th>Durata</th><th>Dispositivo</th><th>Messaggio</th></tr></thead>'
-            '<tbody>' + ''.join(corpo) + '</tbody></table></div>')
+        dati.append({
+            'id': l.pk,
+            'quando': timezone.localtime(l.inizio).strftime('%Y-%m-%d %H:%M'),
+            'gruppo': (l.comune or 'Altri lavori') + (' · ' + l.registro if l.registro else ''),
+            'lavoro': etichette.get(l.tipo, l.tipo),
+            'esito': stati.get(l.stato, l.stato),
+            'durata': '' if durata is None else f'{durata} s',
+            'dispositivo': nome_dispositivo(l.dispositivo),
+            'messaggio': (l.messaggio or '')[:200],
+        })
+    cols = [{'k': 'quando', 'n': 'Data e ora', 'cls': 'muted'}, {'k': 'gruppo', 'n': 'Comune · registro', 'cls': 'b'},
+            {'k': 'lavoro', 'n': 'Lavoro'}, {'k': 'esito', 'n': 'Esito'}, {'k': 'durata', 'n': 'Durata', 'cls': 'num'},
+            {'k': 'dispositivo', 'n': 'Dispositivo', 'cls': 'small'}, {'k': 'messaggio', 'n': 'Messaggio', 'cls': 'small wr'}]
+    cfg = {'cols': cols, 'ordina': 'quando', 'dir': -1, 'dati': dati}
+    attr = html.escape(json.dumps(cfg, ensure_ascii=False), quote=True)
+    return ('<div class="card flat" data-eltab-json="' + attr + '"></div>')
 
 
 FLUSSO_JS = r"""

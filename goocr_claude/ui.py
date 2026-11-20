@@ -207,6 +207,22 @@ var ELFAB=(function(){var tabelle=[],attiva=null,fab=null;
   box._elfabVoce=voce;if(!box._elfabPd){box._elfabPd=1;box.addEventListener('pointerdown',function(){attiva=box._elfabVoce})}}};
 })();
 
+/* tabelle dichiarate nel server: <div data-eltab-json='{cols,dati,…}'> si costruisce da sola, anche se è inserita dopo il caricamento */
+function elTabDaAttributo(box){
+ if(!box||box.dataset.eltabFatto)return;box.dataset.eltabFatto='1';
+ var c;try{c=JSON.parse(box.dataset.eltabJson)}catch(e){return}
+ var dati=c.dati||[];delete c.dati;
+ var t=new ElTab(box,c);t.dati(dati);
+}
+function elTabCerca(nodo){
+ if(!nodo||nodo.nodeType!==1)return;
+ if(nodo.matches&&nodo.matches('[data-eltab-json]'))elTabDaAttributo(nodo);
+ if(nodo.querySelectorAll)nodo.querySelectorAll('[data-eltab-json]').forEach(elTabDaAttributo);
+}
+(function(){
+ elTabCerca(document.body);
+ new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(elTabCerca)})}).observe(document.body,{childList:true,subtree:true});
+})();
 function ElTab(box,o){
  var s={col:o.ordina||o.cols[0].k,dir:o.dir||1},fl={},anni={},dd=null,self=this;
  /* una sola tabella attiva per riquadro: se ne nasce un'altra sullo stesso box (nuova ricerca) la vecchia smette di ascoltare. Prima restavano
