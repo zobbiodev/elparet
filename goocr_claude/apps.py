@@ -9,6 +9,15 @@ class GoocrClaudeConfig(AppConfig):
     verbose_name = 'elParet'
 
     def ready(self):
+        try:   # attività periodiche senza utente: fuori dal registro dei lavori di eScriptorium (prima: un errore a ogni giro)
+            from django.conf import settings
+            for nome in ('goocr_claude.autopilota', 'goocr_claude.cruscotto', 'goocr_claude.importa_antenati', 'goocr_claude.indice',
+                         'goocr_claude.macchina', 'goocr_claude.orfani', 'goocr_claude.priorita', 'goocr_claude.progetti_cache',
+                         'goocr_claude.sospesi'):
+                if nome not in settings.REPORTING_TASKS_BLACKLIST:
+                    settings.REPORTING_TASKS_BLACKLIST.append(nome)
+        except Exception:
+            pass
         from django.conf import settings
         # R6: autopilota ogni 10 minuti (no-op se spento, vedi autopilota.py)
         try:
