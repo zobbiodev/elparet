@@ -459,6 +459,9 @@ def campagna(request, cid):
                                                           'prompt': PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else '')})))
 
 
+RIGHE_MIN_FOGLIO = 14
+
+
 @login_required
 def lotto(request, cid, n):
     from core.models import DocumentPart
@@ -471,7 +474,13 @@ def lotto(request, cid, n):
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_STORED) as z:
         for s in c['lotti'][n - 1]:
             part = DocumentPart.objects.select_related('document').get(pk=s['part'], document__in=docs)
-            fogli, righe = _fogli(part)
+            per_foglio = None
+            if c.get('max_file'):
+                # limite di file per lotto (es. 10 con manifest e istruzioni): le strisce si raggruppano in modo che
+                # pagina intera + fogli stiano nelle immagini disponibili, divise tra le pagine del lotto
+                immagini = (c['max_file'] - 2) // len(c['lotti'][n - 1]) - 1
+                per_foglio = max(RIGHE_MIN_FOGLIO, -(-part.lines.count() // max(1, immagini)))
+            fogli, righe = _fogli(part, per_foglio)
             for nome, dati in fogli:
                 z.writestr(nome, dati)
             manifest['pagine'].append({'documento': part.document.name, 'part': part.pk, 'pagina': part.order + 1,
