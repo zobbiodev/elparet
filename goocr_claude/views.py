@@ -88,7 +88,7 @@ def _miniatura(im, numerate):
     return buf.getvalue()
 
 
-def _fogli(part):
+def _fogli(part, per_foglio=None):
     """Restituisce [(nome_file, png_bytes)] e l'elenco [(n, line_pk)]."""
     lines = list(part.lines.all())
     with Image.open(part.image.file.name) as im:
@@ -99,8 +99,9 @@ def _fogli(part):
         pagina = _miniatura(im, numerate)
     fogli = [(f'p{part.pk}_pagina_intera.jpg', pagina)]
     font = _font(40)
-    for k in range(0, len(numerate), RIGHE_PER_FOGLIO):
-        gruppo = numerate[k:k + RIGHE_PER_FOGLIO]
+    per_foglio = per_foglio or RIGHE_PER_FOGLIO
+    for k in range(0, len(numerate), per_foglio):
+        gruppo = numerate[k:k + per_foglio]
         larghezza = COLONNA_NUMERO + max(c.width for _, _, c in gruppo) + 10
         passo = ALTEZZA_RIGA + 14
         foglio = Image.new('L', (larghezza, passo * len(gruppo) + 10), 255)
