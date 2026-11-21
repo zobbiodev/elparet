@@ -122,14 +122,16 @@ def _fogli(part, per_foglio=None, solo=None):
 
 @login_required
 def elenco(request):
-    righe = ''.join(
-        f'<tr><td><a href="{d.pk}/">{d.name}</a></td><td>{d.parts.count()}</td></tr>'
-        for d in _documenti(request.user).order_by('-pk'))
+    from .ui import tabella
+    dati = [{'ord': i, 'documento': d.name, 'documento_h': f'<a href="{d.pk}/">{html.escape(d.name)}</a>', 'pagine': d.parts.count()}
+            for i, d in enumerate(_documenti(request.user).order_by('-pk'))]
+    # ordine iniziale come prima: i documenti più recenti in cima («ord» non è una colonna)
+    tab = tabella([{'k': 'documento', 'n': 'Documento', 'h': True}, {'k': 'pagine', 'n': 'Pagine', 'cls': 'num'}], dati, ordina='ord')
     t = Template('<!doctype html><meta charset=utf-8><title>Oracolo - documenti</title>' + STILE +
                  '<h1>Scambio con Oracolo: scegli il documento</h1>'
-                 '<table><tr><th>Documento</th><th>Pagine</th></tr>' + righe + '</table>'
+                 '{{ tab|safe }}'
                  '<p><a href="campagna/"><b>Campagne automatiche (pagine scelte da goocr, a lotti)</b></a> | <a href="/">torna a eScriptorium</a></p>')
-    return HttpResponse(t.render(RequestContext(request)))
+    return HttpResponse(t.render(RequestContext(request, {'tab': tab})))
 
 
 @login_required
@@ -213,20 +215,29 @@ def documento(request, doc_pk):
             esito = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}" ({html.escape(fonte)}).</p>'
         except Exception as e:
             esito = f'<p class="err">Errore: {type(e).__name__}: {e}</p>'
+    from .ui import tabella
     parts = list(doc.parts.order_by('order'))
-    righe = ''.join(
-        f'<tr><td><input type="checkbox" name="p" value="{p.pk}"></td>'
-        f'<td>{p.order + 1}</td><td>{p.title}</td><td>{p.lines.count()}</td></tr>' for p in parts)
+    # pagine in ElTab con la colonna di scelta (id = pk della pagina): la scelta resta anche se si ordina o filtra.
+    # All'invio il form riceve un campo nascosto p=<pk> per ogni pagina scelta, come facevano le vecchie caselle name="p".
+    tab = tabella([{'k': 'n', 'n': 'N.', 'cls': 'num'}, {'k': 'pagina', 'n': 'Pagina'}, {'k': 'righe', 'n': 'Righe', 'cls': 'num'}],
+                  [{'id': p.pk, 'n': p.order + 1, 'pagina': p.title or '', 'righe': p.lines.count()} for p in parts],
+                  ordina='n', scelta=True).replace('<div ', '<div id="pagine-tab" ', 1)
+    tutte = ('var t=document.getElementById(\'pagine-tab\')._elTab;t.righe.forEach(function(r){t.scelti[r.id]=1});t.disegna()')
+    nessuna = 'var t=document.getElementById(\'pagine-tab\')._elTab;t.scelti={};t.disegna()'
+    invia = ('var f=this;f.querySelectorAll(\'input[data-p]\').forEach(function(x){x.remove()});'
+             'document.getElementById(\'pagine-tab\')._elTab.scelte().forEach(function(r){var i=document.createElement(\'input\');'
+             'i.type=\'hidden\';i.name=\'p\';i.value=r.id;i.setAttribute(\'data-p\',\'1\');f.appendChild(i)})')
     t = Template('<!doctype html><meta charset=utf-8><title>Oracolo - {{ nome }}</title>' + STILE +
                  '<h1>Scambio con Oracolo: {{ nome }}</h1>' + esito +
                  '<div class="box"><b>1. Scarica il pacchetto</b> e allegalo in chat a Claude. Contiene, per ogni pagina, la pagina intera ridotta con i numeri delle righe e i fogli con le righe ritagliate.'
-                 '<form method="get" action="pacchetto/">'
-                 '<p><button type="button" onclick="document.querySelectorAll(\'[name=p]\').forEach(c=>c.checked=true)">tutte</button> '
-                 '<button type="button" onclick="document.querySelectorAll(\'[name=p]\').forEach(c=>c.checked=false)">nessuna</button></p>'
-                 '<table><tr><th></th><th>N.</th><th>Pagina</th><th>Righe</th></tr>' + righe + '</table>'
+                 '<form method="get" action="pacchetto/" onsubmit="{{ invia }}">'
+                 '<p><button type="button" onclick="{{ tutte }}">tutte</button> '
+                 '<button type="button" onclick="{{ nessuna }}">nessuna</button></p>'
+                 '{{ tab|safe }}'
                  '<button>Scarica pacchetto</button></form></div>'
                  '<div class="box"><b>2. Incolla la risposta di Claude</b> (il blocco JSON) e premi Importa.'
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea>'
                  '<button>Importa nella trascrizione "Claude"</button></form></div>'
                  '<p><a href="/document/{{ pk }}/images/">torna al documento</a> | <a href="../">altri documenti</a></p>')
-    return HttpResponse(t.render(RequestContext(request, {'nome': doc.name, 'pk': doc.pk})))
+    return HttpResponse(t.render(RequestContext(request, {'nome': doc.name, 'pk': doc.pk, 'tab': tab, 'tutte': tutte,
+                                                          'nessuna': nessuna, 'invia': invia})))

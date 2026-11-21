@@ -415,43 +415,56 @@ def campagne(request, solo_creazione=False):
         f'<option value="{d.pk}" data-c="{d.project_id or ""}">{html.escape(d.name)}</option>'
         for d in sorted(docs, key=lambda d: (progetti.get(d.project_id, '').lower(), d.name)))
     opt_t = ''.join(f'<option{" selected" if i == len(nomi) - 1 else ""}>{html.escape(n)}</option>' for i, n in enumerate(nomi))
+    from django.middleware.csrf import get_token
+    from .ui import tabella
+    token = html.escape(get_token(request))
+
     def _azione(c):
+        # il form sta dentro la cella ElTab (attributo JSON): {% csrf_token %} lì non verrebbe reso, il token si scrive a mano
         if any(_stato_lotto(l)[0] > 0 for l in c['lotti']):
-            return '<span class="muted">eseguita</span>'
-        return ('<form method="post" style="margin:0" onsubmit="return confirm(\'Cancellare questa campagna? '
-                'Non si può annullare.\')">{% csrf_token %}<input type="hidden" name="azione" value="cancella">'
-                f'<input type="hidden" name="cid" value="{c["id"]}"><button>Cancella</button></form>')
-    elenco = ''.join(
-        f'<tr><td><a href="{c["id"]}/">{c["creata"]}</a></td><td>{html.escape(c["trascrizione"])}</td>'
-        f'<td>{len(c["lotti"])}</td><td>{sum(len(l) for l in c["lotti"])}</td><td>{_azione(c)}</td></tr>'
-        for c in _campagne(request.user))
+            return 'eseguita', '<span class="muted">eseguita</span>'
+        return 'cancellabile', ('<form method="post" style="margin:0" onsubmit="return confirm(\'Cancellare questa campagna? '
+                                'Non si può annullare.\')">'
+                                f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
+                                '<input type="hidden" name="azione" value="cancella">'
+                                f'<input type="hidden" name="cid" value="{html.escape(c["id"])}"><button>Cancella</button></form>')
+    dati_prec = []
+    for i, c in enumerate(_campagne(request.user)):
+        az, az_h = _azione(c)
+        dati_prec.append({'ord': i, 'creata': c['creata'],
+                          'creata_h': f'<a href="{html.escape(c["id"])}/">{html.escape(c["creata"])}</a>',
+                          'trascrizione': c['trascrizione'], 'lotti': len(c['lotti']),
+                          'pagine': sum(len(l) for l in c['lotti']), 'azione': az, 'azione_h': az_h})
+    # ordine iniziale: quello dell'elenco (la più recente in cima); «ord» non è una colonna
+    tab_prec = tabella([{'k': 'creata', 'n': 'Creata', 'h': True}, {'k': 'trascrizione', 'n': 'Trascrizione'},
+                        {'k': 'lotti', 'n': 'Lotti', 'cls': 'num'}, {'k': 'pagine', 'n': 'Pagine', 'cls': 'num'},
+                        {'k': 'azione', 'n': '', 'h': True}], dati_prec, ordina='ord')
     t = Template('<!doctype html><meta charset=utf-8><title>Campagne Oracolo</title>' + STILE +
                  '<h1>Campagne di trascrizione con Oracolo</h1>' + msg +
                  '<form method="post" class="box">{% csrf_token %}<input type="hidden" name="azione" value="crea">'
-                 '<table>'
-                 f'<tr><td>Comune</td><td><select name="progetto" id="comune">{opt_p}</select></td></tr>'
-                 f'<tr><td>Solo un registro</td><td><select name="registro" id="registro">{opt_r}</select>'
-                 ' <span style="color:#888">se scelto, il «massimo per registro» non vale: contano le quote per categoria</span></td></tr>'
-                 f'<tr><td>Trascrizione del modello</td><td><select name="trascrizione">{opt_t}</select></td></tr>'
-                 '<tr><td>Pagine per categoria</td><td>' + ' '.join(
+                 '<div style="display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;align-items:center">'
+                 f'<div>Comune</div><div><select name="progetto" id="comune">{opt_p}</select></div>'
+                 f'<div>Solo un registro</div><div><select name="registro" id="registro">{opt_r}</select>'
+                 ' <span style="color:#888">se scelto, il «massimo per registro» non vale: contano le quote per categoria</span></div>'
+                 f'<div>Trascrizione del modello</div><div><select name="trascrizione">{opt_t}</select></div>'
+                 '<div>Pagine per categoria</div><div>' + ' '.join(
                      f'{c} <input name="quota_{i}" value="{QUOTE_PREDEFINITE[c]}" size="2">' for i, c in enumerate(CATEGORIE)) +
-                 ' <span style="color:#888">(le più incerte; escluse copertine, frontespizi e pagine vuote)</span></td></tr>'
-                 '<tr><td>Pagine di interesse</td><td><label><input type="checkbox" name="interesse" value="1" checked> aggiungi tutte quelle '
-                 'segnate (a mano o ★★ e più) non ancora lette da Oracolo, oltre alle quote</label></td></tr>'
-                 '<tr><td>Massimo per registro</td><td><input name="per_registro" value="3" size="4"> pagine</td></tr>'
-                 '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="15" size="4"> (salta le pagine quasi vuote)</td></tr>'
-                 '<tr><td>Dimensione lotto</td><td>max <input name="righe_lotto" value="150" size="4"> righe e '
-                 '<input name="pagine_lotto" value="6" size="3"> pagine</td></tr>'
-                 f'<tr><td>Pezzi di pagina</td><td><input name="righe_pezzo" value="{RIGHE_PEZZO}" size="4"> righe per lotto '
-                 f'<span style="color:#888">(un lotto per pezzo di pagina, fogli da {RIGHE_FOGLIO_PEZZO} righe; 0 = lotti a pagine intere come sopra)</span></td></tr>'
-                 '</table><button>Scegli le pagine e crea i lotti</button></form>'
+                 ' <span style="color:#888">(le più incerte; escluse copertine, frontespizi e pagine vuote)</span></div>'
+                 '<div>Pagine di interesse</div><div><label><input type="checkbox" name="interesse" value="1" checked> aggiungi tutte quelle '
+                 'segnate (a mano o ★★ e più) non ancora lette da Oracolo, oltre alle quote</label></div>'
+                 '<div>Massimo per registro</div><div><input name="per_registro" value="3" size="4"> pagine</div>'
+                 '<div>Righe minime per pagina</div><div><input name="righe_min" value="15" size="4"> (salta le pagine quasi vuote)</div>'
+                 '<div>Dimensione lotto</div><div>max <input name="righe_lotto" value="150" size="4"> righe e '
+                 '<input name="pagine_lotto" value="6" size="3"> pagine</div>'
+                 f'<div>Pezzi di pagina</div><div><input name="righe_pezzo" value="{RIGHE_PEZZO}" size="4"> righe per lotto '
+                 f'<span style="color:#888">(un lotto per pezzo di pagina, fogli da {RIGHE_FOGLIO_PEZZO} righe; 0 = lotti a pagine intere come sopra)</span></div>'
+                 '</div><button>Scegli le pagine e crea i lotti</button></form>'
                  '<script>(function(){var c=document.getElementById("comune"),r=document.getElementById("registro");'
                  'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=o.value=="0"||v=="0"||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
                  'if(r.selectedOptions[0]&&r.selectedOptions[0].disabled)r.value="0"}c.onchange=f;f()})()</script>'
-                 + ('' if solo_creazione else '<h2 style="font-size:16px">Campagne precedenti</h2><table><tr><th>Creata</th><th>Trascrizione</th>'
-                 '<th>Lotti</th><th>Pagine</th><th></th></tr>' + elenco + '</table>')
+                 + ('' if solo_creazione else '<h2 style="font-size:16px">Campagne precedenti</h2>{{ tab_prec|safe }}')
                  + '<p><a href="../">scambio per singolo documento</a> | <a href="/">eScriptorium</a></p>')
-    return HttpResponse(t.render(RequestContext(request)))
+    return HttpResponse(t.render(RequestContext(request, {'tab_prec': tab_prec})))
 
 
 @login_required
@@ -468,26 +481,34 @@ def _trova(user, cid):
 
 def _elenco(user, corrente):
     """Elenco di tutte le campagne, in cima alla pagina della campagna aperta; quella aperta è evidenziata."""
+    from .ui import tabella
     righe = []
-    for c in _campagne(user):
+    for i, c in enumerate(_campagne(user)):
         comuni = sorted({_comune_di(s_) for l in c['lotti'] for s_ in l} - {''})
         pagine = sum(len(l) for l in c['lotti'])
         fatte = sum(_stato_lotto(l)[0] for l in c['lotti'])
         tot = sum(_stato_lotto(l)[1] for l in c['lotti'])
-        stile = ' style="background:#eef4ff;font-weight:700"' if c['id'] == corrente else ''
-        righe.append(f'<tr{stile}><td><a href="/goocr/claude/campagna/{c["id"]}/">{html.escape(c["creata"])}</a></td>'
-                     f'<td>{html.escape(", ".join(comuni))}</td><td>{html.escape(c["trascrizione"])}</td>'
-                     f'<td>{len(c["lotti"])}</td><td>{pagine}</td><td>{fatte}/{tot} righe</td></tr>')
+        link = f'<a href="/goocr/claude/campagna/{html.escape(c["id"])}/">{html.escape(c["creata"])}</a>'
+        if c['id'] == corrente:      # la campagna aperta resta evidenziata
+            link = f'<b style="background:#eef4ff;padding:0 4px">{link} ◀</b>'
+        righe.append({'ord': i, 'creata': c['creata'], 'creata_h': link, 'comune': ', '.join(comuni),
+                      'trascrizione': c['trascrizione'], 'lotti': len(c['lotti']), 'pagine': pagine,
+                      'lette': f'{fatte}/{tot} righe'})
     if not righe:
         return ''
-    return ('<h2 style="font-size:16px">Campagne</h2><table><tr><th>Creata</th><th>Comune</th><th>Trascrizione</th>'
-            '<th>Lotti</th><th>Pagine</th><th>Righe lette</th></tr>' + ''.join(righe) + '</table>')
+    return ('<h2 style="font-size:16px">Campagne</h2>'
+            + tabella([{'k': 'creata', 'n': 'Creata', 'h': True}, {'k': 'comune', 'n': 'Comune'},
+                       {'k': 'trascrizione', 'n': 'Trascrizione'}, {'k': 'lotti', 'n': 'Lotti', 'cls': 'num'},
+                       {'k': 'pagine', 'n': 'Pagine', 'cls': 'num'}, {'k': 'lette', 'n': 'Righe lette', 'cls': 'num'}],
+                      righe, ordina='ord'))
 
 
 @login_required
 def campagna(request, cid):
+    from .ui import tabella
     c = _trova(request.user, cid)
     msg = ''
+    scart = ''      # tabella delle righe scartate: va nel contesto del template, non nel sorgente (graffe nei testi)
     if request.method == 'POST':
         try:
             n, mancanti, fonte, scartate = importa_globale(request.user, request.POST.get('risposta', ''), c['trascrizione'])
@@ -500,34 +521,41 @@ def campagna(request, cid):
                 from .filtro_oracolo import MOTIVI
                 conta = Counter(m for m, _g, _r in scartate.values())
                 msg += (f'<p class="err">Scartate dal filtro {len(scartate)} righe su {n + len(scartate)}: '
-                        + ', '.join(f'{v} {html.escape(MOTIVI[k])}' for k, v in conta.most_common()) + '.</p>'
-                        '<table><tr><th>Riga</th><th>Motivo</th><th>Oracolo</th><th>Riferimento (Kraken)</th></tr>'
-                        + ''.join(f'<tr><td>{pk}</td><td>{html.escape(m)}</td><td>{html.escape(g[:90])}</td><td>{html.escape(r[:90])}</td></tr>'
-                                  for pk, (m, g, r) in list(scartate.items())[:15]) + '</table>')
+                        + ', '.join(f'{v} {html.escape(MOTIVI[k])}' for k, v in conta.most_common()) + '.</p>')
+                scart = tabella([{'k': 'riga', 'n': 'Riga', 'cls': 'num'}, {'k': 'motivo', 'n': 'Motivo'},
+                                 {'k': 'oracolo', 'n': 'Oracolo', 'cls': 'wr'}, {'k': 'rif', 'n': 'Riferimento (Kraken)', 'cls': 'wr'}],
+                                [{'riga': str(pk), 'motivo': m, 'oracolo': g[:90], 'rif': r[:90]}
+                                 for pk, (m, g, r) in list(scartate.items())[:15]])
         except Exception as e:
             msg = f'<p class="err">Errore: {type(e).__name__}: {html.escape(str(e))}</p>'
-    righe = ''
+    righe = []
     for i, lotto in enumerate(c['lotti'], 1):
         fatte, tot = _stato_lotto(lotto)
-        pag = '<br>'.join(f'{html.escape(s["doc"].replace("Sale_con_Marasino_", ""))} p.{s["pag"]}'
-                          + (f' righe {s["da"]}-{s["a"]}' if 'da' in s else '') + ' '
-                          f'<span style="color:#888">({s.get("cat", "")}, {s["conf"]}%, {s["righe"]} righe)</span>' for s in lotto)
-        stato = '<b style="color:#1a7f37">importato</b>' if fatte >= tot else (f'{fatte}/{tot} righe' if fatte else 'da fare')
+        voci = [(f'{s["doc"].replace("Sale_con_Marasino_", "")} p.{s["pag"]}' + (f' righe {s["da"]}-{s["a"]}' if 'da' in s else ''),
+                 f'({s.get("cat", "")}, {s["conf"]}%, {s["righe"]} righe)') for s in lotto]
+        pag_h = '<br>'.join(f'{html.escape(a)} <span style="color:#888">{html.escape(b)}</span>' for a, b in voci)
+        stato = 'importato' if fatte >= tot else (f'{fatte}/{tot} righe' if fatte else 'da fare')
+        stato_h = '<b style="color:#1a7f37">importato</b>' if fatte >= tot else html.escape(stato)
         comuni = sorted({_comune_di(s_) for s_ in lotto} - {''})
-        righe += (f'<tr><td>{i}</td><td>{html.escape(", ".join(comuni))}</td><td>{pag}</td><td>{tot}</td>'
-                  f'<td><a href="lotto/{i}/">scarica lotto_{i}.zip</a></td><td>{stato}</td></tr>')
+        righe.append({'n': i, 'comune': ', '.join(comuni), 'pagine': '; '.join(a for a, _b in voci), 'pagine_h': pag_h,
+                      'righe': tot, 'scarica': f'lotto_{i}.zip', 'scarica_h': f'<a href="lotto/{i}/">scarica lotto_{i}.zip</a>',
+                      'stato': stato, 'stato_h': stato_h})
+    tab_lotti = tabella([{'k': 'n', 'n': 'N.', 'cls': 'num'}, {'k': 'comune', 'n': 'Comune'},
+                         {'k': 'pagine', 'n': 'Pagine (confidenza modello)', 'h': True, 'cls': 'wr'},
+                         {'k': 'righe', 'n': 'Righe', 'cls': 'num'}, {'k': 'scarica', 'n': 'Scarica', 'h': True},
+                         {'k': 'stato', 'n': 'Stato', 'h': True}], righe, ordina='n')
     t = Template('<!doctype html><meta charset=utf-8><title>Campagna {{ cid }}</title>' + STILE + '{{ top|safe }}' +
                  '<style>pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;max-height:160px;overflow:auto;font-size:11px}</style>'
-                 '<h1>Campagna del {{ creata }} - {{ trascr }}</h1>' + msg +
-                 '<div class="box"><b>1. Prompt</b> da incollare la prima volta nella chat dell\'altro account '
+                 '<h1>Campagna del {{ creata }} - {{ trascr }}</h1>' + msg + '{{ scart|safe }}' +
+                 '<div class="box"><b>1. Prompt</b> da incollare in ogni chat nuova (una chat per lotto) '
                  '<button type="button" onclick="navigator.clipboard.writeText(document.getElementById(\'pr\').textContent);this.textContent=\'copiato\'">copia</button>'
                  '<pre id="pr">{{ prompt }}</pre></div>'
                  '<div class="box"><b>2. Lotti</b>: scarica un lotto e allegalo in una <b>chat nuova</b> insieme al prompt (il prompt è anche nello zip, PROMPT.txt). Una chat per lotto: nelle chat lunghe Oracolo perde l\'allineamento delle righe.'
-                 '<table><tr><th>N.</th><th>Comune</th><th>Pagine (confidenza modello)</th><th>Righe</th><th>Scarica</th><th>Stato</th></tr>' + righe + '</table></div>'
+                 '{{ tab_lotti|safe }}</div>'
                  '<div class="box"><b>3. Incolla qui la risposta di Oracolo</b> (di qualsiasi lotto, anche un blocco alla volta). Entrano solo le righe allineate con la trascrizione del modello; le altre sono elencate come scartate.'
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><button>Importa</button></form></div>'
                  '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
-    return HttpResponse(t.render(RequestContext(request, {'top': _elenco(request.user, cid), 'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
+    return HttpResponse(t.render(RequestContext(request, {'top': _elenco(request.user, cid), 'scart': scart, 'tab_lotti': tab_lotti, 'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
                                                           'prompt': PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else '')})))
 
 

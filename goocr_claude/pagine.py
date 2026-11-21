@@ -101,36 +101,56 @@ document.getElementById('xls').onclick=function(ev){ev.preventDefault();
 function dettaglio(r,td){td.innerHTML='<span class="muted">carico…</span>';
  fetch('/archivio/evento/'+r.id+'.json',{credentials:'same-origin'}).then(function(x){return x.json()}).then(function(d){disegna(d,td)})}
 function disegna(d,td){var E=ELP.esc,e=d.evento,mod=td.dataset.mod==='1';
- var h='<div style="display:flex;flex-direction:column;gap:var(--g)"><div class="card flat"><table><thead><tr><th>Evento</th><th>Fonte</th><th>Pagina</th><th>Tipo pagina</th><th>Fog.</th><th>Atto</th><th>Stato</th><th></th></tr></thead><tbody><tr>'+
-  '<td class="b">'+E(e.titolo)+'</td><td>'+E(e.doc)+'</td><td class="num">'+E(e.pag)+'</td><td>'+E(e.tipoPagina)+'</td><td class="num">'+E(e.foglio)+'</td><td class="num">'+E(e.atto)+'</td><td>'+E(e.stato)+'</td>'+
-  '<td>'+(e.editor?'<a class="btn btn-o btn-s" href="'+e.editor+'">Apri la pagina</a> ':'')+(d.schermo?'<a class="btn btn-f btn-s" href="'+d.schermo+'">Schermo unico</a>':'')+'</td></tr></tbody></table></div>'+
-  (d.interesse&&d.interesse.parte?'<div class="card flat"><table><thead><tr><th>Interesse</th><th>Perché (automatico)</th><th>Pagina segnata a mano</th><th>Nota: perché è importante</th></tr></thead><tbody><tr>'+
-   '<td class="b">'+E(d.interesse.stelle||'—')+'</td><td class="wr">'+E(d.interesse.motivo||'nessun abbinamento con l\'albero')+'</td>'+
-   '<td style="white-space:nowrap"><button class="btn btn-s '+(d.interesse.manuale==='si'?'btn-f':'btn-o')+'" data-int="si">★ Segnata</button> <button class="btn btn-s '+(d.interesse.manuale==='no'?'btn-f':'btn-o')+'" data-int="no">✕ Esclusa</button></td>'+
-   '<td><div class="row"><input data-nota value="'+E(d.interesse.nota)+'" placeholder="es. probabile nascita del trisnonno" style="flex:1;min-width:160px"><button class="btn btn-o btn-s" data-salva-nota>Salva</button></div></td></tr></tbody></table></div>':'')+
+ /* le tabelle del pannello sono ElTab (regola: niente tabelle a mano); prima di ridisegnare si spengono le vecchie, che ascoltano su window */
+ td.querySelectorAll('.eltab').forEach(function(b){if(b._elTab&&b._elTab.distruggi)b._elTab.distruggi()});
+ var haManuale=d.trascrizioni.some(function(t){return String(t.nome).indexOf('Manuale - ')===0});
+ var h='<div style="display:flex;flex-direction:column;gap:var(--g)"><div class="card flat" data-t-ev style="max-height:9999px"></div>'+
+  (d.interesse&&d.interesse.parte?'<div class="card flat" data-t-int style="max-height:9999px"></div>':'')+
   (d.avviso?'<div class="snack">'+E(d.avviso)+'</div>':'')+
-  '<div class="card flat"><table><thead><tr><th>Modello</th><th>Testo letto</th><th>Errore vs Oracolo</th><th>In uso</th></tr></thead><tbody>';
- d.trascrizioni.forEach(function(t,i){h+='<tr'+(t.uso?' class="sel"':'')+'><td class="b">'+E(t.nome_vis||t.nome)+'</td><td class="wr">'+E(t.testo)+'</td><td class="num">'+E(t.err)+'</td><td>'+
-  (t.uso?'<span class="pill uso">in uso</span>'+(String(t.nome).indexOf('Manuale - ')===0?' <button class="btn btn-o btn-s" data-correggi title="modifica la lettura manuale"><span class="ms">edit</span></button>':''):'<button class="btn btn-o btn-s" data-usa="'+i+'">usa questa</button>')+'</td></tr>'});
- if(mod){h+='<tr class="sel"><td class="b">'+E(d.manuale)+'<div class="small muted">nuova riga</div></td><td colspan="2" class="wr"><textarea class="" data-testo style="height:44px">'+E(d.testoUso)+'</textarea>'+
-   '<div class="small muted">una riga dell\'immagine per ogni parte separata da |</div></td><td><button class="btn btn-f btn-s" data-salva>Salva</button> <button class="btn btn-o btn-s" data-annulla>Annulla</button></td></tr>'+
-   '<tr class="sel"><td class="small muted">dati estratti</td><td colspan="3" class="wr"><table><thead><tr><th>Ruolo</th><th>Cognome</th><th>Nomi</th><th>Età</th><th>Professione</th></tr></thead><tbody>'+
-   d.persone.map(function(p){return '<tr data-p="'+p.id+'"><td class="muted">'+E(p.ruolo)+'</td>'+['cognome','nomi','eta','professione'].map(function(c){return '<td><input data-c="'+c+'" value="'+E(p[c])+'" style="width:100%;min-width:'+(c==='eta'?40:80)+'px"></td>'}).join('')+'</tr>'}).join('')+
-   '<tr><td><select data-nuovo-ruolo><option value="">+ persona…</option>'+d.ruoli.map(function(r){return '<option>'+E(r)+'</option>'}).join('')+'</select></td><td><input data-nuovo-c="cognome"></td><td><input data-nuovo-c="nomi"></td><td colspan="2"></td></tr>'+
-   '</tbody></table></td></tr>'}
- else h+='<tr><td colspan="4" class="wr small muted">In uso: Manuale se c\'è, poi Claude, poi il modello kraken più recente. Le letture dei modelli non si modificano: solo la lettura manuale.'+(d.trascrizioni.some(function(t){return String(t.nome).indexOf('Manuale - ')===0})?'':' <button class="btn btn-o btn-s" data-correggi>scrivi a mano</button>')+'</td></tr>';
- td.innerHTML=h+'</tbody></table></div></div>';
- td.querySelectorAll('[data-int]').forEach(function(b){b.onclick=function(){segnaP({parte:d.interesse.parte,manuale:d.interesse.manuale===b.dataset.int?'':b.dataset.int})}});
- var sn=td.querySelector('[data-salva-nota]');if(sn)sn.onclick=function(){segnaP({parte:d.interesse.parte,nota:td.querySelector('[data-nota]').value})};
+  '<div class="card flat" data-t-tr style="max-height:9999px"></div>';
+ /* modifica della lettura manuale: un modulo sotto la tabella (i campi in una tabella ElTab si perderebbero a ogni riordino) */
+ if(mod){h+='<div class="card flat" style="padding:8px"><div><b>'+E(d.manuale)+'</b> <span class="small muted">nuova riga</span></div>'+
+   '<textarea class="" data-testo style="height:44px;width:100%">'+E(d.testoUso)+'</textarea>'+
+   '<div class="small muted">una riga dell\'immagine per ogni parte separata da |</div>'+
+   '<div class="small muted" style="margin-top:8px">dati estratti</div>'+
+   '<div style="display:grid;grid-template-columns:max-content repeat(4,minmax(40px,1fr));gap:4px 8px;align-items:center">'+
+   '<b class="small">Ruolo</b><b class="small">Cognome</b><b class="small">Nomi</b><b class="small">Età</b><b class="small">Professione</b>'+
+   d.persone.map(function(p){return '<div data-p="'+p.id+'" style="display:contents"><span class="muted">'+E(p.ruolo)+'</span>'+['cognome','nomi','eta','professione'].map(function(c){return '<input data-c="'+c+'" value="'+E(p[c])+'" style="width:100%;min-width:'+(c==='eta'?40:80)+'px">'}).join('')+'</div>'}).join('')+
+   '<select data-nuovo-ruolo><option value="">+ persona…</option>'+d.ruoli.map(function(r){return '<option>'+E(r)+'</option>'}).join('')+'</select><input data-nuovo-c="cognome"><input data-nuovo-c="nomi"><span></span><span></span>'+
+   '</div><div style="margin-top:8px"><button class="btn btn-f btn-s" data-salva>Salva</button> <button class="btn btn-o btn-s" data-annulla>Annulla</button></div></div>'}
+ else h+='<div class="wr small muted">In uso: Manuale se c\'è, poi Claude, poi il modello kraken più recente. Le letture dei modelli non si modificano: solo la lettura manuale.'+(haManuale?'':' <button class="btn btn-o btn-s" data-correggi>scrivi a mano</button>')+'</div>';
+ td.innerHTML=h+'</div>';
+ /* i pulsanti si collegano dopo ogni disegno delle tabelle (ElTab ridisegna al riordino) */
+ var ri=d.interesse&&d.interesse.parte?{id:1,stelle:d.interesse.stelle||'—',motivo:d.interesse.motivo||'nessun abbinamento con l\'albero',manuale:d.interesse.manuale||'',nota:d.interesse.nota||''}:null;
+ function lega(){
+  td.querySelectorAll('[data-int]').forEach(function(b){b.onclick=function(){segnaP({parte:d.interesse.parte,manuale:d.interesse.manuale===b.dataset.int?'':b.dataset.int})}});
+  var nt=td.querySelector('[data-nota]');if(nt&&ri)nt.oninput=function(){ri.nota=nt.value};
+  var sn=td.querySelector('[data-salva-nota]');if(sn)sn.onclick=function(){segnaP({parte:d.interesse.parte,nota:td.querySelector('[data-nota]').value})};
+  td.querySelectorAll('[data-cogn]').forEach(function(b){b.onclick=function(){manda({azione:'cognome',persona:+b.dataset.cogn,nuovo:b.dataset.c})}});
+  td.querySelectorAll('[data-usa]').forEach(function(b){b.onclick=function(){manda({azione:'usa',nome:d.trascrizioni[+b.dataset.usa].nome})}});
+  td.querySelectorAll('[data-correggi]').forEach(function(c){c.onclick=function(){td.dataset.mod='1';disegna(d,td)}});
+  var a=td.querySelector('[data-annulla]');if(a)a.onclick=function(){td.dataset.mod='';disegna(d,td)};
+  var s=td.querySelector('[data-salva]');if(s)s.onclick=function(){
+   var pers=[].map.call(td.querySelectorAll('[data-p]'),function(tr){var o={id:+tr.dataset.p};tr.querySelectorAll('[data-c]').forEach(function(i){o[i.dataset.c]=i.value});return o});
+   var nuovo={ruolo:td.querySelector('[data-nuovo-ruolo]').value};td.querySelectorAll('[data-nuovo-c]').forEach(function(i){nuovo[i.dataset.nuovoC]=i.value});
+   manda({azione:'correggi',testo:td.querySelector('[data-testo]').value,persone:pers,nuovo:nuovo})}}
+ var nulla=function(){};
+ new ElTab(td.querySelector('[data-t-ev]'),{cols:[{k:'titolo',n:'Evento',cls:'b'},{k:'doc',n:'Fonte'},{k:'pag',n:'Pagina',cls:'num'},{k:'tipoPagina',n:'Tipo pagina'},
+   {k:'foglio',n:'Fog.',cls:'num'},{k:'atto',n:'Atto',cls:'num'},{k:'stato',n:'Stato'},
+   {k:'apri',n:'Apri',html:function(){return (e.editor?'<a class="btn btn-o btn-s" href="'+e.editor+'">Apri la pagina</a> ':'')+(d.schermo?'<a class="btn btn-f btn-s" href="'+d.schermo+'">Schermo unico</a>':'')}}],
+  clic:nulla,dopo:lega}).dati([{id:1,titolo:e.titolo,doc:e.doc,pag:e.pag,tipoPagina:e.tipoPagina,foglio:e.foglio,atto:e.atto,stato:e.stato,apri:''}]);
+ if(ri)new ElTab(td.querySelector('[data-t-int]'),{cols:[{k:'stelle',n:'Interesse',cls:'b'},{k:'motivo',n:'Perché (automatico)',cls:'wr'},
+   {k:'manuale',n:'Pagina segnata a mano',html:function(){return '<span style="white-space:nowrap"><button class="btn btn-s '+(d.interesse.manuale==='si'?'btn-f':'btn-o')+'" data-int="si">★ Segnata</button> <button class="btn btn-s '+(d.interesse.manuale==='no'?'btn-f':'btn-o')+'" data-int="no">✕ Esclusa</button></span>'}},
+   {k:'nota',n:'Nota: perché è importante',html:function(r){return '<div class="row"><input data-nota value="'+E(r.nota)+'" placeholder="es. probabile nascita del trisnonno" style="flex:1;min-width:160px"><button class="btn btn-o btn-s" data-salva-nota>Salva</button></div>'}}],
+  clic:nulla,dopo:lega}).dati([ri]);
+ var tt=new ElTab(td.querySelector('[data-t-tr]'),{cols:[{k:'nome',n:'Modello',cls:'b'},{k:'testo',n:'Testo letto',cls:'wr'},{k:'err',n:'Errore vs Oracolo',cls:'num'},
+   {k:'uso',n:'In uso',html:function(r){return r.uso?'<span class="pill uso">in uso</span>'+(r.man?' <button class="btn btn-o btn-s" data-correggi title="modifica la lettura manuale"><span class="ms">edit</span></button>':''):'<button class="btn btn-o btn-s" data-usa="'+r.id+'">usa questa</button>'}}],
+  ordina:'nome',clic:nulla,dopo:lega});
+ /* la lettura in uso resta evidenziata (riga «aperta» di ElTab); copie dei dati, perché ElTab scrive _i nelle righe */
+ d.trascrizioni.forEach(function(t,i){if(t.uso)tt.aperta=i});
+ tt.dati(d.trascrizioni.map(function(t,i){return {id:i,nome:t.nome_vis||t.nome,testo:t.testo,err:t.err,uso:t.uso?'in uso':'',man:String(t.nome).indexOf('Manuale - ')===0}}));
+ lega();
  function segnaP(o){ELP.post('/interesse/segna.json',o).then(function(x){d.interesse.manuale=x.manuale;d.interesse.nota=x.nota;disegna(d,td);carica()})}
- td.querySelectorAll('[data-cogn]').forEach(function(b){b.onclick=function(){manda({azione:'cognome',persona:+b.dataset.cogn,nuovo:b.dataset.c})}});
- td.querySelectorAll('[data-usa]').forEach(function(b){b.onclick=function(){manda({azione:'usa',nome:d.trascrizioni[+b.dataset.usa].nome})}});
- var c=td.querySelector('[data-correggi]');if(c)c.onclick=function(){td.dataset.mod='1';disegna(d,td)};
- var a=td.querySelector('[data-annulla]');if(a)a.onclick=function(){td.dataset.mod='';disegna(d,td)};
- var s=td.querySelector('[data-salva]');if(s)s.onclick=function(){
-  var pers=[].map.call(td.querySelectorAll('tr[data-p]'),function(tr){var o={id:+tr.dataset.p};tr.querySelectorAll('[data-c]').forEach(function(i){o[i.dataset.c]=i.value});return o});
-  var nuovo={ruolo:td.querySelector('[data-nuovo-ruolo]').value};td.querySelectorAll('[data-nuovo-c]').forEach(function(i){nuovo[i.dataset.nuovoC]=i.value});
-  manda({azione:'correggi',testo:td.querySelector('[data-testo]').value,persone:pers,nuovo:nuovo})};
  function manda(o){td.innerHTML='<span class="muted">salvo…</span>';ELP.post('/archivio/evento/'+d.evento.id+'.json',o).then(function(x){
   if(x.errore){td.innerHTML='<span class="snack">'+E(x.errore)+'</span>';return}td.dataset.mod='';disegna(x,td);carica()})}}
 function vocPannello(){var p=document.getElementById('voc-pannello');
@@ -175,11 +195,15 @@ function vocApri(w,c,v){var E=ELP.esc;
  function mostra(x){if(x.errore){res().innerHTML='<span class="snack">'+E(x.errore)+'</span>';return}
   res().innerHTML='<div style="margin-top:6px"><i style="font-size:1.15em">'+E(x.parola)+'</i> <span class="muted">'+x.volte+' volte · '+E(x.etichetta||'non classificata')+' · '+(st.cat==='cognome'?'solo cognomi':'solo nomi')+'</span></div>'+
    (x.messaggio?'<div class="snack" style="margin:6px 0">'+E(x.messaggio)+'</div>':'')+
-   (x.simili.length?'<table><thead><tr><th>Parola simile</th><th class="num">Quante volte</th><th></th></tr></thead><tbody>'+
-    x.simili.map(function(s){return '<tr><td><i>'+E(s[0])+'</i> <span class="muted">'+E(s[2])+'</span></td><td class="num">'+s[1]+'</td><td><button class="btn btn-f btn-s" data-fix="'+E(s[0])+'">corregge in <i>'+E(x.parola)+'</i></button></td></tr>'}).join('')+'</tbody></table>':
+   (x.simili.length?'<div data-t-sim style="max-height:9999px"></div>':
     '<span class="muted small">nessuna parola simile in questa categoria</span>')+
    '<div class="small muted" style="margin-top:8px">La correzione cambia tutte le righe trascritte di questo ambito; la versione precedente resta nella storia di ogni riga.</div>';
-  res().querySelectorAll('[data-fix]').forEach(function(b){b.onclick=function(){correggi(b.dataset.fix)}})}
+  function legaFix(){res().querySelectorAll('[data-fix]').forEach(function(b){b.onclick=function(){correggi(b.dataset.fix)}})}
+  var bs=res().querySelector('[data-t-sim]');
+  if(bs)new ElTab(bs,{cols:[{k:'parola',n:'Parola simile',html:function(r){return '<i>'+E(r.parola)+'</i> <span class="muted">'+E(r.et)+'</span>'}},{k:'volte',n:'Quante volte',cls:'num'},
+    {k:'fix',n:'Correzione',html:function(r){return '<button class="btn btn-f btn-s" data-fix="'+E(r.parola)+'">corregge in <i>'+E(x.parola)+'</i></button>'}}],
+   ordina:'volte',dir:-1,clic:function(){},dopo:legaFix}).dati(x.simili.map(function(s,i){return {id:i,parola:s[0],volte:s[1],et:s[2],fix:''}}));
+  legaFix()}
  p.style.display='block';disegnaAmb();carica()}
 function vocCelle(testo,cat,r){var E=ELP.esc;if(!testo)return '';return E(String(testo).split(/\s+/).filter(Boolean).join(' '))}
 /* barra laterale: parole simili del cognome e del nome della riga, cliccabili per correggere */

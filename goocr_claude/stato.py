@@ -247,6 +247,14 @@ def registro(request, pk):
 
 
 PANNELLO = r"""
+<style>
+#gt .eltab table{border-collapse:collapse;width:100%}
+#gt .eltab th{text-align:left;padding:2px 6px 16px;position:sticky;top:0;z-index:2;background:#5f6368;color:#fff;font-weight:500;vertical-align:bottom}
+#gt .eltab td{padding:2px 6px;border-top:1px solid #dadce0;border-left:1px solid #dadce0;white-space:nowrap}
+#gt .eltab .thb{display:block;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left}
+#gt .eltab .fbtn{position:absolute;right:4px;bottom:2px;cursor:pointer;border:1px solid rgba(255,255,255,.35);background:transparent;color:#fff;border-radius:4px;padding:0 4px;font-size:10px;line-height:14px}
+#gt .eltab .fbtn.on{background:#fff;color:#5f6368}
+</style>
 
 <div id="gt" style="position:fixed;left:10px;bottom:10px;z-index:99998;width:calc(100vw - 340px);min-width:420px;
 font:12px Roboto,system-ui,sans-serif;background:#fff;color:#202124;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.3);overflow:hidden;display:none">
@@ -289,11 +297,18 @@ font:12px Roboto,system-ui,sans-serif;background:#fff;color:#202124;border-radiu
    el('gt-t').innerHTML='&#9638; Tabella &middot; pagina '+d.pagina+' &middot; '+(d.fonte==='indice'?d.righe.length+' voci'+(av?' &middot; '+av+' con note':''):'atti: estrazione dei dati in arrivo');
    if(d.fonte!=='indice'||!d.righe.length){el('gt-b').innerHTML='<div style="padding:6px 8px;color:#666">'+(d.fonte==='indice'?'Nessuna voce trovata in questa pagina.':'Per gli atti la tabella arriverà con la fase di estrazione (nome, genitori, età, professione...).')+'</div>';}
    else{
-    var c=[['cognome','Cognome'],['nomi','Nomi'],['padre','Padre'],['coniuge_cognome','Coniuge'],['coniuge_nomi',''],['data_iso','Data'],['foglio','Fog.'],['atto','Atto'],['avvisi','Note']];
+    var c=[['cognome','Cognome'],['nomi','Nomi'],['padre','Padre'],['coniuge_cognome','Coniuge'],['coniuge_nomi','Nomi coniuge'],['data_iso','Data'],['foglio','Fog.'],['atto','Atto'],['avvisi','Note']];
     if(d.tipo!=='matrimonio')c=c.filter(function(x){return x[0].indexOf('coniuge')<0});
-    var h='<table style="border-collapse:collapse;width:100%"><tr>'+c.map(function(x){return '<th style="text-align:left;padding:2px 6px;position:sticky;top:0;background:#5f6368;color:#fff;font-weight:500">'+x[1]+'</th>'}).join('')+'</tr>';
-    d.righe.forEach(function(r){h+='<tr title="'+esc(r.testo_nome+'  |  '+r.testo_data+'  ('+r.trascrizione+')')+'"'+''+'>'+c.map(function(x){return '<td style="padding:2px 6px;border-top:1px solid #dadce0;border-left:1px solid #dadce0;white-space:nowrap">'+esc(r[x[0]])+'</td>'}).join('')+'</tr>'});
-    el('gt-b').innerHTML=h+'</table>';
+    /* ElTab c'è perché la barra di elParet (che lo contiene) è inserita in ogni pagina dove c'è questo pannello;
+       il suo stile vale solo dentro #elp, quindi le regole essenziali sono nello <style> del pannello (#gt .eltab) */
+    if(typeof ElTab!=='function'){el('gt-b').innerHTML='<div style="padding:6px 8px;color:#666">Tabella non disponibile: ricarica la pagina.</div>';}
+    else{
+     var box=document.createElement('div');box.dataset.alt='no';el('gt-b').innerHTML='';el('gt-b').appendChild(box);
+     var t=new ElTab(box,{cols:c.map(function(x){return {k:x[0],n:x[1]}}),ordina:'pos',clic:function(){},blocco:1000,
+      dopo:function(b){var tb=b._elTab;[].forEach.call(b.querySelectorAll('tbody tr[data-i]'),function(tr){var r=tb&&tb.righe[+tr.dataset.i];
+       if(r)tr.title=r.testo_nome+'  |  '+r.testo_data+'  ('+r.trascrizione+')'})}});
+     t.dati(d.righe.map(function(r,i){r.pos=i;return r}));
+    }
    }
    el('gt-b').style.display=aperta?'block':'none';
   }).catch(function(){ultima=''});

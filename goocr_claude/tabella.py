@@ -264,15 +264,20 @@ def elenco(request):
     for d in docs:
         if d.project_id:
             progetti[d.project_id] = d.project.name
-    righe = ''.join(
-        f'<tr><td>{html.escape(d.name)}</td><td>{info_registro(d.name)["tipo"]}</td><td>{info_registro(d.name)["fonte"]}</td>'
-        f'<td><a href="documento/{d.pk}.csv">CSV</a></td></tr>' for d in docs)
+    from .ui import tabella
+    dati = []
+    for d in docs:
+        info = info_registro(d.name)
+        dati.append({'registro': d.name, 'tipo': info['tipo'], 'fonte': info['fonte'],
+                     'csv': 'CSV', 'csv_h': f'<a href="documento/{d.pk}.csv">CSV</a>'})
+    tab = tabella([{'k': 'registro', 'n': 'Registro'}, {'k': 'tipo', 'n': 'Tipo'}, {'k': 'fonte', 'n': 'Fonte'},
+                   {'k': 'csv', 'n': '', 'h': True}], dati)
     prog = ''.join(f'<li><a href="progetto/{k}.csv"><b>Indice unico: {html.escape(v)}</b></a></li>' for k, v in progetti.items())
     return HttpResponse('<!doctype html><meta charset=utf-8><title>Dati tabellari</title>' + STILE +
                         '<h1>Dati in formato tabellare</h1>'
                         '<p>Schema unico per tutti i registri (colonna <b>tipo</b>: nascita, morte, matrimonio, '
                         'pubblicazione, allegato; colonna <b>fonte</b>: indice o atto). Per ora sono estratti gli indici; '
                         'gli atti arriveranno con la fase di estrazione. CSV con separatore ; (si apre con Excel).</p>'
-                        f'<ul>{prog}<li><a href="progetto/0.csv">Indice unico: tutti i progetti</a></li></ul>'
-                        '<table><tr><th>Registro</th><th>Tipo</th><th>Fonte</th><th></th></tr>' + righe + '</table>'
+                        f'<ul>{prog}<li><a href="progetto/0.csv">Indice unico: tutti i progetti</a></li></ul>' +
+                        tab +
                         '<p><a href="../">scambio con Oracolo</a> | <a href="/">eScriptorium</a></p>')

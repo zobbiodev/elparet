@@ -39,9 +39,7 @@ def _scheda_video():
         '<p class="small muted">Scheda video: «automatico» usa la scheda video, e il processore solo mentre un addestramento è in corso '
         '(più efficiente, predefinito). Tempo: «mediana 24 ore» usa la misura reale per pagina (predefinito); «valore fisso» '
         'usa il numero che scrivi. Il tempo usato entra nelle stime di fine in Lavori e Comuni. Le misure sono mediane per pagina delle ultime 24 ore.</p>'
-        '<div style="overflow-x:auto"><table><thead><tr><th>Fase</th><th>Scheda video</th><th>Tempo</th><th>Valore fisso (s per pagina)</th>'
-        '<th class="num">Usato nelle stime</th><th class="num">Misura CPU</th><th class="num">Misura GPU</th><th class="num">Lavori misurati</th></tr></thead>'
-        '<tbody id="fasi-tb"><tr><td class="muted">caricamento…</td></tr></tbody></table></div>'
+        '<div id="fasi-tab" class="card flat" style="overflow-x:auto"><div class="small muted" style="padding:6px 10px">caricamento…</div></div>'
         '<p class="small muted" id="fasi-nota"></p>'
         + _nota_memoria() +
         '<script>(function(){var CHIAVE_DISP={rete:"rete",vett:"vett",tras:"tra"};var DISP={},TP=null;'
@@ -49,17 +47,20 @@ def _scheda_video():
         'function post(u,corpo){var o=ok();o.method="POST";o.headers={"Content-Type":"application/json","X-CSRFToken":ELP.csrf()};o.body=JSON.stringify(corpo);'
         'return fetch(u,o).then(function(r){if(!r.ok)return r.text().then(function(t){throw new Error(t)});return r.json()})}'
         'function num(x){return x==null?"—":Number(x).toFixed(1)+" s"}'
-        'function disegna(){var tb=document.getElementById("fasi-tb");if(!TP)return;tb.innerHTML="";'
-        'TP.fasi.forEach(function(f){var tr=document.createElement("tr");var d=CHIAVE_DISP[f.fase];'
-        'var td=d?"<select data-disp=\\""+d+"\\">"+"<option value=auto>automatico</option><option value=gpu>sempre scheda video</option><option value=cpu>sempre processore</option></select>":"<span class=muted>processore</span>";'
-        'tr.innerHTML="<td>"+f.nome+"</td><td>"+td+"</td>"'
-        '+"<td><select data-tempo=\\""+f.fase+"\\"><option value=mediana>mediana 24 ore</option><option value=fisso>valore fisso</option></select></td>"'
-        '+"<td><input type=number step=0.1 min=0.01 data-fisso=\\""+f.fase+"\\" style=width:90px></td>"'
-        '+"<td class=num><b>"+num(f.usato)+"</b></td><td class=num>"+num(f.cpu)+"</td><td class=num>"+num(f.gpu)+"</td>"'
-        '+"<td class=\\"num muted small\\">"+Object.keys(f.n||{}).map(function(k){return k+" "+f.n[k]}).join(" · ")+"</td>";'
-        'tb.appendChild(tr);'
-        'tr.querySelector("[data-tempo]").value=f.metodo;var inp=tr.querySelector("[data-fisso]");inp.value=f.fisso==null?"":f.fisso;inp.disabled=f.metodo!=="fisso";'
-        'if(d){var s=tr.querySelector("[data-disp]");if(DISP[d])s.value=DISP[d].modo}})}'
+        # tabella ElTab costruita nel browser: i menu e il campo hanno già nel markup il valore scelto (selected, value, disabled)
+        'var TAB=null,E=function(s){return ELP.esc(s)};function opz(v,scelte){return scelte.map(function(o){return "<option value=\\""+o[0]+"\\""+(o[0]===v?" selected":"")+">"+o[1]+"</option>"}).join("")}'
+        'var MODI=[["auto","automatico"],["gpu","sempre scheda video"],["cpu","sempre processore"]],METODI=[["mediana","mediana 24 ore"],["fisso","valore fisso"]];'
+        'function disegna(){if(!TP)return;var box=document.getElementById("fasi-tab");'
+        'if(!TAB)TAB=new ElTab(box,{ordina:"pos",clic:function(){},cols:['
+        '{k:"nome",n:"Fase"},'
+        '{k:"disp",n:"Scheda video",html:function(r){return r.d?"<select data-disp=\\""+E(r.d)+"\\">"+opz(r.disp,MODI)+"</select>":"<span class=muted>processore</span>"}},'
+        '{k:"metodo",n:"Tempo",html:function(r){return "<select data-tempo=\\""+E(r.id)+"\\">"+opz(r.metodo,METODI)+"</select>"}},'
+        '{k:"fisso",n:"Valore fisso (s per pagina)",html:function(r){return "<input type=number step=0.1 min=0.01 data-fisso=\\""+E(r.id)+"\\" style=width:90px value=\\""+E(r.fisso)+"\\""+(r.metodo!=="fisso"?" disabled":"")+">"}},'
+        '{k:"usato",n:"Usato nelle stime",cls:"num",html:function(r){return "<b>"+E(r.usato)+"</b>"}},'
+        '{k:"cpu",n:"Misura CPU",cls:"num"},{k:"gpu",n:"Misura GPU",cls:"num"},{k:"misurati",n:"Lavori misurati",cls:"num muted small"}]});'
+        'TAB.dati(TP.fasi.map(function(f,i){var d=CHIAVE_DISP[f.fase];return {id:f.fase,pos:i,d:d,nome:f.nome,'
+        'disp:d?(DISP[d]?DISP[d].modo:"auto"):"processore",metodo:f.metodo,fisso:f.fisso==null?"":String(f.fisso),'
+        'usato:num(f.usato),cpu:num(f.cpu),gpu:num(f.gpu),misurati:Object.keys(f.n||{}).map(function(k){return k+" "+f.n[k]}).join(" · ")}}))}'
         'function carica(){fetch("/goocr/claude/tempi.json",ok()).then(function(r){return r.json()}).then(function(t){TP=t;disegna();'
         'return fetch("/goocr/claude/gpu.json",ok()).then(function(r){return r.json()}).then(function(g){DISP={};g.fasi.forEach(function(x){DISP[x.fase]=x});disegna()})})}'
         'document.addEventListener("change",function(e){var t=e.target;'
@@ -147,10 +148,6 @@ def _scheda_code():
         ('OMP_THREADS_LIVE', 'Thread di calcolo per processo (coda live)',
          'Come sopra, per la coda live. Con più processi live conviene tenerlo basso per non saturare la CPU.', '2'),
     ]
-    corpo = ''.join(
-        f'<tr><td><code>{html.escape(n)}</code></td><td>{html.escape(d)}</td>'
-        f'<td><b>{html.escape(os.environ.get(n, v))}</b></td><td class="muted">{html.escape(e)}</td></tr>'
-        for n, d, e, v in righe)
     return (
         '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Code di lavoro</h2>'
@@ -179,10 +176,6 @@ def _scheda_concorrenza():
 
 
 def impostazioni(request):
-    righe = ''.join(
-        f'<tr><td class="muted">{html.escape(d)}</td><td><code>{html.escape(r)}</code></td>'
-        f'<td>{html.escape(t)}</td></tr>'
-        for r, d, t in REVISIONI)
     corpo = (
         '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
         '<h2 style="margin:0 0 4px">Indice delle revisioni</h2>'
