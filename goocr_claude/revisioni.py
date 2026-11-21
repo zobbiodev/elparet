@@ -71,6 +71,45 @@ def _scheda_video():
         'carica();})();</script></section>')
 
 
+def _scheda_autopilota():
+    """Autopilota: acceso/spento e modello da applicare (scelta esplicita: non cambia mai da solo)."""
+    from . import autopilota as A
+    s = A.stato()
+    opz = ('<option value="">— nessuno: non trascrive —</option>'
+           f'<option value="{A.ULTIMO}"{" selected" if s.get("predefinito") == A.ULTIMO else ""}>'
+           'Ultimo modello addestrato (latest) — anche quelli di prova</option>') + ''.join(
+        f'<option value="{html.escape(m.name)}"{" selected" if m.name == s.get("predefinito") else ""}>'
+        f'{html.escape(m.name)} (pk {m.pk})</option>' for m in A.modelli_disponibili())
+    storico = ''.join(f'<li>{html.escape(x.get("quando", ""))} · {html.escape(x.get("evento", ""))}'
+                      + (f' — {html.escape(str(x.get("dettaglio")))}' if x.get('dettaglio') else '') + '</li>'
+                      for x in s['storico'][:6])
+    return (
+        '<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
+        '<h2 style="margin:0 0 4px">Autopilota</h2>'
+        '<p class="small muted">Ogni 10 minuti fa un passo: trascrive a blocchi di 40 le pagine segmentate che il modello scelto '
+        'non ha ancora letto (esclusi i Battesimi 1738-1816), aggiorna l\'archivio, poi, se ci sono almeno 256 righe nuove '
+        'di Oracolo o corrette a mano, addestra un modello nuovo e lo confronta. Il modello da applicare è solo quello '
+        'scelto qui: l\'autopilota non lo cambia mai da solo; se un suo modello va meglio lo scrive nello storico. '
+        'Con «latest» usa sempre l\'ultimo modello addestrato, compresi quelli di prova: è il comportamento di prima. '
+        'La segmentazione automatica è sospesa dal 20/11.</p>'
+        f'<p>Stato: <b id="ap-stato">{"acceso" if s["attivo"] else "spento"}</b> '
+        '<button id="ap-btn" class="btn" type="button">Cambia</button> · fase: '
+        f'<span id="ap-fase">{html.escape(str(s.get("fase", "")))}</span></p>'
+        f'<p>Modello dell\'autopilota: <select id="ap-mod">{opz}</select> '
+        '<span id="ap-msg" class="small muted"></span></p>'
+        f'<details><summary class="small">Ultimi eventi</summary><ul class="small" id="ap-sto">{storico}</ul></details>'
+        '<script>(function(){var b=document.getElementById("ap-btn"),s=document.getElementById("ap-stato"),'
+        'sel=document.getElementById("ap-mod"),m=document.getElementById("ap-msg"),f=document.getElementById("ap-fase");'
+        'function manda(o){fetch("/goocr/claude/autopilota.json",{method:"POST",credentials:"same-origin",'
+        'headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify(o)})'
+        '.then(function(r){return r.json()}).then(function(d){if(d.errore){m.textContent=d.errore;return}'
+        's.textContent=d.attivo?"acceso":"spento";sel.value=d.modello;f.textContent=d.fase||"";m.textContent=d.messaggio||""})'
+        '.catch(function(e){m.textContent="Errore: "+e})}'
+        'b.addEventListener("click",function(){manda({attivo:s.textContent!=="acceso"})});'
+        'sel.addEventListener("change",function(){manda({modello:sel.value})});})();</script>'
+        '</section>')
+
+
 def _scheda_segmentazioni():
     """Interruttore della segmentazione: spento, il worker di celery-main non prende nuove pagine."""
     from .segmentazioni import in_pausa
@@ -149,4 +188,4 @@ def impostazioni(request):
         '<h2 style="margin:0 0 4px">Indice delle revisioni</h2>'
         f'<p class="small muted">{len(REVISIONI)} revisioni di elParet, dalla più recente.</p>'
         + _tabella_revisioni() + '</section>')
-    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_code() + _scheda_segmentazioni() + _scheda_video() + _scheda_concorrenza() + corpo)
+    return guscio(request, 'Impostazioni', 'impostazioni', _scheda_code() + _scheda_autopilota() + _scheda_segmentazioni() + _scheda_video() + _scheda_concorrenza() + corpo)

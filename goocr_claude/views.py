@@ -88,8 +88,9 @@ def _miniatura(im, numerate):
     return buf.getvalue()
 
 
-def _fogli(part, per_foglio=None):
-    """Restituisce [(nome_file, png_bytes)] e l'elenco [(n, line_pk)]."""
+def _fogli(part, per_foglio=None, solo=None):
+    """Restituisce [(nome_file, png_bytes)] e l'elenco [(n, line_pk)].
+    solo: insieme di id di riga; i fogli e l'elenco contengono solo quelle (la numerazione resta quella della pagina)."""
     lines = list(part.lines.all())
     with Image.open(part.image.file.name) as im:
         im = ImageOps.exif_transpose(im).convert('L')
@@ -97,6 +98,8 @@ def _fogli(part, per_foglio=None):
         ritagli = [(l, c) for l, c in ritagli if c is not None]
         numerate = [(n, l, c) for n, (l, c) in enumerate(ritagli, start=1)]
         pagina = _miniatura(im, numerate)
+    if solo is not None:
+        numerate = [x for x in numerate if x[1].pk in solo]
     fogli = [(f'p{part.pk}_pagina_intera.jpg', pagina)]
     font = _font(40)
     per_foglio = per_foglio or RIGHE_PER_FOGLIO

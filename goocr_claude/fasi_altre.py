@@ -696,26 +696,36 @@ def _righe_orac(user, docs, opz):
 
 
 def _righe_camp(user, docs, opz):
-    from goocr_claude.models import Lavoro
-    limite = opz.get('limite', LIMITE_RIGHE) or 0
-    qs = Lavoro.objects.filter(tipo='campagna').order_by('-inizio')
-    lavori = list(qs[:limite + 1] if limite else qs)
-    altre = bool(limite) and len(lavori) > limite
-    lavori = lavori[:limite] if limite else lavori
+    """Le campagne vere (campagna.py, in cache): una riga per campagna che tocca il registro scelto, con il collegamento."""
+    from goocr_claude import campagna as C
+    doc_ids = set(docs.values_list('pk', flat=True)) if hasattr(docs, 'values_list') else {d.pk for d in docs}
+    from core.models import DocumentPart
     righe = []
-    for l in lavori:
-        msg = (l.messaggio or '').strip().splitlines()
+    for c in C._campagne(user):
+        parti = {s['part'] for l in c['lotti'] for s in l}
+        reg = dict(DocumentPart.objects.filter(pk__in=parti).values_list('document_id', 'document__name').distinct())
+        if not (set(reg) & doc_ids):
+            continue
+        fatte = tot = completi = 0
+        for l in c['lotti']:
+            f, t = C._stato_lotto(l)
+            fatte += f; tot += t; completi += f > 0          # lotto importato (il filtro può scartare alcune righe)
+        stato = 'da fare' if not fatte else ('importata' if completi == len(c['lotti']) else f'{completi}/{len(c["lotti"])} lotti importati')
         righe.append({
-            'id': str(l.pk), 'riferimento': l.riferimento or str(l.pk), 'comune': l.comune or '',
-            'utente': l.utente or '', 'stato': dict(Lavoro.STATI).get(l.stato, l.stato),
-            'messaggio': (msg[-1][:160] if msg else ''), 'quando': _ora(l.inizio),
+            'id': c['id'], 'link': f'/goocr/claude/campagna/{c["id"]}/',
+            'campagna': c.get('nome') or c['id'], 'creata': c.get('creata', ''),
+            'registri': ', '.join(sorted(_nome_breve(n) for n in reg.values())),
+            'trascrizione': (c.get('trascrizione') or '').replace('kraken:', ''),
+            'lotti': len(c['lotti']), 'pagine': len(parti),
+            'righe': tot, 'lette': fatte, 'stato': stato,
         })
     return {
-        'colonne_input': [{'k': 'riferimento', 'n': 'Campagna'}, {'k': 'comune', 'n': 'Comune'}],
-        'colonne_parametri': [{'k': 'utente', 'n': 'Utente'}],
-        'colonne_output': [{'k': 'stato', 'n': 'Stato'}, {'k': 'messaggio', 'n': 'Messaggio', 'cls': 'muted'},
-                           {'k': 'quando', 'n': 'Quando'}],
-        'righe': righe, 'altre': altre, 'hover': 'pagina', 'immagine': 'anteprima',
+        'colonne_input': [{'k': 'campagna', 'n': 'Campagna', 'cls': 'b'}, {'k': 'creata', 'n': 'Creata'},
+                          {'k': 'registri', 'n': 'Registri'}, {'k': 'pagine', 'n': 'Pagine', 'cls': 'num'}],
+        'colonne_parametri': [{'k': 'trascrizione', 'n': 'Trascrizione di confronto'}, {'k': 'lotti', 'n': 'Lotti', 'cls': 'num'}],
+        'colonne_output': [{'k': 'lette', 'n': 'Righe importate', 'cls': 'num'}, {'k': 'righe', 'n': 'Righe', 'cls': 'num'},
+                           {'k': 'stato', 'n': 'Stato'}],
+        'righe': righe, 'altre': False, 'ordina': 'creata', 'dir': -1, 'apri_link': True,
     }
 
 

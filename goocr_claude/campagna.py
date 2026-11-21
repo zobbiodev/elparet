@@ -24,44 +24,68 @@ from django.template import RequestContext, Template
 
 from .views import STILE, TRASCRIZIONE, _fogli, fonte_oracolo
 
-PROMPT = """Sei un paleografo esperto di registri di stato civile italiani del periodo napoleonico (Regno d'Italia, 1806-1815), area bresciana: indici alfabetici e atti di nascita, morte, matrimonio, pubblicazioni e allegati, in italiano (talvolta latino). Devi trascrivere righe manoscritte e restituire un JSON preciso, che verrà importato automaticamente.
+PROMPT = """Sei un paleografo esperto di registri manoscritti italiani (secoli XVIII-XIX), area bresciana: registri parrocchiali (battesimi, morti, matrimoni) e registri di stato civile (indici, atti di nascita, morte, matrimonio, pubblicazioni, allegati), in italiano e talvolta in latino. Devi trascrivere righe manoscritte e restituire un JSON preciso, che verrà importato e controllato automaticamente riga per riga.
 
 ## Il pacchetto allegato (zip)
-- manifest.json: per ogni pagina "documento", "part", "pagina_intera", "fogli" e "righe": elenco di {"n": numero riga nella pagina, "line": id della riga}.
-- p<part>_pagina_intera.jpg: pagina intera ridotta, con il numero rosso di ogni riga accanto al suo inizio. Serve per il contesto (modulo stampato, colonne, ordine delle righe).
-- p<part>_righe_XXX-YYY.png: righe ritagliate ad alta risoluzione, numerate a sinistra con gli stessi numeri.
+- manifest.json: per ogni pagina "documento", "part", "pagina_intera", "fogli" e "righe": elenco di {"n": numero della riga nella pagina, "line": id della riga}. Il lotto può contenere SOLO UNA PARTE delle righe di una pagina: trascrivi solo le righe elencate nel manifest.
+- p<part>_pagina_intera.jpg: pagina intera ridotta, con il numero rosso di ogni riga accanto al suo inizio. Serve SOLO per il contesto (modulo, colonne, ordine): non decidere da qui il contenuto di una riga.
+- p<part>_righe_XXX-YYY.png: le righe ritagliate ad alta risoluzione, una striscia per riga, ognuna con il suo numero a sinistra e separata da una linea grigia.
+
+## La regola più importante: una chiave = una striscia
+Ogni chiave del JSON è l'id di UNA striscia. Il valore contiene SOLO il testo visibile dentro quella striscia, dal bordo sinistro al destro.
+- Non unire mai il testo di due strisce, nemmeno se la frase continua: una riga che finisce con una parola spezzata ("Mar-") resta spezzata, la continuazione va nella striscia dopo.
+- Non ripetere in una striscia il testo di un'altra.
+- Il nome a margine (es. "Santa", "Agata") o una data isolata sono strisce brevi a sé: poche parole.
+- Errore già commesso da evitare: leggere la pagina come testo continuo e poi distribuirlo sulle chiavi. Le righe finiscono sfasate e il lotto viene scartato.
 
 ## Procedura
 1. Estrai lo zip con lo strumento di analisi e leggi manifest.json.
-2. Per ogni pagina guarda prima la pagina intera, poi i fogli delle righe alla massima risoluzione; se una riga è difficile ritagliala o ingrandiscila con il codice.
-3. Usa il contesto: negli atti il modulo stampato e le formule ricorrenti ("è comparso", "il quale ci ha presentato", "nata il giorno", "figlio del fu") aiutano a leggere le parti scritte a mano; confronta le lettere dubbie con righe più chiare della stessa mano.
+2. Per ogni foglio, ritaglia con il codice ogni striscia (sono separate da linee grigie orizzontali, nello stesso ordine dei numeri) e trascrivi una striscia alla volta, ingrandendo se serve.
+3. Usa il contesto solo per sciogliere le lettere dubbie: formule ricorrenti ("è stata batezzata da me", "S.a L.a Moglie", "Il Compadre", "è comparso", "figlio del fu"), lettere più chiare della stessa mano.
 
 ## Regole di trascrizione (diplomatica)
-- Trascrivi tutto ciò che sta nel ritaglio, sia il testo stampato del modulo sia quello scritto a mano, nell'ordine in cui compare.
-- Non sciogliere le abbreviazioni (7bre, 8bre, 9bre, Xbre, Gio., Ant.o, fog., q.m restano così); lettere in apice come lettere normali (n.o, Ant.o).
-- Mantieni maiuscole, punteggiatura, cifre e grafia dell'epoca anche se oggi è "sbagliata"; non correggere i cognomi verso forme moderne.
-- Parte illeggibile: [...] al posto della sola parte illeggibile. Parola incerta: aggiungi [?] subito dopo. Non inventare mai.
-- Righe senza testo (linee, macchie, timbri): stringa vuota "". Lettere della rubrica alfabetica sul margine: solo la lettera.
-- Testo che appartiene chiaramente alla pagina accanto, tagliato dal bordo della foto: stringa vuota "".
+- Trascrivi tutto ciò che sta nel ritaglio, testo stampato e scritto a mano, nell'ordine in cui compare.
+- Non sciogliere le abbreviazioni (7bre, 8bre, 9bre, Xbre, Gio., Ant.o, S.a L.a, q.m restano così); lettere in apice come lettere normali (n.o, Ant.o).
+- Mantieni maiuscole, punteggiatura, cifre e grafia dell'epoca; non correggere nomi, cognomi e date verso ciò che ti aspetti.
+- Parte illeggibile: [...] al posto della sola parte illeggibile. Parola incerta: [?] subito dopo.
+- NON INVENTARE MAI. Tutto il testo è del Settecento o dell'Ottocento: non può esserci nulla di moderno (ristoranti, sport, giornali, internet). Se non riesci a leggere una striscia scrivi "[...]".
+- Strisce senza testo (linee, macchie, timbri): "". Testo della pagina accanto tagliato dal bordo della foto: "".
+
+## Controlli con il codice prima di rispondere
+- Il numero di chiavi è uguale al numero di righe del manifest.
+- Nessuna sequenza di 25 caratteri compare in due chiavi vicine: se succede hai unito o ripetuto righe, correggi.
+- Nessun valore è più lungo di quanto la striscia possa contenere: la larghezza della striscia in pixel dà un'idea del numero di caratteri.
 
 ## Risposta
 Un solo blocco di codice JSON, senza commenti dentro il blocco:
 ```json
 {"oracolo": "nome esatto del modello che sta rispondendo", "righe": {"45678": "testo della riga", "45679": "", "45680": "altro testo"}}
 ```
-- Nel campo "oracolo" scrivi il nome esatto del modello che sta rispondendo (per esempio claude-opus-5-5). Se non lo conosci scrivi "sconosciuto". Non scrivere altro in quel campo.
-- Chiavi = id "line" del manifest (come stringhe), non i numeri "n". Includi tutte le righe di tutte le pagine del manifest, anche quelle vuote.
-- Prima di rispondere verifica con il codice che il numero di chiavi sia uguale al numero totale di righe del manifest.
-- Se la risposta è troppo lunga, dividila per pagine in più blocchi, ognuno completo e valido nel formato {"oracolo": "...", "righe": {...}}, ripetendo il campo "oracolo" in ogni blocco, e scrivi "continua" quando ne mancano altri.
+- Nel campo "oracolo" scrivi il nome esatto del modello che sta rispondendo (per esempio claude-opus-5-5). Se non lo conosci scrivi "sconosciuto".
+- Chiavi = id "line" del manifest (come stringhe), non i numeri "n". Includi tutte le righe del manifest, anche quelle vuote.
 Dopo il blocco aggiungi al massimo 10 letture incerte: id - testo - motivo."""
 
 
-CONTESTO_STORICO = """## Contesto storico del registro
-- Periodo: Regno d'Italia napoleonico (1806-1814). Gli atti sono redatti in italiano, con formule ripetute (ricognizione del cadavere, «dai Viventi», «moglie di»). I registri dei morti e dei nati seguono lo stesso modulo stampato.
-- Amministrazione: Dipartimento del Mella (capoluogo Brescia), Distretto II di Chiari, Cantone III di Iseo. Il segretario comunale firma come «Zeni, segretario e delegato dell'Ufficiale dello Stato Civile».
-- Area: comuni del sebino bresciano e della Valle Trompia-Franciacorta intorno al lago d'Iseo; le frazioni e le contrade si citano per nome (es. «Contrada di Conche», «Contrada della Rovere»).
-- Nomi di luogo e cognomi ricorrenti nella zona: usali per correggere le letture incerte, ma non forzarli. Se una lettura non corrisponde, lascia la lettura del manoscritto.
-- Se hai già ricevuto questo contesto in una campagna precedente (stesso registro o stessa zona), non ripetere la spiegazione storica: usa solo i cognomi e i nomi della zona."""
+CONTESTO_NAPOLEONICO = """## Contesto storico del registro
+- Registro di stato civile del Regno d'Italia napoleonico (1806-1815). Atti in italiano, su modulo stampato con formule ripetute (ricognizione del cadavere, «dai Viventi», «moglie di»).
+- Amministrazione: Dipartimento del Mella (capoluogo Brescia), Distretto II di Chiari, Cantone III di Iseo. Leggi dal manoscritto il nome di chi firma: non presumerlo.
+- Area: comuni del sebino bresciano e della Franciacorta intorno al lago d'Iseo; frazioni e contrade citate per nome."""
+
+CONTESTO_PARROCCHIALE = """## Contesto storico del registro
+- Registro parrocchiale (non di stato civile), scritto a mano dal parroco o arciprete senza modulo stampato. Lingua italiana, a volte latina.
+- Battesimi: a sinistra, sul margine, il nome del battezzato (striscia breve a sé); a destra l'atto: "Dì 3 Gen.o 1747 ... figlia di ... e di ... S.a L.a Moglie nata ... è stata batezzata da me ... Arcip.te ... Il Compadre ...". Date spesso abbreviate: "d.o" (detto), "hieri", "questa matina".
+- Leggi dal manoscritto il nome dell'arciprete e degli altri: non presumerlo.
+- Area: comuni del sebino bresciano intorno al lago d'Iseo; frazioni e contrade citate per nome."""
+
+NOTA_CONTESTO = ("\n- Nomi di luogo e cognomi della zona: usali per sciogliere le letture incerte, ma non forzarli. Se una lettura non "
+                 "corrisponde, lascia quella del manoscritto.")
+
+
+def _parrocchiale(doc):
+    import re
+    nome = (doc.name or '').lower()
+    anni = [int(a) for a in re.findall(r'1[5-9]\d\d', nome)]
+    return 'parrocch' in nome or (bool(anni) and min(anni) < 1806)
 
 
 def contesto_registro(doc):
@@ -73,7 +97,7 @@ def contesto_registro(doc):
                    .exclude(cognome='').values_list('cognome', flat=True)) if doc.project_id else Counter()
     cognomi = ', '.join([c for c, n in nomi.most_common(200) if c[:1].isupper() and len(c) >= 4 and n >= 2][:60])
     testo = (f"## Registro\n- Titolo: {doc.name}\n- Comune: {comune or 'non indicato'}\n\n"
-             + CONTESTO_STORICO)
+             + (CONTESTO_PARROCCHIALE if _parrocchiale(doc) else CONTESTO_NAPOLEONICO) + NOTA_CONTESTO)
     if cognomi:
         testo += f"\n\n## Cognomi già letti nel comune di {comune} (dagli indici di questo comune)\n{cognomi}"
     return testo
@@ -236,17 +260,46 @@ def _dividi(scelte, righe_lotto, pagine_lotto):
     return lotti
 
 
+RIGHE_PEZZO = 60          # righe massime per lotto: le pagine lunghe si dividono in pezzi
+RIGHE_FOGLIO_PEZZO = 10   # righe per foglio di strisce nei lotti a pezzi (con 14-20 Oracolo perdeva il conto)
+
+
+def _spezza(scelte, righe_pezzo=RIGHE_PEZZO):
+    """Un lotto per pezzo di pagina: ogni pagina è divisa in pezzi di al massimo righe_pezzo righe, di misura simile.
+    Ogni scheda del pezzo porta l'elenco degli id di riga ('linee') e i numeri della prima e ultima riga ('da', 'a')."""
+    from core.models import DocumentPart
+    lotti = []
+    for s in scelte:
+        part = DocumentPart.objects.get(pk=s['part'])
+        linee = [l.pk for l in _righe_con_geometria(part)]
+        if not linee:
+            continue
+        n_pezzi = -(-len(linee) // righe_pezzo)
+        passo = -(-len(linee) // n_pezzi)
+        for k in range(0, len(linee), passo):
+            pezzo = linee[k:k + passo]
+            lotti.append([dict(s, righe=len(pezzo), linee=pezzo, da=k + 1, a=k + len(pezzo))])
+    return lotti
+
+
 def _stato_lotto(lotto):
     from core.models import LineTranscription
-    pks = [s['part'] for s in lotto]
     tot = sum(s['righe'] for s in lotto)
-    fatte = LineTranscription.objects.filter(line__document_part__in=pks, transcription__name=TRASCRIZIONE).count()
+    if all('linee' in s for s in lotto):
+        ids = [l for s in lotto for l in s['linee']]
+        fatte = LineTranscription.objects.filter(line_id__in=ids, transcription__name=TRASCRIZIONE).count()
+    else:
+        pks = [s['part'] for s in lotto]
+        fatte = LineTranscription.objects.filter(line__document_part__in=pks, transcription__name=TRASCRIZIONE).count()
     return min(fatte, tot), tot
 
 
-def importa_globale(user, testo):
-    """{"oracolo": "<modello>", "righe": {"<id riga>": "testo"}} su righe di qualsiasi documento accessibile."""
+def importa_globale(user, testo, rif_nome=None, salva=True):
+    """{"oracolo": "<modello>", "righe": {"<id riga>": "testo"}} su righe di qualsiasi documento accessibile.
+    Ogni riga passa dal filtro (filtro_oracolo): entrano solo le letture allineate con la trascrizione di riferimento.
+    Ritorna (salvate, id mancanti, fonte, scartate {pk: (motivo, testo, riferimento)}). salva=False: solo la prova del filtro."""
     from core.models import Line, LineTranscription, Transcription
+    from .filtro_oracolo import filtra
     dati = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
     righe = dati['righe']
     fonte = fonte_oracolo(dati)
@@ -255,7 +308,10 @@ def importa_globale(user, testo):
     linee = {l.pk: l for l in Line.objects.filter(pk__in=[int(k) for k in righe], document_part__document__in=docs)
              .select_related('document_part__document')}
     mancanti = [k for k in righe if int(k) not in linee]
-    for k, contenuto in righe.items():
+    accettate, scartate = filtra({int(k): v for k, v in righe.items() if int(k) in linee}, linee, rif_nome)
+    if not salva:
+        return len(accettate), mancanti, fonte, scartate
+    for k, contenuto in accettate.items():
         line = linee.get(int(k))
         if line is None:
             continue
@@ -277,7 +333,7 @@ def importa_globale(user, testo):
         part.workflow_state = max(part.workflow_state, part.WORKFLOW_STATE_TRANSCRIBING)
         part.calculate_progress()
         part.save()
-    return n, mancanti, fonte
+    return n, mancanti, fonte, scartate
 
 
 @login_required
@@ -335,9 +391,13 @@ def campagne(request, solo_creazione=False):
                     + (f' ({diag["cat"]})' if diag.get('cat') else '') + f': {diag.get("quota_zero", 0)}; '
                     f'senza la trascrizione «{trasc}»: {diag.get("senza_trascrizione", 0)}; '
                     f'con meno righe del minimo: {diag.get("poche_righe", 0)}; già lette da Oracolo: {diag.get("gia_claude", 0)}')
-            lotti = _dividi(scelte, int(p.get('righe_lotto', 150)), int(p.get('pagine_lotto', 6)))
+            pezzo = int(p.get('righe_pezzo') or 0)
+            lotti = (_spezza(scelte, pezzo) if pezzo > 0
+                     else _dividi(scelte, int(p.get('righe_lotto', 150)), int(p.get('pagine_lotto', 6))))
+            from core.models import DocumentPart
+            primo = DocumentPart.objects.select_related('document__project').get(pk=scelte[0]['part']).document
             c = {'id': uuid.uuid4().hex[:8], 'creata': time.strftime('%d/%m %H:%M'),
-                 'trascrizione': trasc, 'lotti': lotti}
+                 'trascrizione': trasc, 'lotti': lotti, 'contesto': contesto_registro(primo)}
             tutte = _campagne(request.user); tutte.insert(0, c); _salva(request.user, tutte[:20])
             from .storico import avvia, chiudi
             chiudi(avvia('campagna', utente=request.user.username), 'fatto',
@@ -382,6 +442,8 @@ def campagne(request, solo_creazione=False):
                  '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="15" size="4"> (salta le pagine quasi vuote)</td></tr>'
                  '<tr><td>Dimensione lotto</td><td>max <input name="righe_lotto" value="150" size="4"> righe e '
                  '<input name="pagine_lotto" value="6" size="3"> pagine</td></tr>'
+                 f'<tr><td>Pezzi di pagina</td><td><input name="righe_pezzo" value="{RIGHE_PEZZO}" size="4"> righe per lotto '
+                 f'<span style="color:#888">(un lotto per pezzo di pagina, fogli da {RIGHE_FOGLIO_PEZZO} righe; 0 = lotti a pagine intere come sopra)</span></td></tr>'
                  '</table><button>Scegli le pagine e crea i lotti</button></form>'
                  '<script>(function(){var c=document.getElementById("comune"),r=document.getElementById("registro");'
                  'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=o.value=="0"||v=="0"||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
@@ -428,17 +490,27 @@ def campagna(request, cid):
     msg = ''
     if request.method == 'POST':
         try:
-            n, mancanti, fonte = importa_globale(request.user, request.POST.get('risposta', ''))
+            n, mancanti, fonte, scartate = importa_globale(request.user, request.POST.get('risposta', ''), c['trascrizione'])
             msg = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}" ({html.escape(fonte)}).'
             if mancanti:
                 msg += f' {len(mancanti)} id non trovati o non accessibili: {", ".join(mancanti[:10])}'
             msg += '</p>'
+            if scartate:
+                from collections import Counter
+                from .filtro_oracolo import MOTIVI
+                conta = Counter(m for m, _g, _r in scartate.values())
+                msg += (f'<p class="err">Scartate dal filtro {len(scartate)} righe su {n + len(scartate)}: '
+                        + ', '.join(f'{v} {html.escape(MOTIVI[k])}' for k, v in conta.most_common()) + '.</p>'
+                        '<table><tr><th>Riga</th><th>Motivo</th><th>Oracolo</th><th>Riferimento (Kraken)</th></tr>'
+                        + ''.join(f'<tr><td>{pk}</td><td>{html.escape(m)}</td><td>{html.escape(g[:90])}</td><td>{html.escape(r[:90])}</td></tr>'
+                                  for pk, (m, g, r) in list(scartate.items())[:15]) + '</table>')
         except Exception as e:
             msg = f'<p class="err">Errore: {type(e).__name__}: {html.escape(str(e))}</p>'
     righe = ''
     for i, lotto in enumerate(c['lotti'], 1):
         fatte, tot = _stato_lotto(lotto)
-        pag = '<br>'.join(f'{html.escape(s["doc"].replace("Sale_con_Marasino_", ""))} p.{s["pag"]} '
+        pag = '<br>'.join(f'{html.escape(s["doc"].replace("Sale_con_Marasino_", ""))} p.{s["pag"]}'
+                          + (f' righe {s["da"]}-{s["a"]}' if 'da' in s else '') + ' '
                           f'<span style="color:#888">({s.get("cat", "")}, {s["conf"]}%, {s["righe"]} righe)</span>' for s in lotto)
         stato = '<b style="color:#1a7f37">importato</b>' if fatte >= tot else (f'{fatte}/{tot} righe' if fatte else 'da fare')
         comuni = sorted({_comune_di(s_) for s_ in lotto} - {''})
@@ -450,9 +522,9 @@ def campagna(request, cid):
                  '<div class="box"><b>1. Prompt</b> da incollare la prima volta nella chat dell\'altro account '
                  '<button type="button" onclick="navigator.clipboard.writeText(document.getElementById(\'pr\').textContent);this.textContent=\'copiato\'">copia</button>'
                  '<pre id="pr">{{ prompt }}</pre></div>'
-                 '<div class="box"><b>2. Lotti</b>: scarica un lotto, allegalo in chat (per i lotti successivi basta scrivere "stesso lavoro, nuovo lotto").'
+                 '<div class="box"><b>2. Lotti</b>: scarica un lotto e allegalo in una <b>chat nuova</b> insieme al prompt (il prompt è anche nello zip, PROMPT.txt). Una chat per lotto: nelle chat lunghe Oracolo perde l\'allineamento delle righe.'
                  '<table><tr><th>N.</th><th>Comune</th><th>Pagine (confidenza modello)</th><th>Righe</th><th>Scarica</th><th>Stato</th></tr>' + righe + '</table></div>'
-                 '<div class="box"><b>3. Incolla qui la risposta di Claude</b> (di qualsiasi lotto, anche un blocco alla volta)'
+                 '<div class="box"><b>3. Incolla qui la risposta di Oracolo</b> (di qualsiasi lotto, anche un blocco alla volta). Entrano solo le righe allineate con la trascrizione del modello; le altre sono elencate come scartate.'
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><button>Importa</button></form></div>'
                  '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
     return HttpResponse(t.render(RequestContext(request, {'top': _elenco(request.user, cid), 'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
@@ -475,12 +547,14 @@ def lotto(request, cid, n):
         for s in c['lotti'][n - 1]:
             part = DocumentPart.objects.select_related('document').get(pk=s['part'], document__in=docs)
             per_foglio = None
-            if c.get('max_file'):
+            if 'linee' in s:
+                per_foglio = RIGHE_FOGLIO_PEZZO
+            elif c.get('max_file'):
                 # limite di file per lotto (es. 10 con manifest e istruzioni): le strisce si raggruppano in modo che
                 # pagina intera + fogli stiano nelle immagini disponibili, divise tra le pagine del lotto
                 immagini = (c['max_file'] - 2) // len(c['lotti'][n - 1]) - 1
                 per_foglio = max(RIGHE_MIN_FOGLIO, -(-part.lines.count() // max(1, immagini)))
-            fogli, righe = _fogli(part, per_foglio)
+            fogli, righe = _fogli(part, per_foglio, set(s['linee']) if 'linee' in s else None)
             for nome, dati in fogli:
                 z.writestr(nome, dati)
             manifest['pagine'].append({'documento': part.document.name, 'part': part.pk, 'pagina': part.order + 1,
