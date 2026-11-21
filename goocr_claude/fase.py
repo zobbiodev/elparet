@@ -29,8 +29,9 @@ log = logging.getLogger('goocr')
 
 GRUPPI = [('Caricamento', '#2e6fbf'), ('Elaborazione', '#e67e22'), ('Addestramento', '#8e44ad'),
           ('Consultazione', '#27ae60')]
-# i tre gruppi di colonne di ogni registro (ElTab opzione `gruppi`): INPUT grigio-blu, PARAMETRI viola, OUTPUT primario
-GRUPPI_COLONNE = [{'k': 'in', 'n': 'INPUT', 'colore': '#5f6368'}, {'k': 'par', 'n': 'PARAMETRI', 'colore': '#8e44ad'},
+# i tre gruppi di colonne di ogni registro (ElTab opzione `gruppi`): INPUT nel colore del gruppo della fase (lo stesso del
+# menù laterale, impostato in pagina()), PARAMETRI grigio, OUTPUT primario
+GRUPPI_COLONNE = [{'k': 'in', 'n': 'INPUT', 'colore': '#5f6368'}, {'k': 'par', 'n': 'PARAMETRI', 'colore': '#5f6368'},
                   {'k': 'out', 'n': 'OUTPUT', 'colore': 'var(--p)'}]
 LIMITE_RIGHE = 5000
 
@@ -70,7 +71,7 @@ STRUMENTI = {'scarico': [('Catalogo e raccolta da Antenati', '/goocr/claude/ante
              'ind': [('Titoli di chi firma: approva i candidati', '/titoli/')],
              'carico': [('Carica uno zip', '/goocr/claude/upload/')],
              'corr': [('Correzione a mano', '/goocr/claude/verifica/')],
-             'camp': [('Nuova campagna', '/goocr/claude/campagna/nuova/')],
+             'camp': [('Campagne', '/goocr/claude/campagna/'), ('Nuova campagna', '/goocr/claude/campagna/nuova/')],
              'orac': [('Campagne e risposte', '/goocr/claude/campagna/')],
              'addes': [('Avvia un addestramento', '/goocr/claude/addestra/')],
              'modelli': [('Modelli di eScriptorium', '/models/')],
@@ -81,6 +82,41 @@ for _k in ('conv', 'rete', 'vett', 'pul', 'ind'):
 
 def url_fase(chiave):
     return URL_DIRETTE.get(chiave, f'/goocr/claude/fase/{chiave}/')
+
+
+def _voci_sottomenu(chiave):
+    """Sotto-menù di una fase: il Registro per primo, poi le pagine operative della fase."""
+    diretta = [(PER_CHIAVE[chiave][3], 'open_in_new', URL_DIRETTE[chiave])] if chiave in URL_DIRETTE else []
+    return ([('Registro', 'table_rows', f'/goocr/claude/fase/{chiave}/')] + diretta
+            + [(e, 'open_in_new', u) for e, u in STRUMENTI.get(chiave, [])])
+
+
+def chiave_da_percorso(path):
+    """La fase a cui appartiene una pagina: il suo registro o una delle sue pagine operative (vince l'indirizzo più lungo)."""
+    m = re.match(r'^/goocr/claude/fase/([\w-]+)/', path or '')
+    if m and (m.group(1) in PER_CHIAVE or m.group(1) in EXTRA):
+        return m.group(1)
+    for k, u in URL_DIRETTE.items():
+        if (path == u if u == '/' else path.startswith(u)):
+            return k
+    migliore, lung = None, 0
+    for k, voci in STRUMENTI.items():
+        for _e, u in voci:
+            if u != '/' and path.startswith(u) and len(u) > lung:
+                migliore, lung = k, len(u)
+    return migliore
+
+
+def sottomenu(path):
+    """Linguette della barra in alto per la pagina corrente; '' se la pagina non appartiene a una fase."""
+    k = chiave_da_percorso(path)
+    if not k:
+        return ''
+    voci = _voci_sottomenu(k)
+    # voce attiva: l'indirizzo più lungo che coincide con la pagina
+    attiva = max((v for v in voci if (path == v[2] if v[2] == '/' else path.startswith(v[2]))), key=lambda v: len(v[2]), default=None)
+    return ''.join(f'<a class="btn {"btn-f" if v is attiva else "btn-o"}" href="{v[2]}"><span class="ms">{v[1]}</span>{html.escape(v[0])}</a>'
+                   for v in voci)
 
 
 COLORE = dict(GRUPPI)
@@ -443,14 +479,15 @@ def pagina(request, chiave):
     if livelli:
         sel_liv = ('<label class="small muted">Livello <select id="fs-livello">'
                    + ''.join(f'<option value="{v}">{html.escape(e)}</option>' for v, e in livelli) + '</select></label>')
-    leg = ''.join(f'<span style="padding:2px 8px;border-radius:9px;background:{g["colore"]};color:#fff">{g["n"]}</span>' for g in GRUPPI_COLONNE)
+    gruppi_col = [dict(g) for g in GRUPPI_COLONNE]
+    gruppi_col[0]['colore'] = fase['colore']          # INPUT nel colore del gruppo della fase, come nel menù laterale
+    leg = ''.join(f'<span style="padding:2px 8px;border-radius:9px;background:{g["colore"]};color:#fff">{g["n"]}</span>' for g in gruppi_col)
     corpo = (
         '<div class="col">'
         f'<div class="row wrap">{('<span class="fs-num" style="background:' + fase["colore"] + '">' + str(fase["numero"]) + '</span>') if fase["numero"] else ''}'
         f'<h1 style="margin:0">{html.escape(fase["titolo"])}</h1>{badge}<span class="grow"></span>'
         f'<span class="small muted">{html.escape(fase["gruppo"])}</span></div>'
         f'<div class="row wrap small muted" style="gap:6px">Una riga per <b>{html.escape(fase["unita"])}</b> · {leg} · input: {html.escape(fase["input"])} → output: {html.escape(fase["output"])}</div>'
-        + ('<div class="row wrap small">' + ''.join(f'<a class="btn btn-o btn-s" href="{u}">{html.escape(e)}</a>' for e, u in STRUMENTI.get(chiave, [])) + '</div>' if STRUMENTI.get(chiave) else '')
         + (f'<div class="card flat" style="padding:8px 12px">{riep}</div>' if riep else '')
         + '<div class="card flat" style="padding:10px 12px"><div class="row wrap" style="gap:10px">'
         f'<label class="small muted">Comune <select id="fs-comune"><option value="">—</option>{opz}</select></label>'
@@ -469,7 +506,7 @@ def pagina(request, chiave):
         '#fs-tab img.fs-str{height:28px;max-width:420px;border-radius:3px;background:#fff;display:block}#fs-tab td.wr{min-width:280px}</style>')
     js = (JS.replace('%CHIAVE%', chiave).replace('%QUANDO%', json.dumps(r.get('quando')))
           .replace('%PRED_C%', json.dumps(pred_c)).replace('%PRED_R%', json.dumps(pred_r))
-          .replace('%GRUPPI%', json.dumps(GRUPPI_COLONNE)).replace('%LIMITE%', str(LIMITE_RIGHE)))
+          .replace('%GRUPPI%', json.dumps(gruppi_col)).replace('%LIMITE%', str(LIMITE_RIGHE)))
     return guscio(request, f'{fase["numero"]} {fase["titolo"]}', chiave, corpo, js)
 
 
@@ -505,7 +542,7 @@ function disegna(d){
  if(conImg(d)&&el('fs-img').checked)cols.splice(striscia?3:0,0,striscia?{k:'riga',n:'Striscia',g:'in',html:function(r){return '<img class="fs-str" loading="lazy" src="/archivio/riga/'+r.riga+'.png" alt="">'}}
   :{k:'parte',n:'Anteprima',g:'in',html:function(r){return '<img class="fs-mini" loading="lazy" src="/anteprima/'+r.parte+'.jpg'+(d.linee?'?linee=1':'')+'" alt="">'}});
  el('fs-tab').innerHTML='';
- var lin=d.linee?'?linee=1':'',opt={cols:cols,gruppi:GRUPPI,ordina:d.ordina||'pagina',dir:d.dir||1,fisse:1,clic:function(r){dettaglio(r,d)}};
+ var lin=d.linee?'?linee=1':'',opt={cols:cols,gruppi:GRUPPI,ordina:d.ordina||'pagina',dir:d.dir||1,fisse:1,clic:function(r){if(d.apri_link&&r.link){location.href=r.link;return}dettaglio(r,d)}};
  if(d.azioni&&d.azioni.length){opt.azioni=function(r){return d.azioni.map(function(a){return '<button class="icon-btn" data-azione="'+a.k+'" title="'+esc(a.t)+'">'+a.n+'</button>'}).join('')};
   opt.azione=function(a,r){var o={azione:a,parte:r.parte,id:r.id};if(a==='nota'){var n=prompt('Nota su questa pagina:',r.nota||'');if(n===null)return;o.nota=n}
    fetch('/goocr/claude/fase/'+CH+'/azione.json',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':ELP.csrf()},body:JSON.stringify(o)})
@@ -526,8 +563,8 @@ function dettaglio(r,d){var b=el('fs-dett');b.style.display='';
  var altri='';if(d.hover==='riga'){var vs=d.righe.filter(function(x){return x.riga===r.riga});
   altri='<table class="small" style="width:auto"><thead><tr><th>Modello</th><th>Testo</th><th>Conf.</th></tr></thead><tbody>'+vs.map(function(x){return '<tr'+(x.id===r.id?' style="font-weight:600"':'')+'><td>'+esc(x.modello)+'</td><td>'+esc(x.testo)+'</td><td class="num">'+esc(x.conf)+'</td></tr>'}).join('')+'</tbody></table>'}
  b.innerHTML='<div class="col" style="gap:8px"><b>'+esc(r.registro||'')+(r.pagina!=null&&r.pagina!==''?' · pagina '+esc(r.pagina):'')+(r.n_riga?' · riga '+esc(r.n_riga):'')+'</b>'+img+altri
- +'<div class="small">'+Object.keys(r).filter(function(k){return ['id','parte','documento','registro','riga','testo','_i'].indexOf(k)<0&&r[k]!==''}).map(function(k){return '<span class="muted">'+esc(k)+'</span> '+esc(r[k])}).join(' · ')+'</div>'
- +(r.parte!=null&&r.documento!=null?'<div class="row wrap"><a class="btn btn-o btn-s" href="/goocr/claude/pagina/'+r.parte+'/">Pagina elParet</a>'
+ +'<div class="small">'+Object.keys(r).filter(function(k){return ['id','parte','documento','registro','riga','testo','_i','link'].indexOf(k)<0&&r[k]!==''}).map(function(k){return '<span class="muted">'+esc(k)+'</span> '+esc(r[k])}).join(' · ')+'</div>'
+ +(r.link?'<div class="row wrap"><a class="btn btn-s" href="'+r.link+'">Apri</a></div>':'')+(r.parte!=null&&r.documento!=null?'<div class="row wrap"><a class="btn btn-o btn-s" href="/goocr/claude/pagina/'+r.parte+'/">Pagina elParet</a>'
  +'<a class="btn btn-o btn-s" href="/document/'+r.documento+'/part/'+r.parte+'/edit/">Editor eScriptorium</a></div>':'')+'</div>';
  b.scrollIntoView({behavior:'smooth',block:'nearest'})}
 /* immagine al passaggio del mouse: la striscia della riga o l'anteprima della pagina, una sola, caricata quando serve */

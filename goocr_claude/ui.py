@@ -622,7 +622,10 @@ def barra(request, scheda=''):
 
 
 def guscio(request, titolo, scheda, corpo, script='', legacy=False, barra=''):
-    """Pagina completa di elParet."""
+    """Pagina completa di elParet. Nella barra in alto: il sotto-menù della fase (Registro e pagine operative)."""
+    if not barra:
+        from .fase import sottomenu
+        barra = sottomenu(request.path)
     tabs = _tabs(scheda)
     nav = ''.join(f'<span class="lv lv-{k}" style="line-height:0">{s}</span>' for k, s in zip(LD.K, LD.NAV))
     js = _js(request)

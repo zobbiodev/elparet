@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import concorrenza, macchina, antenati_catalogo, antenati_scarico, antenati_verifica, addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
+from . import autopilota as autopilota_vista
 
 def views_macchina(request):
     from django.core.cache import cache
@@ -21,6 +22,7 @@ urlpatterns = [
     path('fase/<str:chiave>/azione.json', fase.azione_json, name='goocr-fase-azione'),
     path('tempi.json', tempi_fasi.tempi, name='goocr-tempi'),
     path('segmentazioni.json', segmentazioni.segmentazioni, name='goocr-segmentazioni'),
+    path('autopilota.json', autopilota_vista.autopilota_json, name='goocr-autopilota'),
     path('prova/', prova_onnx.pagina, name='goocr-prova'),
     path('prova/modello.onnx', prova_onnx.modello, name='goocr-prova-modello'),
     path('prova-riga/', prova_onnx.pagina_riga, name='goocr-prova-riga'),
