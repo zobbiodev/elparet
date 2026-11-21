@@ -70,24 +70,27 @@ def scheda():
         st = stato()
     except Exception:
         st = {}
-    righe = []
+    from .ui import tabella
+    dati = []
     for q, nome in CODE.items():
         v = st.get(q, {}).get('processi')
-        righe.append(
-            f'<tr><td>{html.escape(nome)}</td><td><code>{html.escape(q)}</code></td>'
-            f'<td class="num">{"—" if v is None else v}</td>'
-            f'<td><input type="number" min="1" max="{MASSIMO}" value="{v or 1}" data-coda="{q}" style="width:64px">'
-            f' <button class="btn btn-o btn-s" data-applica="{q}">Applica</button> <span class="small muted" data-esito="{q}"></span></td></tr>')
+        qe = html.escape(q)
+        dati.append({'id': q, 'lavoro': nome, 'coda': q, 'coda_h': f'<code>{qe}</code>', 'ora': '—' if v is None else str(v),
+                     'imposta': str(v or 1),
+                     'imposta_h': (f'<input type="number" min="1" max="{MASSIMO}" value="{v or 1}" data-coda="{qe}" style="width:64px">'
+                                   f' <button class="btn btn-o btn-s" data-applica="{qe}">Applica</button> <span class="small muted" data-esito="{qe}"></span>')})
+    tab = tabella([{'k': 'lavoro', 'n': 'Lavoro'}, {'k': 'coda', 'n': 'Coda', 'h': True}, {'k': 'ora', 'n': 'Ora', 'cls': 'num'},
+                   {'k': 'imposta', 'n': 'Imposta', 'h': True}], dati, ordina='lavoro')
     return ('<section class="card" style="max-width:none;margin:8px;padding:var(--py) var(--px)">'
             '<h2 style="margin:0 0 4px">Concorrenza dei worker</h2>'
             '<p class="small muted">Quanti processi lavorano in parallelo su ogni coda. Più processi = più lavoro insieme, ma più CPU e memoria: '
             'se il server è lento, abbassa. Il valore resta finché il worker non si riavvia.</p>'
-            '<div style="overflow-x:auto"><table><thead><tr><th>Lavoro</th><th>Coda</th><th>Ora</th><th>Imposta</th></tr></thead>'
-            f'<tbody>{"".join(righe)}</tbody></table></div>'
-            '<script>(function(){document.querySelectorAll("[data-applica]").forEach(function(b){b.onclick=function(){'
+            + tab +
+            # la tabella la disegna ElTab dopo questo script (e la ridisegna a ogni ordinamento): il clic si ascolta sul documento
+            '<script>(function(){document.addEventListener("click",function(ev){var b=ev.target.closest&&ev.target.closest("[data-applica]");if(!b)return;'
             'var q=b.dataset.applica,n=document.querySelector("[data-coda=\'"+q+"\']").value,e=document.querySelector("[data-esito=\'"+q+"\']");e.textContent="…";'
             'fetch("/goocr/claude/concorrenza.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify({coda:q,n:+n})})'
-            '.then(function(r){return r.json()}).then(function(j){e.textContent=j.errore?j.errore:"da "+j.prima+" a "+j.ora+" processi"})}})})();</script>'
+            '.then(function(r){return r.json()}).then(function(j){e.textContent=j.errore?j.errore:"da "+j.prima+" a "+j.ora+" processi"})})})();</script>'
             '</section>')
 
 

@@ -213,6 +213,9 @@ function elTabDaAttributo(box){
  if(!box||box.dataset.eltabFatto)return;box.dataset.eltabFatto='1';
  var c;try{c=JSON.parse(box.dataset.eltabJson)}catch(e){return}
  var dati=c.dati||[];delete c.dati;
+ /* colonne con h:true: la cella mostra r[k+'_h'] (HTML già preparato e protetto dal server: link, pulsanti, campi);
+    ordinamento e filtri usano r[k] (il testo semplice) */
+ (c.cols||[]).forEach(function(x){if(x.h){var k=x.k;x.html=function(r){return r[k+'_h']!=null?String(r[k+'_h']):ELP.esc(r[k]==null?'':String(r[k]))}}});
  var t=new ElTab(box,c);t.dati(dati);
 }
 function elTabCerca(nodo){
@@ -425,7 +428,7 @@ LATERALE_CSS = r"""
 /* schede della barra: partono dal bordo destro del menu (--sw) e arrivano al fondo della barra, come linguette del foglio */
 .barra-sub{position:absolute;top:0;bottom:0;left:var(--sw,212px);display:flex;align-items:stretch;gap:4px;padding-top:6px;transition:left .15s}
 .barra-sub .btn{display:flex;align-items:center;border:0;margin:0;height:100%;padding:0 16px;border-radius:10px 10px 0 0;background:var(--bg2);color:var(--bar);font:500 13px Roboto,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
-.barra-sub .btn.btn-f{background:var(--bg);font-weight:700}
+.barra-sub .btn.btn-f{background:var(--bg);font-weight:700;color:#5f6368!important}   /* scheda selezionata: testo grigio sul fondo chiaro (.btn-f altrove è bianco) */
 .barra-sub .btn.btn-o{background:var(--bg2)}
 .barra-sub .ms{font-size:17px;margin-right:6px}
 .shell{display:flex;flex:1 0 auto;min-height:calc(100vh - var(--barh))}
@@ -665,9 +668,11 @@ def avvolgi(request, contenuto):
     return guscio(request, titolo, scheda, corpo, legacy=True).content
 
 
-def tabella(cols, dati, ordina=None, dir=1):
-    """Tabella ElTab dal server: cols = [{'k','n','cls'}], dati = lista di dizionari. Si costruisce nel browser (vedi elTabDaAttributo)."""
+def tabella(cols, dati, ordina=None, dir=1, **opzioni):
+    """Tabella ElTab dal server: cols = [{'k','n','cls'}], dati = lista di dizionari. Si costruisce nel browser (vedi elTabDaAttributo).
+    Colonna con 'h': True: la cella mostra dati[i][k + '_h'] come HTML (già protetto con html.escape dal chiamante); ordinamento e
+    filtri usano dati[i][k] (testo semplice). opzioni: altre opzioni di ElTab serializzabili (es. gruppi)."""
     import json
-    cfg = {'cols': cols, 'dati': dati, 'ordina': ordina or cols[0]['k'], 'dir': dir}
+    cfg = {'cols': cols, 'dati': dati, 'ordina': ordina or cols[0]['k'], 'dir': dir, **opzioni}
     attr = html.escape(json.dumps(cfg, ensure_ascii=False), quote=True)
     return f'<div class="card flat" style="overflow-x:auto" data-eltab-json="{attr}"></div>'

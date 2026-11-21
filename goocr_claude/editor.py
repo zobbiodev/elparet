@@ -13,10 +13,25 @@ from django.http import Http404, HttpResponse, HttpResponseRedirect
 from PIL import Image
 
 from .archivio import _pagina
+from .ui import tabella
 
 LARGHEZZA_IMMAGINE = 1000
 STATI_SEGMENTATE = (6, 7, 8, 9)
 ETICHETTA_FONTE = {'Claude': 'Oracolo'}
+
+# Righe del testo in ElTab: il riordino e i filtri ridisegnano le celle, quindi il testo scritto si copia nei dati
+# della riga (resta dopo il ridisegno) e, al salvataggio, le righe modificate ma non disegnate (filtrate) vanno nel modulo
+# come campi nascosti.
+_JS_RIGHE = """<script>(function(){var f=document.getElementById('pag');if(!f)return;
+function tab(){var b=document.getElementById('pag-righe');return b&&b._elTab}
+/* il clic in un campo di testo non deve arrivare a ElTab (che lo prenderebbe per un clic sulla riga e ridisegnerebbe) */
+f.addEventListener('click',function(e){if(e.target.matches('textarea[data-riga]'))e.stopPropagation()},true);
+f.addEventListener('input',function(e){var t=e.target;if(!t.matches('textarea[data-riga]'))return;var T=tab(),tr=t.closest('tr[data-i]');if(!T||!tr)return;
+ var r=T.righe[+tr.dataset.i];r.testo=t.value;r.mod=1;
+ r.testo_h=r.testo_h.replace(/(<textarea[^>]*>)[\\s\\S]*?(<\\/textarea>)/,function(m,a,b){return a+ELP.esc(t.value)+b})});
+f.addEventListener('submit',function(){var T=tab();if(!T)return;T.righe.forEach(function(r){
+ if(!r.mod||f.querySelector('[name="r_'+r.id+'"]'))return;
+ [['r_'+r.id,r.testo],['v_'+r.id,r.orig]].forEach(function(p){var i=document.createElement('input');i.type='hidden';i.name=p[0];i.value=p[1];f.appendChild(i)})})})})()</script>"""
 
 
 def _parte(user, part_pk):
@@ -84,21 +99,24 @@ def pagina(request, part_pk):
             msg = '<p class="muto">Nessuna modifica da salvare.</p>'
     testi = _testo_migliore(part.pk)
     righe = list(Line.objects.filter(document_part=part).order_by('order'))
-    corpo_righe = ''
+    # righe del testo: ElTab con il campo di modifica nella cella (ordinamento e filtri sul testo semplice)
+    dati_righe = []
     for n, riga in enumerate(righe, 1):
         nome, testo = testi.get(riga.pk, ('', ''))
         da_manuale = nome.startswith(PREFISSO_MANUALE)
-        corpo_righe += (f'<tr><td class="num muted">{n}</td>'
-                        f'<td><textarea name="r_{riga.pk}" rows="2" style="width:100%;font:inherit">{html.escape(testo)}</textarea>'
-                        f'<input type="hidden" name="v_{riga.pk}" value="{html.escape(testo)}">'
-                        f'<div class="small muted">{html.escape(ETICHETTA_FONTE.get(nome, nome)) or "nessuna lettura"}{" · manuale" if da_manuale else ""}</div></td></tr>')
+        fonte = (ETICHETTA_FONTE.get(nome, nome) or 'nessuna lettura') + (' · manuale' if da_manuale else '')
+        dati_righe.append({
+            'id': riga.pk, 'n': n, 'testo': testo, 'orig': testo, 'fonte': fonte,
+            'testo_h': (f'<textarea name="r_{riga.pk}" data-riga="{riga.pk}" rows="2" style="width:100%;font:inherit">{html.escape(testo)}</textarea>'
+                        f'<input type="hidden" name="v_{riga.pk}" value="{html.escape(testo)}">'),
+        })
     eventi = Evento.objects.filter(fonte__parte=part).select_related('fonte').prefetch_related('relazioni__persona')
-    corpo_eventi = ''
+    dati_eventi = []
     for e in eventi.order_by('data', 'anno', 'numero_atto'):
         persone = ', '.join(f'{r.ruolo}: {r.persona.cognome} {r.persona.nomi}'.strip() for r in e.relazioni.all())
         data = e.data.strftime('%d/%m/%Y') if e.data else (e.anno or '')
-        corpo_eventi += (f'<tr><td><a href="/archivio/evento/{e.pk}/">{html.escape(e.tipo)}</a></td>'
-                         f'<td>{html.escape(str(data))}</td><td>{html.escape(persone)}</td></tr>')
+        dati_eventi.append({'id': e.pk, 'tipo': e.tipo, 'data': str(data), 'persone': persone,
+                            'tipo_h': f'<a href="/archivio/evento/{e.pk}/">{html.escape(e.tipo)}</a>'})
     prec, succ, totale = _pagine_vicine(part)
     nav = ''
     if prec:
@@ -113,11 +131,15 @@ def pagina(request, part_pk):
         '<div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(360px,1.2fr);gap:14px;align-items:start">'
         f'<div style="position:sticky;top:8px"><img src="/goocr/claude/pagina/{part.pk}/immagine.jpg" alt="pagina" style="width:100%;border:1px solid var(--ln)"></div>'
         '<div><div class="small muted" style="margin-bottom:4px">Righe: il testo modificato va nella lettura manuale</div>'
-        f'<div class="card flat" style="max-height:75vh;overflow:auto"><table><tbody>{corpo_righe}</tbody></table></div>'
+        + tabella([{'k': 'n', 'n': 'N.', 'cls': 'num muted'}, {'k': 'testo', 'n': 'Testo', 'h': True},
+                   {'k': 'fonte', 'n': 'Lettura', 'cls': 'muted'}], dati_righe, ordina='n', blocco=100000)
+        .replace('style="overflow-x:auto"', 'id="pag-righe" style="overflow-x:auto;max-height:75vh;overflow:auto"', 1) +
         '<p><button>Salva le letture</button></p></div></div></form>'
+        + _JS_RIGHE +
         '<h2 style="margin-top:16px">Eventi di questa pagina</h2>'
-        + ('<div class="card flat"><table><thead><tr><th>Tipo</th><th>Data</th><th>Persone</th></tr></thead>'
-           f'<tbody>{corpo_eventi}</tbody></table></div>' if corpo_eventi else '<p class="muto">Nessun evento estratto da questa pagina.</p>')
+        + (tabella([{'k': 'tipo', 'n': 'Tipo', 'h': True}, {'k': 'data', 'n': 'Data', 'tipo': 'data'},
+                    {'k': 'persone', 'n': 'Persone', 'cls': 'wr'}], dati_eventi, ordina='data')
+           if dati_eventi else '<p class="muto">Nessun evento estratto da questa pagina.</p>')
     )
     return _pagina(request, 'Pagina', corpo)
 

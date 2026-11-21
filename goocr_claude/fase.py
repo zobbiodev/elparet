@@ -29,8 +29,8 @@ log = logging.getLogger('goocr')
 
 GRUPPI = [('Caricamento', '#2e6fbf'), ('Elaborazione', '#e67e22'), ('Addestramento', '#8e44ad'),
           ('Consultazione', '#27ae60')]
-# i tre gruppi di colonne di ogni registro (ElTab opzione `gruppi`): INPUT nel colore del gruppo della fase (lo stesso del
-# menù laterale, impostato in pagina()), PARAMETRI grigio, OUTPUT primario
+# i tre gruppi di colonne di ogni registro (ElTab opzione `gruppi`): INPUT grigio, PARAMETRI nel colore del gruppo della fase
+# (lo stesso del menù laterale, impostato in pagina()), OUTPUT primario
 GRUPPI_COLONNE = [{'k': 'in', 'n': 'INPUT', 'colore': '#5f6368'}, {'k': 'par', 'n': 'PARAMETRI', 'colore': '#5f6368'},
                   {'k': 'out', 'n': 'OUTPUT', 'colore': 'var(--p)'}]
 LIMITE_RIGHE = 5000
@@ -480,7 +480,7 @@ def pagina(request, chiave):
         sel_liv = ('<label class="small muted">Livello <select id="fs-livello">'
                    + ''.join(f'<option value="{v}">{html.escape(e)}</option>' for v, e in livelli) + '</select></label>')
     gruppi_col = [dict(g) for g in GRUPPI_COLONNE]
-    gruppi_col[0]['colore'] = fase['colore']          # INPUT nel colore del gruppo della fase, come nel menù laterale
+    gruppi_col[1]['colore'] = fase['colore']          # PARAMETRI nel colore del gruppo della fase, come nel menù laterale
     leg = ''.join(f'<span style="padding:2px 8px;border-radius:9px;background:{g["colore"]};color:#fff">{g["n"]}</span>' for g in gruppi_col)
     corpo = (
         '<div class="col">'
@@ -561,11 +561,14 @@ function dettaglio(r,d){var b=el('fs-dett');b.style.display='';
   p.style.display='block';return}
  var img=!conImg(d)?'':d.hover==='riga'?'<img src="/archivio/riga/'+r.riga+'.png" style="max-width:100%;max-height:160px;border-radius:4px;background:#fff">':'<img src="/anteprima/'+r.parte+'.jpg?w=g'+(d.linee?'&linee=1':'')+'" style="max-height:360px;border-radius:4px">';
  var altri='';if(d.hover==='riga'){var vs=d.righe.filter(function(x){return x.riga===r.riga});
-  altri='<table class="small" style="width:auto"><thead><tr><th>Modello</th><th>Testo</th><th>Conf.</th></tr></thead><tbody>'+vs.map(function(x){return '<tr'+(x.id===r.id?' style="font-weight:600"':'')+'><td>'+esc(x.modello)+'</td><td>'+esc(x.testo)+'</td><td class="num">'+esc(x.conf)+'</td></tr>'}).join('')+'</tbody></table>'}
+  /* confronto dei modelli sulla stessa riga: ElTab (la riga aperta è evidenziata); copie dei dati, perché ElTab scrive _i nelle righe */
+  altri='<div data-altri class="small" style="max-height:9999px"></div>'}
  b.innerHTML='<div class="col" style="gap:8px"><b>'+esc(r.registro||'')+(r.pagina!=null&&r.pagina!==''?' · pagina '+esc(r.pagina):'')+(r.n_riga?' · riga '+esc(r.n_riga):'')+'</b>'+img+altri
  +'<div class="small">'+Object.keys(r).filter(function(k){return ['id','parte','documento','registro','riga','testo','_i','link'].indexOf(k)<0&&r[k]!==''}).map(function(k){return '<span class="muted">'+esc(k)+'</span> '+esc(r[k])}).join(' · ')+'</div>'
  +(r.link?'<div class="row wrap"><a class="btn btn-s" href="'+r.link+'">Apri</a></div>':'')+(r.parte!=null&&r.documento!=null?'<div class="row wrap"><a class="btn btn-o btn-s" href="/goocr/claude/pagina/'+r.parte+'/">Pagina elParet</a>'
  +'<a class="btn btn-o btn-s" href="/document/'+r.documento+'/part/'+r.parte+'/edit/">Editor eScriptorium</a></div>':'')+'</div>';
+ var ba=b.querySelector('[data-altri]');if(ba){var ta=new ElTab(ba,{cols:[{k:'modello',n:'Modello'},{k:'testo',n:'Testo',cls:'wr'},{k:'conf',n:'Conf.',cls:'num'}],ordina:'modello',clic:function(){}});
+  ta.aperta=r.id;ta.dati(vs.map(function(x){return {id:x.id,modello:x.modello,testo:x.testo,conf:x.conf}}))}
  b.scrollIntoView({behavior:'smooth',block:'nearest'})}
 /* immagine al passaggio del mouse: la striscia della riga o l'anteprima della pagina, una sola, caricata quando serve */
 var hv=el('fs-hover'),hvK=null;

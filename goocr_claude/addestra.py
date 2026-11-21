@@ -20,6 +20,7 @@ from django.middleware.csrf import get_token
 from django.shortcuts import redirect
 from django.template import RequestContext, Template
 
+from .ui import tabella
 from .views import STILE, TRASCRIZIONE
 
 MANUALE = 'Manuale - '                   # correzioni a mano (Archivio, cognomi simili): valgono più di Oracolo
@@ -172,21 +173,30 @@ def _anteprima_html(request, pagine, ambito, p):
     nascosti = ''.join(f'<input type="hidden" name="{html.escape(k)}" value="{html.escape(v)}">'
                        for k in p.keys() if k not in ('csrfmiddlewaretoken', 'azione', 'incluse')
                        for v in p.getlist(k))
-    tr = ''.join(
-        f'<tr><td><input type="checkbox" name="incluse" value="{pg.pk}" checked></td>'
-        f'<td>{html.escape(pg.document.name)}</td><td class="num">{pg.order + 1}</td>'
-        f'<td class="num">{righe.get(pg.pk, 0)}</td><td>{html.escape(categoria_campagna(pg.document))}</td></tr>'
-        for pg in pagine)
+    # le pagine incluse sono campi nascosti fuori dalla tabella (così contano anche quelle non disegnate o filtrate);
+    # la casella nella cella ElTab li accende e spegne (script _JS_ANTEPRIMA)
+    incluse = ''.join(f'<input type="hidden" name="incluse" value="{pg.pk}" data-inc="{pg.pk}">' for pg in pagine)
+    dati = [{'id': pg.pk, 'sel': 'sì', 'sel_h': f'<input type="checkbox" data-inc-cb="{pg.pk}" checked>',
+             'registro': pg.document.name, 'pag': pg.order + 1, 'righe': righe.get(pg.pk, 0),
+             'categoria': categoria_campagna(pg.document)} for pg in pagine]
+    tab = tabella([{'k': 'sel', 'n': 'Incl.', 'h': True}, {'k': 'registro', 'n': 'Registro'}, {'k': 'pag', 'n': 'Pag.', 'cls': 'num'},
+                   {'k': 'righe', 'n': 'Righe', 'cls': 'num'}, {'k': 'categoria', 'n': 'Categoria'}],
+                  dati, ordina='registro', blocco=100000)
+    tab = tab.replace('style="overflow-x:auto"', 'id="ant-pagine" style="overflow:auto;max-height:60vh"', 1)
     return (_vocabolario_html(pks) +
             f'<div class="box"><b>Anteprima</b> {len(pagine)} pagine · {registri} registri · {totale_righe} righe'
             f'{" · " + html.escape(ambito) if ambito else ""}. Togli la spunta alle pagine da escludere.</div>'
             f'<form method="post" class="box">'
             f'<input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">'
-            f'<input type="hidden" name="azione" value="addestra">{nascosti}'
-            '<div style="max-height:60vh;overflow:auto"><table class="small" style="width:100%;border-collapse:collapse">'
-            '<thead><tr><th></th><th style="text-align:left">Registro</th><th>Pag.</th><th>Righe</th><th style="text-align:left">Categoria</th></tr></thead>'
-            f'<tbody>{tr}</tbody></table></div>'
-            '<div style="margin-top:8px"><button>Avvia con le pagine selezionate</button></div></form>')
+            f'<input type="hidden" name="azione" value="addestra">{nascosti}{incluse}{tab}'
+            '<div style="margin-top:8px"><button>Avvia con le pagine selezionate</button></div></form>' + _JS_ANTEPRIMA)
+
+
+# casella «inclusa» nell'anteprima: accende o spegne il campo nascosto e si ricorda nei dati della riga (resta al riordino)
+_JS_ANTEPRIMA = """<script>document.addEventListener('change',function(e){var c=e.target;if(!c.matches||!c.matches('[data-inc-cb]'))return;
+ var h=document.querySelector('input[data-inc="'+c.dataset.incCb+'"]');if(h)h.disabled=!c.checked;
+ var b=document.getElementById('ant-pagine'),T=b&&b._elTab,tr=c.closest('tr[data-i]');if(!T||!tr)return;var r=T.righe[+tr.dataset.i];
+ r.sel=c.checked?'sì':'no';r.sel_h='<input type="checkbox" data-inc-cb="'+c.dataset.incCb+'"'+(c.checked?' checked':'')+'>'})</script>"""
 
 
 def lancia_addestramento(user, pagine, ambito, nome, ogni, base=None, prove=None):
@@ -303,8 +313,8 @@ def addestra(request):
     opt_com = ''.join(f'<option value="{k}">{html.escape(v)}</option>' for k, v in sorted(nomi_com.items(), key=lambda x: x[1].lower()))
     opt_reg = ''.join(f'<option value="{k}" data-c="{d[1] or ""}">{html.escape(d[0])} ({d[2]} pagine)</option>'
                       for k, d in sorted(docs_sel.items(), key=lambda x: (nomi_com.get(x[1][1], '').lower(), x[1][0])))
-    righe_doc = ''.join(f'<tr><td>{html.escape(k.replace("Sale_con_Marasino_", ""))}</td><td>{v}</td></tr>'
-                        for k, v in sorted(per_doc.items()))
+    tab_doc = tabella([{'k': 'registro', 'n': 'Registro'}, {'k': 'pagine', 'n': 'Pagine', 'cls': 'num'}],
+                      [{'registro': k.replace('Sale_con_Marasino_', ''), 'pagine': v} for k, v in sorted(per_doc.items())])
     opt_m = ''.join(f'<option value="{m.pk}">{html.escape(m.name)}</option>' for m in modelli)
     import re
     ultimo = next((m.name for m in modelli if re.search(r'-v\d+$', m.name)), 'Modello-v1')
@@ -318,47 +328,56 @@ def addestra(request):
         npag = defaultdict(int)
         for d in DocumentPart.objects.filter(pk__in=pr['parti']).select_related('document'):
             npag[categoria_campagna(d.document)] += 1
-        intest = ('<tr><th>Modello</th><th>Errore su tutte le pagine di prova<br>(' + str(len(pr['parti'])) + ' pagine)</th>'
-                  + ''.join(f'<th>Errore sulle pagine «{html.escape(c)}»<br>({npag.get(c, 0)} pagine)</th>' for c in cats) + '<th></th></tr>')
-        tab = intest + (''.join(f'<tr><td>{html.escape(n)}</td><td class="num"><b>{e:.1f}%</b></td>' +
-                                ''.join(f'<td class="num">{pc.get(c, 0):.1f}%</td>' for c in cats) +
-                                ('<td><span class="pill uso">il migliore</span></td>' if k == 0 else '<td></td>') + '</tr>'
-                                for k, (e, n, pc) in enumerate(ris)) or
-                        '<tr><td colspan=9>nessun modello ancora eseguito su queste pagine</td></tr>')
+        # risultati della prova: una riga per modello, le colonne per categoria hanno chiavi c0, c1… (i nomi possono essere qualsiasi)
+        cols = ([{'k': 'modello', 'n': 'Modello'},
+                 {'k': 'tutte', 'n': f'Errore su tutte le pagine di prova ({len(pr["parti"])} pagine)', 'cls': 'num b'}]
+                + [{'k': f'c{j}', 'n': f'Errore sulle pagine «{c}» ({npag.get(c, 0)} pagine)', 'cls': 'num'} for j, c in enumerate(cats)]
+                + [{'k': 'migliore', 'n': 'Migliore', 'h': True}])
+        dati = []
+        for k, (e, n, pc) in enumerate(ris):
+            r = {'id': k, 'modello': n, 'tutte': f'{e:.1f}%', 'migliore': 'il migliore' if k == 0 else '',
+                 'migliore_h': '<span class="pill uso">il migliore</span>' if k == 0 else ''}
+            r.update({f'c{j}': f'{pc.get(c, 0):.1f}%' for j, c in enumerate(cats)})
+            dati.append(r)
+        tab = (tabella(cols, dati, ordina='tutte') if dati else
+               '<p class="muted">nessun modello ancora eseguito su queste pagine</p>')
         sez_prove += (f'<div class="box"><b>Prova di {html.escape(pr["nome"])}</b> ({pr["creata"]})'
                       + (f' · solo {html.escape(pr["ambito"])}' if pr.get('ambito') else '') + ': '
                       f'{len(pr["parti"])} pagine, {nrighe} righe lette da Oracolo<br><small>'
                       + ', '.join(html.escape(e.replace('Sale_con_Marasino_', '')) for e in pr['etichette'])
-                      + '</small><table>' + tab + '</table><small>Errore = percentuale di caratteri diversi dalla lettura di Oracolo '
+                      + '</small>' + tab + '<small>Errore = percentuale di caratteri diversi dalla lettura di Oracolo '
                       'sulle stesse righe (più basso è meglio: 3% vuol dire circa 1 carattere sbagliato ogni 33). Sono pagine tenute da parte, '
                       'che il modello non ha visto in addestramento; attenzione ai modelli addestrati prima di questa prova, che potrebbero averle viste.</small>'
-                      '<form method="post">{% csrf_token %}<input type="hidden" name="azione" value="trascrivi_prova">'
+                      f'<form method="post"><input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">'
+                      '<input type="hidden" name="azione" value="trascrivi_prova">'
                       f'<input type="hidden" name="prova" value="{i}">Trascrivi queste pagine con '
                       f'<select name="modello">{opt_m}</select> <button>Avvia</button></form></div>')
 
+    # msg, tabelle e prove vanno nel contesto (non nel sorgente del template): eventuali {{ o {% nei dati non vengono interpretati
     t = Template('<!doctype html><meta charset=utf-8><title>Addestramento da Oracolo</title>' + STILE +
-                 '<h1>Addestramento da tutte le pagine lette da Oracolo</h1>' + msg +
+                 '<h1>Addestramento da tutte le pagine lette da Oracolo</h1>{{ msg|safe }}' +
                  f'<p>Pagine con trascrizione Oracolo (almeno 5 righe): <b>{len(pagine)}</b> in {len(per_doc)} registri.</p>'
-                 '<details><summary>dettaglio per registro</summary><table>' + righe_doc + '</table></details>'
-                 '<form method="post" class="box">{% csrf_token %}<input type="hidden" name="azione" value="addestra"><table>'
-                 f'<tr><td>Nuovo modello</td><td><input name="nome" value="{html.escape(nuovo)}"></td></tr>'
-                 f'<tr><td>Solo un comune</td><td><select name="comune" id="comune"><option value="">tutti i comuni</option>{opt_com}</select></td></tr>'
-                 f'<tr><td>Solo un registro</td><td><select name="registro" id="registro"><option value="">tutti i registri del comune</option>{opt_reg}</select>'
-                 ' <span class="muted">modello su un solo registro: dà il nome al modello (es. SaleMarasino-Nati1826-v1); la prova usa solo pagine di quel registro</span></td></tr>'
-                 f'<tr><td>Modello di partenza</td><td><select name="base">{opt_m}</select></td></tr>'
-                 '<tr><td>Prova</td><td>tieni da parte 1 pagina ogni <input name="ogni" value="10" size="3"> (0 = nessuna)</td></tr>'
-                 '<tr><td>Solo la categoria</td><td><select name="categoria"><option value="">tutte (modello generale)</option>'
+                 '<details><summary>dettaglio per registro</summary>{{ tab_doc|safe }}</details>'
+                 '<form method="post" class="box">{% csrf_token %}<input type="hidden" name="azione" value="addestra">'
+                 '<div style="display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;align-items:center">'
+                 f'<span>Nuovo modello</span><span><input name="nome" value="{html.escape(nuovo)}"></span>'
+                 f'<span>Solo un comune</span><span><select name="comune" id="comune"><option value="">tutti i comuni</option>{opt_com}</select></span>'
+                 f'<span>Solo un registro</span><span><select name="registro" id="registro"><option value="">tutti i registri del comune</option>{opt_reg}</select>'
+                 ' <span class="muted">modello su un solo registro: dà il nome al modello (es. SaleMarasino-Nati1826-v1); la prova usa solo pagine di quel registro</span></span>'
+                 f'<span>Modello di partenza</span><span><select name="base">{opt_m}</select></span>'
+                 '<span>Prova</span><span>tieni da parte 1 pagina ogni <input name="ogni" value="10" size="3"> (0 = nessuna)</span>'
+                 '<span>Solo la categoria</span><span><select name="categoria"><option value="">tutte (modello generale)</option>'
                  '<option>Indici</option><option>Atti di nascita</option><option>Atti di morte</option><option>Atti di matrimonio</option><option>Allegati</option></select>'
-                 ' <span class="muted">modello verticale: mettilo nel nome (es. SaleMarasino-Indici-v1); sui suoi registri vince sul modello generale</span></td></tr>'
-                 '<tr><td>Righe minime per pagina</td><td><input name="righe_min" value="5" size="3"></td></tr>'
-                 '<tr><td>Pagine non utili</td><td><label><input type="checkbox" name="escludi" value="1" checked> escludi copertine, frontespizi e pagine vuote</label></td></tr>'
-                 '</table><button>Avvia addestramento</button> <button name="azione" value="anteprima">Vedi le pagine prima</button></form>'
+                 ' <span class="muted">modello verticale: mettilo nel nome (es. SaleMarasino-Indici-v1); sui suoi registri vince sul modello generale</span></span>'
+                 '<span>Righe minime per pagina</span><span><input name="righe_min" value="5" size="3"></span>'
+                 '<span>Pagine non utili</span><span><label><input type="checkbox" name="escludi" value="1" checked> escludi copertine, frontespizi e pagine vuote</label></span>'
+                 '</div><button>Avvia addestramento</button> <button name="azione" value="anteprima">Vedi le pagine prima</button></form>'
                  '<script>(function(){var c=document.getElementById("comune"),r=document.getElementById("registro");'
                  'function f(){var v=c.value;[].forEach.call(r.options,function(o){var ok=!o.value||!v||o.dataset.c===v;o.hidden=!ok;o.disabled=!ok});'
                  'if(r.selectedOptions[0]&&r.selectedOptions[0].disabled)r.value=""}c.onchange=f;f()})()</script>'
-                 '<h2 style="font-size:16px">Prove</h2>' + sez_prove +
+                 '<h2 style="font-size:16px">Prove</h2>{{ sez_prove|safe }}'
                  '<p><a href="../campagna/">campagne</a> | <a href="../">scambio</a> | <a href="/">eScriptorium</a></p>')
-    return HttpResponse(t.render(RequestContext(request)))
+    return HttpResponse(t.render(RequestContext(request, {'msg': msg, 'tab_doc': tab_doc, 'sez_prove': sez_prove})))
 
 
 def _norm_testo(s):

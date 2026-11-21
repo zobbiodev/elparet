@@ -134,16 +134,17 @@ def _righe(d):
 
 
 def _tabella(d):
+    from .ui import tabella
     righe = _righe(d)
     if not righe:
-        return '<tr><td colspan="4" class="muted">Cartella vuota.</td></tr>'
-    corpo = []
+        return '<div class="card flat small muted" style="padding:6px 10px">Cartella vuota.</div>'
+    dati = []
     for nome, (origine, esito, mb) in sorted(righe.items()):
         ok = esito in ('in coda', 'scaricato e verificato') or 'immagini' in esito
-        colore = '' if ok or esito == 'in coda' else ' style="color:#b00"'
-        corpo.append(f'<tr><td>{html.escape(nome)}</td><td>{origine}</td><td class="num">{mb}</td>'
-                     f'<td{colore}>{html.escape(esito)}</td></tr>')
-    return ''.join(corpo)
+        dati.append({'id': nome, 'file': nome, 'origine': origine, 'mb': mb, 'esito': esito,
+                     'esito_h': html.escape(esito) if ok else f'<span style="color:#b00">{html.escape(esito)}</span>'})
+    return tabella([{'k': 'file', 'n': 'File'}, {'k': 'origine', 'n': 'Origine'}, {'k': 'mb', 'n': 'MB', 'cls': 'num'},
+                    {'k': 'esito', 'n': 'Esito', 'h': True, 'cls': 'wr'}], dati, ordina='file')
 
 
 def _in_corso(d):
@@ -175,8 +176,7 @@ def _pagina(request, messaggio=''):
         '<b>Lista di registri</b><textarea name="lista" rows="3" style="width:420px" placeholder="un link per riga"></textarea>'
         '<input type="file" name="lista_file" accept=".txt">'
         '<button class="btn btn-f btn-s" type="submit"><span class="ms">download</span>Metti tutti in coda</button></form></div>'
-        '<div class="card flat" style="overflow-x:auto"><table><thead><tr><th>File</th><th>Origine</th><th>MB</th><th>Esito</th></tr></thead>'
-        f'<tbody>{_tabella(d)}</tbody></table></div></div>')
+        + _tabella(d) + '</div>')
     return guscio(request, 'Caricamento', 'upload', corpo)
 
 

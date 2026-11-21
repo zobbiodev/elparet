@@ -451,10 +451,11 @@ def interesse(request):
     opt = ''.join(f'<option{" selected" if i == len(nomi) - 1 else ""}>{H.escape(n)}</option>' for i, n in enumerate(nomi))
     corpo = (
         '<div class="col"><div class="row wrap"><h1>Pagine di interesse</h1><span class="muted small" id="tot"></span></div>'
-        '<div class="card flat"><table><thead><tr><th>Albero</th><th>Stato</th><th>Azioni</th></tr></thead><tbody><tr>'
-        '<td class="b">GEDCOM</td><td class="wr" id="alb">…</td>'
-        '<td style="white-space:nowrap"><label class="btn btn-o btn-s"><span class="ms">upload_file</span>Carica .ged<input type="file" id="ged" accept=".ged" hidden></label> '
-        '<button class="btn btn-f btn-s" id="ric"><span class="ms">sync</span>Ricalcola interesse</button></td></tr></tbody></table></div>'
+        # pannello dei comandi dell'albero (una sola riga, non dati): griglia, non tabella
+        '<div class="card flat" style="display:grid;grid-template-columns:max-content 1fr max-content;gap:6px 12px;align-items:center;padding:8px 12px">'
+        '<div class="b">Albero GEDCOM</div><div class="wr" id="alb">…</div>'
+        '<div style="white-space:nowrap"><label class="btn btn-o btn-s"><span class="ms">upload_file</span>Carica .ged<input type="file" id="ged" accept=".ged" hidden></label> '
+        '<button class="btn btn-f btn-s" id="ric"><span class="ms">sync</span>Ricalcola interesse</button></div></div>'
         '<div id="msg"></div>'
         '<div class="row wrap small"><span id="conta"></span><span class="muted">· riga = editor della pagina · '
         '★ = segna a mano · ✕ = escludi (falso positivo) · nota = perché è importante</span><span class="grow"></span>'

@@ -23,7 +23,15 @@ STILE = """<style>
 .ep input,.ep select{font-size:13px;padding:1px 4px}.ep .riga{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ep .muto{color:#888;font-size:12px}.ep .av{background:rgba(255,170,0,.12)}.ep a.btn-s{padding:2px 8px;border:1px solid #888;border-radius:4px;text-decoration:none}
 .ep .ok{background:rgba(40,167,69,.15);padding:4px 8px}.ep .err{background:rgba(220,53,69,.15);padding:4px 8px}
+.ep .eltab{overflow:auto;display:block}.ep .eltab th{position:sticky;top:0;z-index:2;padding-bottom:18px;background:var(--bar,#5f6368);color:var(--bartx,#fff);font-weight:500}
+.ep .eltab .thb{display:block;border:0;background:none;padding:0 2px;font:inherit;color:inherit;cursor:pointer;text-align:left}
+.ep .eltab th[style*="right"] .thb{text-align:right;width:100%}
+.ep .eltab .fbtn{position:absolute;right:4px;bottom:2px;cursor:pointer;border:1px solid rgba(255,255,255,.35);background:transparent;color:inherit;border-radius:4px;padding:0 4px;font-size:10px;line-height:14px}
+.ep .eltab .fbtn.on{background:#fff;color:#333}.ep .eltab td.num{text-align:right}.ep .eltab td.b{font-weight:bold}
+.ep .eltab td.muted{color:#888;font-size:12px}.ep .eltab td{white-space:nowrap}.ep .eltab td.wr{white-space:normal}.ep .eltab tr.sel>td{background:rgba(66,133,244,.12)}
 </style>"""
+# le tabelle ElTab di queste pagine stanno nelle pagine di eScriptorium: lo stile di ElTab del guscio vale solo dentro #elp,
+# qui sopra le regole essenziali (intestazione, pulsanti di ordinamento e filtro) per .ep
 
 
 def _pagina(request, titolo, corpo):
@@ -97,14 +105,20 @@ def home(request):
     q, tipo, da, a = g.get('q', ''), g.get('tipo', ''), g.get('da', ''), g.get('a', '')
     ev, varianti = _cerca(request.user, q, tipo, da, a)
     tot = ev.count()
-    righe = ''
+    from .ui import tabella
+    dati = []
     for e in ev.select_related('fonte').prefetch_related('relazioni__persona').order_by('data', 'anno', 'numero_atto')[:500]:
         v = _riga_vista(e)
-        righe += (f'<tr{" class=av" if e.avvisi else ""}><td>{e.tipo}</td><td>{e.data.strftime("%d/%m/%Y") if e.data else (e.anno or "")}</td>'
-                  f'<td><a href="/archivio/evento/{e.pk}/"><b>{html.escape(v["p"])}</b></a></td><td>{html.escape(v["padre"])}</td>'
-                  f'<td>{html.escape(v["coniuge"])}</td><td>{e.foglio or ""}</td><td>{e.numero_atto or ""}</td>'
-                  f'<td class="muto">{html.escape(e.fonte.registro.replace("Sale_con_Marasino_", ""))} p.{e.fonte.pagina}</td>'
-                  f'<td><a href="{e.fonte.link}">immagine</a></td><td class="muto">{html.escape(e.avvisi)}</td></tr>')
+        dati.append({'id': e.pk, 'tipo': e.tipo, 'data': e.data.strftime('%d/%m/%Y') if e.data else str(e.anno or ''),
+                     'persona': v['p'], 'persona_h': f'<a href="/archivio/evento/{e.pk}/"><b>{html.escape(v["p"])}</b></a>',
+                     'padre': v['padre'], 'coniuge': v['coniuge'], 'foglio': str(e.foglio or ''), 'atto': str(e.numero_atto or ''),
+                     'registro': f'{e.fonte.registro.replace("Sale_con_Marasino_", "")} p.{e.fonte.pagina}',
+                     'immagine': 'immagine', 'immagine_h': f'<a href="{html.escape(e.fonte.link or "")}">immagine</a>',
+                     'avvisi': e.avvisi or ''})
+    tab = tabella([{'k': 'tipo', 'n': 'Tipo'}, {'k': 'data', 'n': 'Data', 'tipo': 'data'}, {'k': 'persona', 'n': 'Persona', 'h': True},
+                   {'k': 'padre', 'n': 'Padre'}, {'k': 'coniuge', 'n': 'Coniuge'}, {'k': 'foglio', 'n': 'Fog.', 'cls': 'num'},
+                   {'k': 'atto', 'n': 'Atto', 'cls': 'num'}, {'k': 'registro', 'n': 'Registro', 'cls': 'muted'},
+                   {'k': 'immagine', 'n': 'Immagine', 'h': True}, {'k': 'avvisi', 'n': 'Avvisi', 'cls': 'muted wr'}], dati, ordina='data')
     stat = ' · '.join(f'{d["tipo"]}: {d["n"]}' for d in _eventi(request.user).values('tipo').order_by().annotate(n=Count('pk')).order_by('tipo')) or 'archivio vuoto: premi "Aggiorna l\'indice"'
     opt = ''.join(f'<option{" selected" if t == tipo else ""}>{t}</option>' for t in TIPI)
     filtro = request.GET.urlencode()
@@ -123,8 +137,7 @@ def home(request):
         '<a href="/goocr/claude/tabella/">CSV</a> · <a href="/goocr/claude/">Scambio Oracolo</a></form>'
         + (f'<p class="muto">Varianti trovate: {html.escape(", ".join(varianti[:30]))}</p>' if varianti else '') +
         f'<p class="muto">{tot} eventi{" (mostrati i primi 500)" if tot > 500 else ""}</p>'
-        '<table><tr><th>Tipo</th><th>Data</th><th>Persona</th><th>Padre</th><th>Coniuge</th><th>Fog.</th><th>Atto</th>'
-        '<th>Registro</th><th></th><th>Avvisi</th></tr>' + righe + '</table>'
+        + tab +
         '<p class="muto" style="margin-top:12px">elParet, basato su eScriptorium (EPHE/PSL, licenza MIT).</p>')
     return _pagina(request, 'Archivio', corpo)
 
@@ -171,30 +184,43 @@ def evento(request, pk):
             ordine = e.relazioni.filter(ruolo=nuovo).count() + 1
             Relazione.objects.create(evento=e, persona=np, ruolo=nuovo, ordine=ordine)
         msg = msg or '<p class="ok">Salvato. L\'evento è marcato "corretto a mano": gli aggiornamenti automatici non lo toccheranno.</p>'
-    righe = ''
+    from .ui import tabella
+    CAMPI = (('cognome', 'Cognome', 14), ('nomi', 'Nomi', 18), ('sesso', 'Sesso', 2), ('eta', 'Età', 5),
+             ('professione', 'Professione', 14), ('domicilio', 'Domicilio', 14))
+    dati = []
     for r in e.relazioni.select_related('persona').order_by('ruolo', 'ordine'):
         per = r.persona
-        campi = ''.join(f'<td><input name="{c}_{per.pk}" value="{html.escape(getattr(per, c))}" size="{w}">'
-                        + (_vocabolo(getattr(per, c), e.fonte, 'cognome' if c == 'cognome' else 'nome') if c in ('cognome', 'nomi') else '') + '</td>'
-                        for c, w in (('cognome', 14), ('nomi', 18), ('sesso', 2), ('eta', 5), ('professione', 14), ('domicilio', 14)))
-        righe += f'<tr><td>{r.ruolo}{" " + str(r.ordine) if r.ordine > 1 else ""}</td>{campi}<td class="muto">{html.escape(per.testo)}</td></tr>'
+        riga = {'id': per.pk, 'ruolo': f'{r.ruolo}{" " + str(r.ordine) if r.ordine > 1 else ""}', 'testo': per.testo or ''}
+        for c, _n, w in CAMPI:
+            valore = getattr(per, c) or ''
+            riga[c] = valore
+            riga[c + '_h'] = (f'<input name="{c}_{per.pk}" value="{html.escape(valore)}" size="{w}">'
+                              + (_vocabolo(valore, e.fonte, 'cognome' if c == 'cognome' else 'nome') if c in ('cognome', 'nomi') else ''))
+        dati.append(riga)
+    # i campi sono dentro il <form>: ElTab disegna nel riquadro, che sta nel form. Lo script tiene i valori scritti
+    # quando la tabella si ridisegna (ordinamento o filtro), altrimenti tornerebbero quelli salvati.
+    tab = tabella([{'k': 'ruolo', 'n': 'Ruolo'}] + [{'k': c, 'n': n, 'h': True} for c, n, _w in CAMPI]
+                  + [{'k': 'testo', 'n': 'Testo originale', 'cls': 'muted wr'}], dati, ordina='ruolo')
+    tieni = ('<script>(function(){var v={},f=document.getElementById("ep-persone");if(!f)return;'
+             'f.addEventListener("input",function(e){if(e.target.name)v[e.target.name]=e.target.value});'
+             'new MutationObserver(function(){Object.keys(v).forEach(function(n){var i=f.querySelector("[name=\\""+n+"\\"]");'
+             'if(i&&i.value!==v[n])i.value=v[n]})}).observe(f,{childList:true,subtree:true})})();</script>')
     opt = ''.join(f'<option>{x}</option>' for x in RUOLI)
     f = e.fonte
     corpo = (
         f'<div class="riga"><h1>{e.tipo} · {e.data.strftime("%d/%m/%Y") if e.data else (e.anno or "")}</h1>'
         f'<span class="muto">{e.origine} · {html.escape(f.registro)} p.{f.pagina}{" · corretto a mano" if e.corretto_a_mano else ""}</span>'
         f'<a class="btn-s" href="{f.link}">apri l\'immagine</a> <a href="/">torna alla ricerca</a></div>' + msg +
-        '<form method="post">{% csrf_token %}<div class="box riga">'
+        '<form method="post" id="ep-persone">{% csrf_token %}<div class="box riga">'
         f'data <input name="data" value="{e.data.isoformat() if e.data else ""}" size="10" placeholder="AAAA-MM-GG">'
         f'anno <input name="anno" value="{e.anno or ""}" size="4"> foglio <input name="foglio" value="{e.foglio or ""}" size="3">'
         f'atto <input name="numero_atto" value="{e.numero_atto or ""}" size="4">'
         f'testo <input name="data_testo" value="{html.escape(e.data_testo)}" size="40"></div>'
-        '<table><tr><th>Ruolo</th><th>Cognome</th><th>Nomi</th><th>Sesso</th><th>Età</th><th>Professione</th><th>Domicilio</th><th>Testo originale</th></tr>'
-        + righe +
-        f'<tr><td><select name="nuovo_ruolo"><option value="">+ aggiungi…</option>{opt}</select></td>'
-        '<td><input name="nuovo_cognome" size="14"></td><td><input name="nuovo_nomi" size="18"></td><td colspan=5></td></tr></table>'
+        + tab +
+        f'<div class="box riga">Aggiungi una persona: <select name="nuovo_ruolo"><option value="">+ aggiungi…</option>{opt}</select>'
+        '<input name="nuovo_cognome" size="14" placeholder="cognome"><input name="nuovo_nomi" size="18" placeholder="nomi"></div>'
         f'<p class="muto">Avvisi: {html.escape(e.avvisi) or "nessuno"} · Trascrizione: {html.escape(e.trascrizione)} · Righe: {html.escape(e.righe)}</p>'
-        '<button>Salva le correzioni</button></form>')
+        '<button>Salva le correzioni</button></form>' + tieni)
     return _pagina(request, f'{e.tipo}', corpo)
 
 

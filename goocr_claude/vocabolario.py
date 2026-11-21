@@ -182,16 +182,20 @@ def vocabolario(request):
                         f'{etichetta(parola, cl) or "non classificata"}</span></h1>')
         lista = simili(parola, conta, cl, categoria)
         if lista:
-            righe_html = ''.join(
-                f'<tr><td><i>{html.escape(w)}</i> <span class="muto">{etichetta(w, cl)}</span></td>'
-                f'<td class="num">{n}</td>'
-                f'<td><form method="post" style="margin:0">{{CSRF}}'
-                f'<input type="hidden" name="azione" value="correggi"><input type="hidden" name="da" value="{html.escape(w)}">'
-                f'<input type="hidden" name="a" value="{html.escape(parola)}">'
-                f'<button>corregge in <i>{html.escape(parola)}</i></button></form></td></tr>'
-                for w, n in lista)
-            corpo_lista = ('<table><thead><tr><th>Parola simile</th><th class="num">Quante volte</th><th></th></tr></thead>'
-                           f'<tbody>{righe_html}</tbody></table>'
+            # un form per riga: l'HTML della cella va in un attributo (data-eltab-json), quindi il token csrf è scritto
+            # per esteso e non con {% csrf_token %}
+            from django.middleware.csrf import get_token
+            from .ui import tabella
+            csrf = f'<input type="hidden" name="csrfmiddlewaretoken" value="{html.escape(get_token(request))}">'
+            dati = [{'id': w, 'parola': w, 'parola_h': f'<i>{html.escape(w)}</i> <span class="muto">{html.escape(etichetta(w, cl))}</span>',
+                     'volte': str(n), 'correggi': f'corregge in {parola}',
+                     'correggi_h': (f'<form method="post" style="margin:0">{csrf}'
+                                    f'<input type="hidden" name="azione" value="correggi"><input type="hidden" name="da" value="{html.escape(w)}">'
+                                    f'<input type="hidden" name="a" value="{html.escape(parola)}">'
+                                    f'<button>corregge in <i>{html.escape(parola)}</i></button></form>')}
+                    for w, n in lista]
+            corpo_lista = (tabella([{'k': 'parola', 'n': 'Parola simile', 'h': True}, {'k': 'volte', 'n': 'Quante volte', 'cls': 'num'},
+                                    {'k': 'correggi', 'n': 'Correzione', 'h': True}], dati, ordina='volte', dir=-1) +
                            f'<p class="muto">Un click sul pulsante cambia la parola simile in <i>{html.escape(parola)}</i> '
                            'in tutte le righe di questo ambito. La versione precedente resta nella storia della riga.</p>')
         else:

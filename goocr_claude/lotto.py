@@ -263,29 +263,29 @@ def lotto(request):
     corpo = (
         '<div class="col"><div class="row wrap"><a class="btn btn-o btn-s" href="/progetti/"><span class="ms">location_city</span>Comuni</a>'
         '<span class="muted">›</span><h1>Carica un lotto di zip Antenati</h1></div>'
-        '<div class="card flat"><table><thead><tr><th>Passo</th><th>Scelta</th><th>Note</th></tr></thead><tbody>'
-        '<tr><td class="b">1. File</td><td><input type="file" id="file" accept=".zip" multiple></td>'
-        '<td class="wr muted">Scegli tutti gli zip insieme (Ctrl+A nella cartella). Il nome deve essere come quello di Antenati, '
-        'es. Sale_con_Marasino_1808_Morti_pag1-43.zip: da lì vengono comune, anni, tipo e indice.</td></tr>'
-        f'<tr><td class="b">2. Comune</td><td><select id="prog">{progetti}</select> <input id="prog-n" placeholder="nome del nuovo comune" style="display:none"></td>'
-        '<td class="wr muted">«＋ nuovo comune…» in fondo all\'elenco per crearne uno. Scrivilo come vuoi vederlo in archivio, es. Sale Marasino.</td></tr>'
-        f'<tr><td class="b">3. Modello</td><td><select id="mod">{modelli}</select></td><td class="wr muted">Per la trascrizione dopo la segmentazione (solo righe).</td></tr>'
-        '<tr><td class="b">4. Opzioni</td><td><label><input type="checkbox" id="ind"> solo gli indici</label> · registri in segmentazione insieme '
-        '<input id="fin" value="0" size="2" style="width:48px"><br><label><input type="checkbox" id="str"> togli le strisce della pagina accanto dopo la segmentazione</label></td>'
-        '<td class="wr muted">0 = tutti insieme (li mette tutti in coda, li vedi in Lavori in corso). Gli indici vengono comunque fatti per primi. '
-        'La pulizia delle strisce resta accesa per il comune (la spegni in Comuni).</td></tr>'
-        '<tr><td class="b">5. Carica</td><td><button class="btn btn-f" id="vai"><span class="ms">upload</span>Carica gli zip sul server</button> '
-        '<button class="btn btn-o btn-s" id="svuota">Svuota la cartella</button></td>'
-        '<td class="wr muted">Solo il trasferimento dal PC al server (si vede nella colonna Caricamento). Non avvia niente.</td></tr>'
-        '<tr><td class="b">6. Avvia</td><td><button class="btn btn-f" id="riprendi"><span class="ms">play_arrow</span>Avvia</button> <span id="coda" class="small muted"></span></td>'
-        '<td class="wr muted">Fase 1: crea tutti i registri e carica le pagine; ogni zip importato per intero viene cancellato. '
-        'Fase 2: segmentazione e poi trascrizione. Se si ferma, «Avvia» riprende da dove era (anche senza zip).</td></tr>'
-        '<tr><td class="b">7. Recupera</td><td><button class="btn btn-f" id="recupera"><span class="ms">auto_fix_high</span>Segmenta e trascrivi quello che manca</button> '
-        '<label class="small"><input type="checkbox" id="solocom"> solo il comune del passo 2</label></td>'
-        '<td class="wr muted">Non serve nessuno zip: guarda i documenti già sul server e segmenta e trascrive (modello del passo 3) '
-        'le pagine mai segmentate o mai trascritte, indici per primi. Le pagine già fatte o in corso non si toccano.</td></tr>'
-        '<tr><td></td><td colspan="2" id="msg" class="wr"></td></tr>'
-        '</tbody></table></div>'
+        '<div class="card flat" style="display:grid;grid-template-columns:max-content max-content 1fr;gap:8px 14px;align-items:center;padding:10px 12px">'
+        '<div class="b">1. File</div><div><input type="file" id="file" accept=".zip" multiple></div>'
+        '<div class="wr muted small">Scegli tutti gli zip insieme (Ctrl+A nella cartella). Il nome deve essere come quello di Antenati, '
+        'es. Sale_con_Marasino_1808_Morti_pag1-43.zip: da lì vengono comune, anni, tipo e indice.</div>'
+        f'<div class="b">2. Comune</div><div><select id="prog">{progetti}</select> <input id="prog-n" placeholder="nome del nuovo comune" style="display:none"></div>'
+        '<div class="wr muted small">«＋ nuovo comune…» in fondo all\'elenco per crearne uno. Scrivilo come vuoi vederlo in archivio, es. Sale Marasino.</div>'
+        f'<div class="b">3. Modello</div><div><select id="mod">{modelli}</select></div><div class="wr muted small">Per la trascrizione dopo la segmentazione (solo righe).</div>'
+        '<div class="b">4. Opzioni</div><div><label><input type="checkbox" id="ind"> solo gli indici</label> · registri in segmentazione insieme '
+        '<input id="fin" value="0" size="2" style="width:48px"><br><label><input type="checkbox" id="str"> togli le strisce della pagina accanto dopo la segmentazione</label></div>'
+        '<div class="wr muted small">0 = tutti insieme (li mette tutti in coda, li vedi in Lavori in corso). Gli indici vengono comunque fatti per primi. '
+        'La pulizia delle strisce resta accesa per il comune (la spegni in Comuni).</div>'
+        '<div class="b">5. Carica</div><div><button class="btn btn-f" id="vai"><span class="ms">upload</span>Carica gli zip sul server</button> '
+        '<button class="btn btn-o btn-s" id="svuota">Svuota la cartella</button></div>'
+        '<div class="wr muted small">Solo il trasferimento dal PC al server (si vede nella colonna Caricamento). Non avvia niente.</div>'
+        '<div class="b">6. Avvia</div><div><button class="btn btn-f" id="riprendi"><span class="ms">play_arrow</span>Avvia</button> <span id="coda" class="small muted"></span></div>'
+        '<div class="wr muted small">Fase 1: crea tutti i registri e carica le pagine; ogni zip importato per intero viene cancellato. '
+        'Fase 2: segmentazione e poi trascrizione. Se si ferma, «Avvia» riprende da dove era (anche senza zip).</div>'
+        '<div class="b">7. Recupera</div><div><button class="btn btn-f" id="recupera"><span class="ms">auto_fix_high</span>Segmenta e trascrivi quello che manca</button> '
+        '<label class="small"><input type="checkbox" id="solocom"> solo il comune del passo 2</label></div>'
+        '<div class="wr muted small">Non serve nessuno zip: guarda i documenti già sul server e segmenta e trascrive (modello del passo 3) '
+        'le pagine mai segmentate o mai trascritte, indici per primi. Le pagine già fatte o in corso non si toccano.</div>'
+        '<div></div><div id="msg" class="wr" style="grid-column:2 / 4"></div>'
+        '</div>'
         '<div class="row wrap small"><b>Zip sul server</b><span id="conta"></span></div><div class="card flat" id="tab"></div>'
         '<div class="row wrap small"><b>Registro del lavoro</b><span class="muted" id="att"></span></div>'
         '<div class="card flat" id="log" style="max-height:45vh;overflow:auto"></div></div>')
@@ -293,6 +293,8 @@ def lotto(request):
 var PEZZO=%PEZZO%,E=ELP.esc,msg=document.getElementById('msg');
 var COLS=[{k:'file',n:'File'},{k:'mb',n:'MB',cls:'num'},{k:'registro',n:'Registro'},{k:'comune',n:'Comune'},{k:'tipo',n:'Tipo'},{k:'anni',n:'Anni'},{k:'pagine',n:'Pagine',cls:'num'},{k:'caricato',n:'Caricamento',cls:'num'}];
 var tab=new ElTab(document.getElementById('tab'),{cols:COLS,ordina:'file',conta:document.getElementById('conta'),clic:function(){}}),prog={};
+/* registro del lavoro: righe nell'ordine del file (colonna #), tutte disegnate (sono al massimo 200) */
+var logTab=new ElTab(document.getElementById('log'),{cols:[{k:'n',n:'#',cls:'num muted'},{k:'ora',n:'Ora'},{k:'messaggio',n:'Messaggio',cls:'wr'}],ordina:'n',blocco:1000,clic:function(){}});
 var selP=document.getElementById('prog'),nuovoP=document.getElementById('prog-n');
 try{var u=localStorage.getItem('elp_lotto_prog');if(u&&[].some.call(selP.options,function(o){return o.value===u}))selP.value=u}catch(e){}
 function vediP(){nuovoP.style.display=selP.value===''?'':'none';if(selP.value==='')nuovoP.focus()}selP.onchange=function(){vediP();try{localStorage.setItem('elp_lotto_prog',selP.value)}catch(e){}};vediP();
@@ -304,8 +306,8 @@ function stato(){fetch('/lotto/stato.json',{credentials:'same-origin'}).then(fun
  var l=document.getElementById('log'),giu=l.scrollTop+l.clientHeight>=l.scrollHeight-20;
  var err=!d.attivo&&d.log.length&&/Error|Traceback/.test(d.log.slice(-3).join(' '));
  document.getElementById('att').textContent=d.attivo?'· in corso (si aggiorna ogni 5 secondi)':err?'· FERMO PER ERRORE: vedi le ultime righe':'· fermo';
- l.innerHTML='<table><thead><tr><th>Ora</th><th>Messaggio</th></tr></thead><tbody>'+d.log.map(function(r){var m=r.match(/^\[(\d\d:\d\d:\d\d)\] (.*)$/);
-  return '<tr><td>'+(m?m[1]:'')+'</td><td class="wr">'+E(m?m[2]:r)+'</td></tr>'}).join('')+'</tbody></table>';if(giu||!l.dataset.v){l.scrollTop=l.scrollHeight;l.dataset.v=1}})}
+ logTab.dati(d.log.map(function(r,i){var m=r.match(/^\[(\d\d:\d\d:\d\d)\] (.*)$/);return {id:i,n:i+1,ora:m?m[1]:'',messaggio:m?m[2]:r}}));
+ if(giu||!l.dataset.v){l.scrollTop=l.scrollHeight;l.dataset.v=1}})}
 function invia(f){return new Promise(function(ok,ko){var off=0;
  function giro(){var p=f.slice(off,off+PEZZO);fetch('/lotto/carica.json?nome='+encodeURIComponent(f.name)+'&offset='+off,{method:'POST',credentials:'same-origin',
   headers:{'X-CSRFToken':ELP.csrf(),'Content-Type':'application/octet-stream'},body:p}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(function(){
