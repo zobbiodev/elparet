@@ -1,6 +1,8 @@
 from django.urls import path
 
 from . import concorrenza, macchina, antenati_catalogo, antenati_scarico, antenati_verifica, addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
+from . import mani
+from . import sfoglia
 from . import autopilota as autopilota_vista
 
 def views_macchina(request):
@@ -16,6 +18,7 @@ urlpatterns = [
     path('cruscotto.json', cruscotto.cruscotto_json, name='goocr-cruscotto'),
     path('macchina/storia.json', macchina.storia_json, name='goocr-macchina-storia'),
     path('macchina/cambi.json', macchina.cambi_json, name='goocr-macchina-cambi'),
+    path('fase/tra/sfoglia/', sfoglia.sfoglia, name='goocr-fase-tra-sfoglia'),
     path('fase/<str:chiave>/', fase.pagina, name='goocr-fase'),
     path('fase/<str:chiave>/registri.json', fase.registri_json, name='goocr-fase-registri'),
     path('fase/<str:chiave>/righe.json', fase.righe_json, name='goocr-fase-righe'),
@@ -23,6 +26,9 @@ urlpatterns = [
     path('tempi.json', tempi_fasi.tempi, name='goocr-tempi'),
     path('segmentazioni.json', segmentazioni.segmentazioni, name='goocr-segmentazioni'),
     path('autopilota.json', autopilota_vista.autopilota_json, name='goocr-autopilota'),
+    path('mani/', mani.pagina, name='goocr-mani'),
+    path('mani/etichette.json', mani.etichette, name='goocr-mani-etichette'),
+    path('mani/striscia/<int:lid>.png', mani.striscia, name='goocr-mani-striscia'),
     path('prova/', prova_onnx.pagina, name='goocr-prova'),
     path('prova/modello.onnx', prova_onnx.modello, name='goocr-prova-modello'),
     path('prova-riga/', prova_onnx.pagina_riga, name='goocr-prova-riga'),
@@ -42,6 +48,7 @@ urlpatterns = [
     path('vocabolario.json', vocabolario.dati, name='goocr-vocabolario-dati'),
     path('pagina/<int:part_pk>/', editor.pagina, name='goocr-pagina'),
     path('pagina/<int:part_pk>/immagine.jpg', editor.pagina_immagine, name='goocr-pagina-immagine'),
+    path('pagina/<int:part_pk>/ritaglio.json', editor.ritaglio, name='goocr-pagina-ritaglio'),
     path('albero/', genealogia.genealogia, name='goocr-albero'),
     path('albero/svg-pan-zoom.js', genealogia.libreria, name='goocr-albero-libreria'),
     path('riavvio/', riavvio.riavvio, name='goocr-riavvio'),

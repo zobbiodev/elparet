@@ -129,7 +129,7 @@ def pagina(request, part_pk):
         + msg +
         '<form method="post" id="pag">{% csrf_token %}'
         '<div style="display:grid;grid-template-columns:minmax(260px,1fr) minmax(360px,1.2fr);gap:14px;align-items:start">'
-        f'<div style="position:sticky;top:8px"><img src="/goocr/claude/pagina/{part.pk}/immagine.jpg" alt="pagina" style="width:100%;border:1px solid var(--ln)"></div>'
+        f'<div style="position:sticky;top:8px"><div id="rit-box" style="position:relative;display:inline-block;width:100%;user-select:none"><img id="rit-img" src="/goocr/claude/pagina/{part.pk}/immagine.jpg" alt="pagina" draggable="false" style="width:100%;border:1px solid var(--ln);display:block"><div id="rit-rett" style="display:none;position:absolute;border:2px dashed #e53935;background:rgba(229,57,53,.12);pointer-events:none"></div></div>__RITAG__</div>'
         '<div><div class="small muted" style="margin-bottom:4px">Righe: il testo modificato va nella lettura manuale</div>'
         + tabella([{'k': 'n', 'n': 'N.', 'cls': 'num muted'}, {'k': 'testo', 'n': 'Testo', 'h': True},
                    {'k': 'fonte', 'n': 'Lettura', 'cls': 'muted'}], dati_righe, ordina='n', blocco=100000)
@@ -141,7 +141,46 @@ def pagina(request, part_pk):
                     {'k': 'persone', 'n': 'Persone', 'cls': 'wr'}], dati_eventi, ordina='data')
            if dati_eventi else '<p class="muto">Nessun evento estratto da questa pagina.</p>')
     )
-    return _pagina(request, 'Pagina', corpo)
+    from .ui import guscio
+    from django.middleware.csrf import get_token
+    corpo = corpo.replace('{% csrf_token %}', f'<input type="hidden" name="csrfmiddlewaretoken" value="{get_token(request)}">')
+    corpo = corpo.replace('__RITAG__', _RITAGLIO_HTML.replace('__PK__', str(part.pk))) + _JS_STRISCIA
+    return guscio(request, 'Pagina ' + part.document.name, 'tra', corpo)
+
+
+_RITAGLIO_HTML = """
+<div class="card flat" style="padding:8px 12px;margin-top:10px">
+<b>Ritaglio della pagina</b> <span class="small muted">Trascina sull'immagine il riquadro buono (senza giornale, senza bordi). Dopo la segmentazione, con l'opzione «Ritagli» del comune accesa, le righe fuori dal riquadro vengono tolte.</span>
+<div class="row wrap" style="gap:8px;margin-top:6px">
+<button type="button" id="rit-salva" class="btn btn-f btn-s">Salva il ritaglio</button>
+<button type="button" id="rit-togli" class="btn btn-o btn-s">Togli il riquadro</button>
+<span class="small muted" id="rit-msg"></span>
+</div></div>
+<script>window.addEventListener("load",function(){
+var box=document.getElementById("rit-box"),img=document.getElementById("rit-img"),rett=document.getElementById("rit-rett"),msg=document.getElementById("rit-msg");
+var a=null,b=null,pk="__PK__",fine=null;
+function punto(e){var r=img.getBoundingClientRect();return {x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}}
+function disegna(){if(!a||!b)return;var r=img.getBoundingClientRect();rett.style.display="block";
+rett.style.left=(Math.min(a.x,b.x)*100)+"%";rett.style.top=(Math.min(a.y,b.y)*100)+"%";
+rett.style.width=(Math.abs(a.x-b.x)*100)+"%";rett.style.height=(Math.abs(a.y-b.y)*100)+"%"}
+img.addEventListener("mousedown",function(e){a=punto(e);b=a;fine=null;disegna();e.preventDefault()});
+document.addEventListener("mousemove",function(e){if(a&&!fine){b=punto(e);disegna()}});
+document.addEventListener("mouseup",function(e){if(a&&!fine){b=punto(e);fine=true;disegna();msg.textContent="Riquadro pronto: premi Salva."}});
+document.getElementById("rit-togli").onclick=function(){a=b=null;fine=null;rett.style.display="none";msg.textContent="Riquadro tolto (il salvataggio lo tiene spento)."};
+document.getElementById("rit-salva").onclick=function(){if(!a||!b){msg.textContent="Trascina prima un riquadro.";return}
+var x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),y0=Math.min(a.y,b.y),y1=Math.max(a.y,b.y);
+if(x1-x0<0.02||y1-y0<0.02){msg.textContent="Riquadro troppo piccolo.";return}
+fetch("/goocr/claude/pagina/"+pk+"/ritaglio.json",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","X-CSRFToken":ELP.csrf()},body:JSON.stringify({x0:x0,y0:y0,x1:x1,y1:y1})})
+.then(function(r){return r.json()}).then(function(x){msg.textContent=x.messaggio||"salvato"}).catch(function(e){msg.textContent="Errore: "+e})}
+});</script>
+"""
+
+_JS_STRISCIA = """<div id="ed-striscia" style="display:none;position:fixed;z-index:999;pointer-events:none;background:#fff;border:1px solid #bbb;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,.3);padding:4px"><img id="ed-striscia-img" style="display:block;max-width:min(900px,80vw);max-height:200px"></div>
+<script>window.addEventListener("load",function(){var box=document.getElementById("ed-striscia"),img=document.getElementById("ed-striscia-img"),last="";
+document.addEventListener("mouseover",function(e){var t=e.target.closest&&e.target.closest("textarea[data-riga]");if(!t){box.style.display="none";return}
+var l=t.dataset.riga;if(l!==last){last=l;img.src="/goocr/claude/mani/striscia/"+l+".png"}box.style.display="block"});
+document.addEventListener("mousemove",function(e){box.style.left=Math.min(e.clientX+16,window.innerWidth-420)+"px";box.style.top=Math.min(e.clientY+16,window.innerHeight-230)+"px"});});</script>
+"""
 
 
 def _documenti(user):
@@ -171,3 +210,21 @@ def conteggi_comuni(user):
     trascr = per_comune([pk for pk, _ in tid_tr])
     corr = per_comune(tid_corr)
     return {c: {'segmentate': seg[c], 'trascritte': trascr.get(c, 0), 'corrette': corr.get(c, 0)} for c in set(comune_di.values())}
+
+
+@login_required
+def ritaglio(request, part_pk):
+    """Salva il riquadro di ritaglio (frazioni 0-1 dell'immagine) per la pagina. POST {x0,y0,x1,y1}."""
+    import json
+    from django.http import JsonResponse
+    from .ritagli import salva_riquadro
+    part = _parte(request.user, part_pk)
+    try:
+        d = json.loads(request.body or b'{}')
+        x0, y0, x1, y1 = (float(d[k]) for k in ('x0', 'y0', 'x1', 'y1'))
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'messaggio': 'Dati del riquadro non validi.'}, status=400)
+    with Image.open(part.image.file.name) as im:
+        w, h = im.size
+    salva_riquadro(part, round(x0 * w), round(y0 * h), round(x1 * w), round(y1 * h))
+    return JsonResponse({'messaggio': 'Ritaglio salvato. Si applica alla prossima segmentazione con l\'opzione Ritagli accesa.'})

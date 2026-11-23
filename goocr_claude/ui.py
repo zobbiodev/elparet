@@ -427,8 +427,9 @@ LATERALE_CSS = r"""
 .appbar{position:sticky;top:0;z-index:30}
 /* schede della barra: partono dal bordo destro del menu (--sw) e arrivano al fondo della barra, come linguette del foglio */
 .barra-sub{position:absolute;top:0;bottom:0;left:var(--sw,212px);display:flex;align-items:stretch;gap:4px;padding-top:6px;transition:left .15s}
-.barra-sub .btn{display:flex;align-items:center;border:0;margin:0;height:100%;padding:0 16px;border-radius:10px 10px 0 0;background:var(--bg2);color:var(--bar);font:500 13px Roboto,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
-.barra-sub .btn.btn-f{background:var(--bg);font-weight:700;color:#5f6368!important}   /* scheda selezionata: testo grigio sul fondo chiaro (.btn-f altrove è bianco) */
+.barra-sub .btn{display:flex;align-items:center;border:0;margin:0;height:100%;padding:0 16px;border-radius:10px 10px 0 0;background:var(--bg2);color:var(--bar);font:400 13px Roboto,system-ui,sans-serif;cursor:pointer;text-decoration:none;white-space:nowrap}
+.barra-sub .btn.btn-f{background:var(--bg);font-weight:700;color:#5f6368!important}
+.barra-sub .btn.btn-o{font-weight:400}   /* scheda selezionata: testo grigio sul fondo chiaro (.btn-f altrove è bianco) */
 .barra-sub .btn.btn-o{background:var(--bg2)}
 .barra-sub .ms{font-size:17px;margin-right:6px}
 .shell{display:flex;flex:1 0 auto;min-height:calc(100vh - var(--barh))}

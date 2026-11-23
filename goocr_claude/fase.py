@@ -69,6 +69,8 @@ URL_DIRETTE = {'arch': '/', 'albero': '/goocr/claude/albero/', 'interesse': '/in
 # pagine operative esistenti di ogni fase (dove si avvia il lavoro): bottoni nella pagina di fase
 STRUMENTI = {'scarico': [('Catalogo e raccolta da Antenati', '/goocr/claude/antenati/')],
              'ind': [('Titoli di chi firma: approva i candidati', '/titoli/')],
+             'tra': [('Sfoglia le pagine', '/goocr/claude/fase/tra/sfoglia/')],
+             'scrit': [('Etichetta il campione', '/goocr/claude/mani/')],
              'carico': [('Carica uno zip', '/goocr/claude/upload/')],
              'corr': [('Correzione a mano', '/goocr/claude/verifica/')],
              'camp': [('Campagne', '/goocr/claude/campagna/'), ('Nuova campagna', '/goocr/claude/campagna/nuova/')],
