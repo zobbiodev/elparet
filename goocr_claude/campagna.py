@@ -74,7 +74,7 @@ CONTESTO_NAPOLEONICO = """## Contesto storico del registro
 CONTESTO_PARROCCHIALE = """## Contesto storico del registro
 - Registro parrocchiale (non di stato civile), scritto a mano dal parroco o arciprete senza modulo stampato. Lingua italiana, a volte latina.
 - Battesimi: a sinistra, sul margine, il nome del battezzato (striscia breve a sé); a destra l'atto: "Dì 3 Gen.o 1747 ... figlia di ... e di ... S.a L.a Moglie nata ... è stata batezzata da me ... Arcip.te ... Il Compadre ...". Date spesso abbreviate: "d.o" (detto), "hieri", "questa matina".
-- Leggi dal manoscritto il nome dell'arciprete e degli altri: non presumerlo.
+- «Arcip.te» (o «Arciprete») è il titolo del parroco. Dopo il titolo la formula più comune è «sud.o» (suddetto), spesso seguita da «Il Compadre»: «Arcip.te sud.o Il Compadre». Il nome del parroco di solito non è scritto: non inventarlo e non presumerlo. Se il nome è scritto, leggilo dal manoscritto lettera per lettera; se è incerto, usa [?].
 - Area: comuni del sebino bresciano intorno al lago d'Iseo; frazioni e contrade citate per nome."""
 
 NOTA_CONTESTO = ("\n- Nomi di luogo e cognomi della zona: usali per sciogliere le letture incerte, ma non forzarli. Se una lettura non "
@@ -294,12 +294,12 @@ def _stato_lotto(lotto):
     return min(fatte, tot), tot
 
 
-def importa_globale(user, testo, rif_nome=None, salva=True):
+def importa_globale(user, testo, rif_nome=None, salva=True, filtra=False):
     """{"oracolo": "<modello>", "righe": {"<id riga>": "testo"}} su righe di qualsiasi documento accessibile.
     Ogni riga passa dal filtro (filtro_oracolo): entrano solo le letture allineate con la trascrizione di riferimento.
     Ritorna (salvate, id mancanti, fonte, scartate {pk: (motivo, testo, riferimento)}). salva=False: solo la prova del filtro."""
     from core.models import Line, LineTranscription, Transcription
-    from .filtro_oracolo import filtra
+    from .filtro_oracolo import filtra as filtra_oracolo
     dati = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
     righe = dati['righe']
     fonte = fonte_oracolo(dati)
@@ -308,7 +308,9 @@ def importa_globale(user, testo, rif_nome=None, salva=True):
     linee = {l.pk: l for l in Line.objects.filter(pk__in=[int(k) for k in righe], document_part__document__in=docs)
              .select_related('document_part__document')}
     mancanti = [k for k in righe if int(k) not in linee]
-    accettate, scartate = filtra({int(k): v for k, v in righe.items() if int(k) in linee}, linee, rif_nome)
+    accettate, scartate = ({int(k): v for k, v in righe.items() if int(k) in linee}, {})
+    if filtra:
+        accettate, scartate = filtra_oracolo({int(k): v for k, v in righe.items() if int(k) in linee}, linee, rif_nome)
     if not salva:
         return len(accettate), mancanti, fonte, scartate
     for k, contenuto in accettate.items():
@@ -511,7 +513,8 @@ def campagna(request, cid):
     scart = ''      # tabella delle righe scartate: va nel contesto del template, non nel sorgente (graffe nei testi)
     if request.method == 'POST':
         try:
-            n, mancanti, fonte, scartate = importa_globale(request.user, request.POST.get('risposta', ''), c['trascrizione'])
+            n, mancanti, fonte, scartate = importa_globale(request.user, request.POST.get('risposta', ''), c['trascrizione'],
+                                                           filtra=request.POST.get('filtro') == '1')
             msg = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}" ({html.escape(fonte)}).'
             if mancanti:
                 msg += f' {len(mancanti)} id non trovati o non accessibili: {", ".join(mancanti[:10])}'
@@ -553,7 +556,7 @@ def campagna(request, cid):
                  '<div class="box"><b>2. Lotti</b>: scarica un lotto e allegalo in una <b>chat nuova</b> insieme al prompt (il prompt è anche nello zip, PROMPT.txt). Una chat per lotto: nelle chat lunghe Oracolo perde l\'allineamento delle righe.'
                  '{{ tab_lotti|safe }}</div>'
                  '<div class="box"><b>3. Incolla qui la risposta di Oracolo</b> (di qualsiasi lotto, anche un blocco alla volta). Entrano solo le righe allineate con la trascrizione del modello; le altre sono elencate come scartate.'
-                 '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><button>Importa</button></form></div>'
+                 '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><label class="small"><input type="checkbox" name="filtro" value="1"> applica il filtro di allineamento (spento: importa tutte le righe)</label><button>Importa</button></form></div>'
                  '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
     return HttpResponse(t.render(RequestContext(request, {'top': _elenco(request.user, cid), 'scart': scart, 'tab_lotti': tab_lotti, 'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
                                                           'prompt': PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else '')})))

@@ -101,6 +101,21 @@ def conta_titoli(testi, voc):
     return +conto
 
 
+def _migliori(part):
+    """Una lettura per riga (la migliore: Manuale > Claude > Kraken più recente), in ordine di riga:
+    [(line_id, testo, confidenza)]. Come nel trascritto e nell'indice."""
+    from core.models import LineTranscription
+    from .trascritto import _chiave
+    migliore = {}
+    for lid, nome, quando, testo, conf in (LineTranscription.objects.filter(line__document_part=part).exclude(content='')
+                                           .values_list('line_id', 'transcription__name', 'version_updated_at', 'content', 'avg_confidence')):
+        k = _chiave(nome, quando)
+        if lid not in migliore or k > migliore[lid][0]:
+            migliore[lid] = (k, testo, conf)
+    ordine = list(LineTranscription.objects.filter(line__document_part=part).order_by('line__order').values_list('line_id', flat=True).distinct())
+    return [(lid, migliore[lid][1], migliore[lid][2]) for lid in ordine if lid in migliore]
+
+
 def registra_pagina(part):
     """Chiamata dall'indicizzazione per ogni pagina. Legge il testo come un flusso (righe unite nell'ordine di lettura),
     più l'inizio della pagina successiva, così una frase spezzata o un nome nella pagina dopo non si perdono. Conta
@@ -110,8 +125,7 @@ def registra_pagina(part):
     from core.models import DocumentPart, LineTranscription
     from .models import TitoloFirma
     voc = vocabolario()
-    righe = list(LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=part)
-                 .exclude(content='').order_by('line__order').values_list('line_id', 'content', 'avg_confidence'))
+    righe = _migliori(part)
     if not righe:
         return
     registro = part.document.name
@@ -125,8 +139,7 @@ def registra_pagina(part):
     succ = DocumentPart.objects.filter(document=part.document, order=part.order + 1).first()
     coda_righe = []
     if succ is not None:
-        coda_righe = list(LineTranscription.objects.filter(transcription__name__icontains='Claude', line__document_part=succ)
-                          .exclude(content='').order_by('line__order').values_list('line_id', 'content', 'avg_confidence')[:3])
+        coda_righe = _migliori(succ)[:3]
     for riga_id, t, conf in coda_righe:
         mappa.append((pos, pos + len(t), riga_id, t, conf))
         testo += t + ' '

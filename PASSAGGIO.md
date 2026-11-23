@@ -547,3 +547,11 @@ né sull'host.
 - Tabelle a ElTab (21/11): convertite tutte le tabelle a mano (campagna, views, tabella, addestra, editor, pagine, fase/pannello, archivio, lotto, vocabolario, caricamento, concorrenza, revisioni, stato/pannello eScriptorium). I moduli di impaginazione (creazione campagna, nuovo addestramento, passi del lotto, pannello GEDCOM, dati estratti in modifica) sono diventati griglie CSS. `ui.tabella` accetta colonne `h: True` (HTML in `k + '_h'`, testo in `k` per ordinare e filtrare). Restano a mano solo il menù utente (ui.py, impaginazione) e la legenda del logo (logo_dati.py: il passaggio del mouse sulle righe accende le zone del disegno). Provate 23 pagine dal server (tutte 200, JSON valido); la parte nel browser non è stata provata. Limite noto: nelle tabelle con campi modificabili (scheda evento) le righe nascoste da un filtro non vengono inviate al salvataggio.
 - Browser locale: Playwright + Chromium in `~/.venvs/shot` (cookie di sessione Django dell'utente 1). Controllate 16 pagine: corretto l'errore JS di Impostazioni (la tabella «Fasi: dispositivo e tempi» non si disegnava). Nell'editor di eScriptorium resta un errore in `main.js` (`joinDocumentRoom`), codice di eScriptorium.
 - Linguetta selezionata della barra: testo grigio (prima bianco su fondo chiaro).
+## Stato 23/11 (sera)
+- Campagna per periodo 60e2c917 (10 pagine, 10 zip) importata; modelli per periodo da SaleMarasino-v2 (pk 4): Periodo-Guerini-da-v2 (pk 91), Periodo-Brevoci-da-v2 (pk 92). Accuratezze di addestramento: 53% e 88,6% (dai log, a mano). Gli altri modelli restano a 0: nei log non ci sono più i dati.
+- Correzione: l'accuratezza di addestramento ora viene salvata (apps/core/tasks.py, due righe). Nei container è applicata a mano; l'immagine va ricostruita quando serve (la build dura più di 25 minuti).
+- Trascrizione Brevoci (76-154) fatta con pk 92; indicizzazione accodata nella coda low-priority, non ancora eseguita.
+- Coda live: circa 9.700 lavori vecchi del modello 90 in attesa, non cancellati.
+- Editor di pagina: menu di elParet, strumento di ritaglio (riquadro salvato per pagina), striscia al passaggio del mouse.
+- Scheda Sfoglia: striscia al passaggio del mouse sulle righe.
+- Import campagne: filtro di allineamento disattivato di default (interruttore nella pagina della campagna).

@@ -502,6 +502,7 @@ def segtrain_(qs, partition, topline, load, model, model_dir, user=None, room_pk
             convert_models(paths, dest)
             switch_model_file(model, '.safetensors')
             model.training_accuracy = best_score_val
+            model.save(update_fields=['training_accuracy'])
         except FileNotFoundError:
             logger.info(f'Model {os.path.split(model.file.path)[0]} did not improve.')
             if user:
@@ -919,8 +920,7 @@ def train_(qs, document=None, transcription=None, model=None, user=None, collect
         convert_models([best_path], dest)
         switch_model_file(model, '.safetensors')
         model.training_accuracy = best_score_val
-
-
+        model.save(update_fields=['training_accuracy'])
 @shared_task(autoretry_for=(MemoryError,), default_retry_delay=60 * 60)
 def train(transcription_pk=None, model_pk=None, task_group_pk=None,
           part_pks=None, user_pk=None, **kwargs):
