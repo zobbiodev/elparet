@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import concorrenza, macchina, antenati_catalogo, antenati_scarico, antenati_verifica, addestra, campagna, cruscotto, fase, lavora_browser, prova_onnx, tempi as tempi_fasi, caricamento, editor, genealogia, gpu, lavori_comuni, revisioni, riavvio, segmentazioni, storico, stato, tabella, views, vocabolario, verifica, attivita
+from . import cognomi
 from . import mani
 from . import sfoglia
 from . import autopilota as autopilota_vista
@@ -27,6 +28,8 @@ urlpatterns = [
     path('segmentazioni.json', segmentazioni.segmentazioni, name='goocr-segmentazioni'),
     path('autopilota.json', autopilota_vista.autopilota_json, name='goocr-autopilota'),
     path('mani/', mani.pagina, name='goocr-mani'),
+    path('cognomi/<int:part_pk>/', cognomi.pagina, name='goocr-cognomi'),
+    path('cognomi/<int:lid>/conferma.json', cognomi.conferma, name='goocr-cognomi-conferma'),
     path('mani/etichette.json', mani.etichette, name='goocr-mani-etichette'),
     path('mani/striscia/<int:lid>.png', mani.striscia, name='goocr-mani-striscia'),
     path('prova/', prova_onnx.pagina, name='goocr-prova'),
