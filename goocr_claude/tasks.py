@@ -23,6 +23,9 @@ def riprendi_sospesi():
 @shared_task(name='goocr_claude.priorita')
 def trascrizione_prioritaria():
     from .priorita import accoda, riordina
+    from .segmentazioni import in_pausa
+    if in_pausa():           # calcoli sospesi dal pulsante: non accoda nulla
+        return 'sospeso'
     try:
         riordina()
         return accoda()
