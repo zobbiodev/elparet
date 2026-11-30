@@ -353,6 +353,12 @@ class PannelloMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
+        # modalità legacy: la dashboard di eScriptorium non è disponibile; il documento si apre nella pagina di elParet
+        import re as _re
+        m_doc = _re.match(r'^/document/(\d+)/?$', request.path)
+        if m_doc and getattr(request, 'user', None) and request.user.is_authenticated and getattr(request.user, 'legacy_mode', False):
+            from django.shortcuts import redirect
+            return redirect(f'/goocr/claude/{m_doc.group(1)}/')
         response = self.get_response(request)
         try:
             if ('text/html' in response.get('Content-Type', '') and not getattr(response, 'streaming', False)
