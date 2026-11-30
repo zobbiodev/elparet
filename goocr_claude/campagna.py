@@ -103,6 +103,38 @@ def contesto_registro(doc):
     return testo
 
 
+def _storico_token(user, cid, testo, n):
+    """Storico dei token per ogni import: se la risposta dichiara il consumo («token») lo registra con la data."""
+    import json as _j
+    try:
+        dati = _j.loads(testo[testo.index('{'):testo.rindex('}') + 1])
+    except ValueError:
+        return
+    tok = dati.get('token')
+    if not isinstance(tok, dict):
+        return
+    tutte = _campagne(user)
+    for c in tutte:
+        if c['id'] == cid:
+            c.setdefault('token', []).append({'quando': time.strftime('%d/%m %H:%M'), 'modello': str(dati.get('oracolo', '')),
+                                              'righe': n, 'input': tok.get('input_stimati', 0), 'output': tok.get('output_stimati', 0),
+                                              'nota': str(tok.get('nota', ''))[:120]})
+    _salva(user, tutte)
+
+
+def _tabella_token(c):
+    righe = c.get('token') or []
+    if not righe:
+        return '<p class="muto">Nessun consumo registrato.</p>'
+    corpo = ''.join(f'<tr><td>{html.escape(r["quando"])}</td><td>{html.escape(r["modello"])}</td><td>{r["righe"]}</td>'
+                    f'<td>{r["input"]:,}</td><td>{r["output"]:,}</td><td>{r["input"] + r["output"]:,}</td>'
+                    f'<td>{html.escape(r["nota"])}</td></tr>' for r in righe)
+    tot = sum(r['input'] + r['output'] for r in righe)
+    return ('<table><tr><th>Quando</th><th>Modello</th><th>Righe</th><th>Token input</th><th>Token output</th>'
+            '<th>Totale</th><th>Nota</th></tr>' + corpo + f'<tr><td colspan="5"><b>Totale campagna</b></td><td><b>{tot:,}</b></td><td></td></tr></table>'
+            '<p class="small muted">Stime dichiarate da chi ha scritto la risposta: non sono misure del provider.</p>')
+
+
 def _chiave(user):
     return f'goocr:campagne:{user.pk}'
 
@@ -515,6 +547,7 @@ def campagna(request, cid):
         try:
             n, mancanti, fonte, scartate = importa_globale(request.user, request.POST.get('risposta', ''), c['trascrizione'],
                                                            filtra=request.POST.get('filtro') == '1')
+            _storico_token(request.user, cid, request.POST.get('risposta', ''), n)
             msg = f'<p class="ok">Importate {n} righe nella trascrizione "{TRASCRIZIONE}" ({html.escape(fonte)}).'
             if mancanti:
                 msg += f' {len(mancanti)} id non trovati o non accessibili: {", ".join(mancanti[:10])}'
@@ -555,11 +588,12 @@ def campagna(request, cid):
                  '<pre id="pr">{{ prompt }}</pre></div>'
                  '<div class="box"><b>2. Lotti</b>: scarica un lotto e allegalo in una <b>chat nuova</b> insieme al prompt (il prompt è anche nello zip, PROMPT.txt). Una chat per lotto: nelle chat lunghe Oracolo perde l\'allineamento delle righe.'
                  '{{ tab_lotti|safe }}</div>'
+                 '<div class="box"><b>Token (storico)</b>{{ token_html|safe }}</div>'
                  '<div class="box"><b>3. Incolla qui la risposta di Oracolo</b> (di qualsiasi lotto, anche un blocco alla volta). Entrano solo le righe allineate con la trascrizione del modello; le altre sono elencate come scartate.'
                  '<form method="post">{% csrf_token %}<textarea name="risposta"></textarea><label class="small"><input type="checkbox" name="filtro" value="1"> applica il filtro di allineamento (spento: importa tutte le righe)</label><button>Importa</button></form></div>'
                  '<p><a href="../">tutte le campagne</a> | <a href="../../addestra/"><b>addestra il modello con le pagine lette</b></a></p>')
     return HttpResponse(t.render(RequestContext(request, {'top': _elenco(request.user, cid), 'scart': scart, 'tab_lotti': tab_lotti, 'cid': cid, 'creata': c['creata'], 'trascr': c['trascrizione'],
-                                                          'prompt': PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else '')})))
+                                                          'prompt': PROMPT + ('\n\n' + c['contesto'] if c.get('contesto') else ''), 'token_html': _tabella_token(c)})))
 
 
 RIGHE_MIN_FOGLIO = 14
