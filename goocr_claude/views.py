@@ -44,13 +44,32 @@ def _font(size):
         return ImageFont.load_default()
 
 
-def _ritaglio(im, line):
+def _bande(linee):
+    """Fascia verticale di ogni riga: dal punto medio con la riga sopra a quello con la riga sotto.
+    Così le strisce di righe vicine non si sovrappongono (prima il rettangolo di una riga entrava in quella accanto)."""
+    centri = []
+    for l in linee:
+        pts = l.mask or l.baseline or []
+        if pts:
+            centri.append((sum(p[1] for p in pts) / len(pts), l.pk))
+    centri.sort()
+    out = {}
+    for i, (c, pk) in enumerate(centri):
+        sopra = (centri[i - 1][0] + c) / 2 if i > 0 else -10 ** 9
+        sotto = (c + centri[i + 1][0]) / 2 if i + 1 < len(centri) else 10 ** 9
+        out[pk] = (sopra, sotto)
+    return out
+
+
+def _ritaglio(im, line, banda=None):
     pts = line.mask or line.baseline or []
     if not pts:
         return None
     xs = [p[0] for p in pts]
     ys = [p[1] for p in pts]
     x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+    if banda:
+        y0, y1 = max(y0, banda[0]), min(y1, banda[1])
     if not line.mask:
         y0 -= 40
         y1 += 15
@@ -94,7 +113,8 @@ def _fogli(part, per_foglio=None, solo=None):
     lines = list(part.lines.all())
     with Image.open(part.image.file.name) as im:
         im = ImageOps.exif_transpose(im).convert('L')
-        ritagli = [(l, _ritaglio(im, l)) for l in lines]
+        bande = _bande(lines)
+        ritagli = [(l, _ritaglio(im, l, bande.get(l.pk))) for l in lines]
         ritagli = [(l, c) for l, c in ritagli if c is not None]
         numerate = [(n, l, c) for n, (l, c) in enumerate(ritagli, start=1)]
         pagina = _miniatura(im, numerate)
