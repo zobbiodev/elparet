@@ -1,0 +1,9 @@
+NOTICE
+
+elParet è costruito sopra eScriptorium (MIT, copyright 2018 Robin Tissot, PSL), la cui licenza è in LICENSE.
+Il codice di elParet in goocr_claude/ (e le modifiche ad eScriptorium) è di Bruno Zobbio, rilasciato con licenza MIT.
+
+Librerie di terzi incluse in goocr_claude/vendor/:
+- openpyxl 3.1.5 — MIT (vedi vendor/openpyxl-3.1.5.dist-info/LICENCE.rst)
+- et_xmlfile 2.0.0 — MIT (vedi vendor/et_xmlfile-2.0.0.dist-info/)
+- svg-pan-zoom 3.6.1 — BSD-2-Clause (github.com/ariutta/svg-pan-zoom); il file di licenza originale non è incluso nel repository.
