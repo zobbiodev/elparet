@@ -12,7 +12,7 @@ from django.core.cache import cache
 from django.http import JsonResponse
 
 CHIAVE = 'goocr:segmentazioni:pausa'
-CODA = 'default'
+CODE = ('default', 'live')   # segmentazione e trascrizione: il pulsante «sospendi calcoli» le ferma insieme
 
 
 def in_pausa():
@@ -25,12 +25,14 @@ def imposta(pausa):
     try:
         # solo i worker che servono la coda «default» (celery-main): gli altri non vanno toccati
         vivi = celery_app.control.inspect(timeout=3).active_queues() or {}
-        workers = [w for w, code in vivi.items() if any(q.get('name') == CODA for q in code)]
+        workers = [w for w, code in vivi.items() if any(q.get('name') in CODE for q in code)]
         if not workers:
             # nessun worker risponde (per esempio celery-main in pausa): non cambio lo stato
             return False, 'Nessun worker ha risposto (celery-main è fermo o in pausa): stato non cambiato.'
         comando = celery_app.control.cancel_consumer if pausa else celery_app.control.add_consumer
-        risposte = comando(CODA, destination=workers, reply=True, timeout=5) or []
+        risposte = []
+        for coda in CODE:
+            risposte += comando(coda, destination=workers, reply=True, timeout=5) or []
     except Exception as e:
         return False, f'Il worker non risponde ({type(e).__name__}): stato non cambiato.'
     if not risposte:
