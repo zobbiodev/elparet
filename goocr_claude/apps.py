@@ -9,6 +9,8 @@ class GoocrClaudeConfig(AppConfig):
     verbose_name = 'elParet'
 
     def ready(self):
+        from . import archivio_cache
+        archivio_cache.collega()   # invalida la cache dell'Archivio a ogni modifica (anche dai worker)
         try:   # attività periodiche senza utente: fuori dal registro dei lavori di eScriptorium (prima: un errore a ogni giro)
             from django.conf import settings
             for nome in ('goocr_claude.autopilota', 'goocr_claude.cruscotto', 'goocr_claude.importa_antenati', 'goocr_claude.indice',
