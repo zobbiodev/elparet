@@ -277,14 +277,23 @@ def _persone(e):
 
 @login_required
 def archivio_dati(request):
-    lista, righe, varianti = righe_archivio(request.user, request.GET.get('q', ''), int(request.GET.get('interesse') or 0))
+    from django.core.cache import cache as _cache
+    from . import archivio_cache
+    q, interesse = request.GET.get('q', ''), int(request.GET.get('interesse') or 0)
+    k = archivio_cache.chiave(request.user.pk, q, interesse)
+    gia = _cache.get(k)
+    if gia is not None:
+        return HttpResponse(gia, content_type='application/json')
+    lista, righe, varianti = righe_archivio(request.user, q, interesse)
     stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').order_by().annotate(n=Count('pk')).order_by('tipo'))
     avviso = ''
     if len(lista) >= LIMITE_ARCHIVIO:
         avviso = (f'Attenzione: sono mostrate solo le prime {LIMITE_ARCHIVIO} righe. '
                   'Restringi con la ricerca o con il filtro Documento per vedere le altre.')
-    return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'avviso': avviso,
-                         'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
+    risposta = json.dumps({'righe': righe, 'varianti': varianti[:40], 'avviso': avviso,
+                           'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'}, ensure_ascii=False)
+    _cache.set(k, risposta, archivio_cache.TTL)
+    return HttpResponse(risposta, content_type='application/json')
 
 
 # colonne della vista Archivio: le stesse nella pagina e nell'Excel
@@ -308,7 +317,12 @@ def righe_archivio(user, q='', liv=0, limite=LIMITE_ARCHIVIO):
         ev = ev.filter(Q_(chiave__in=InteresseEvento.objects.filter(livello__gte=liv).values('chiave')) |
                        Q_(fonte__parte__in=Interesse.objects.filter(manuale='si').values('parte'))
                        ).exclude(fonte__parte__in=Interesse.objects.filter(manuale='no').values('parte'))
-    lista = list(ev.select_related('fonte__documento').prefetch_related('relazioni__persona').order_by('anno', 'data', 'numero_atto')[:limite])
+    from django.db.models import Prefetch
+    from .models import Relazione
+    # una sola query per le persone (con il join), invece di due prefetch a cascata
+    lista = list(ev.select_related('fonte__documento')
+                 .prefetch_related(Prefetch('relazioni', queryset=Relazione.objects.select_related('persona')))
+                 .order_by('anno', 'data', 'numero_atto')[:limite])
     ie = per_eventi([e.chiave for e in lista])
     ip = per_pagine({e.fonte.parte_id for e in lista if e.fonte.parte_id})
     righe = []
