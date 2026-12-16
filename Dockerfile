@@ -37,6 +37,8 @@ RUN apt-get update -q && \
     rm -rf /var/lib/apt/lists/*
 # elParet (v13, R4): conversione delle foto HEIC caricate a mano (la base non la include)
 RUN pip install --no-cache-dir pillow-heif
+# elParet: Oracolo temporaneo Gemini su Vertex AI (SDK google-genai, versione fissata)
+RUN pip install --no-cache-dir google-genai==3.7.0
 RUN python manage.py compilemessages
 
 # run entrypoint.sh

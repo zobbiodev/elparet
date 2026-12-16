@@ -168,9 +168,9 @@ def analizza(nome_zip):
     if not m:
         return None
     tipo = m['tipo'].replace('_', ' ')
-    indice = tipo.endswith(' indice')
+    indice = bool(re.search(r' indice\b', tipo))          # anche «Nati indice Parte 2»
     if indice:
-        tipo = tipo[:-len(' indice')] + ', indice'
+        tipo = re.sub(r' indice\b', ', indice', tipo, count=1)
     comune = m['comune'].replace('_', ' ')
     anni = m['a1'] + (f"-{m['a2']}" if m['a2'] else '')
     meta = {'Archivio': 'Archivio di Stato di Brescia', 'Fondo': 'Stato civile napoleonico',
@@ -326,6 +326,13 @@ def main():
             log(f'  ERRORE: {e}')
     if a.solo_importa:
         log(f'IMPORTAZIONE finita: {len(lavori)} registri; segmentazione e trascrizione restano all\'autopilota o a «Recupera»')
+        # registri arrivati mentre si importava: si riparte subito per loro, senza aspettare il controllo periodico (può essere spento).
+        # Quelli già tentati e non riusciti non si ritentano qui: niente giri a vuoto.
+        tentati = set(filter(None, os.environ.get('ELP_TENTATI', '').split('|'))) | {os.path.basename(z) for z in zips}
+        if any(os.path.basename(z) not in tentati and analizza(z) for z in elementi(a.cartella)):
+            os.environ['ELP_TENTATI'] = '|'.join(sorted(tentati))
+            sys.stdout.flush()
+            os.execv(sys.executable, [sys.executable, '-u'] + sys.argv)
         return
     if a.recupera:
         log('RECUPERO: cerco i documenti con pagine mai segmentate o mai trascritte' + (f' nel comune {a.progetto}' if a.solo_comune else ''))

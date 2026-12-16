@@ -16,6 +16,13 @@ RUOLO_PRINCIPALE = {'Nascita': 'Neonato', 'Morte': 'Defunto', 'Matrimonio': 'Con
                     'Pubblicazione': 'Coniuge', 'Allegato': 'Altro'}
 
 
+def ruoli_soggetto(tipo):
+    """Ruoli, in ordine di preferenza, della persona da mostrare per prima in un evento. Un allegato parla dell'intestatario
+    (fede di battesimo o di morte) oppure degli sposi (consenso, pubblicazioni)."""
+    return {'Nascita': ('Neonato',), 'Morte': ('Defunto',), 'Allegato': ('Intestatario', 'Defunto', 'Neonato', 'Battezzato', 'Sposo', 'Sposa')
+            }.get(tipo, ('Coniuge', 'Sposo'))
+
+
 class Fonte(models.Model):
     documento = models.ForeignKey('core.Document', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     parte = models.ForeignKey('core.DocumentPart', null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
@@ -351,4 +358,370 @@ class TitoloRegistro(models.Model):
     registro = models.CharField(max_length=200, unique=True)
     titolo = models.CharField(max_length=60, blank=True)
     quota = models.IntegerField(default=0)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class ChiamataOracolo(models.Model):
+    """Una chiamata all'Oracolo temporaneo Gemini (Vertex AI): token e costo stimato, per il tetto di spesa e la pagina dei costi."""
+    quando = models.DateTimeField(auto_now_add=True, db_index=True)
+    funzione = models.CharField(max_length=20)          # correzione / pagina / tabella / confronto
+    profilo = models.CharField(max_length=10)           # flash / pro
+    modello = models.CharField(max_length=80)
+    parte = models.IntegerField(null=True, blank=True)  # DocumentPart, se la chiamata riguarda una pagina
+    token_ingresso = models.IntegerField(default=0)
+    token_uscita = models.IntegerField(default=0)       # comprende i token di ragionamento
+    token_ragionamento = models.IntegerField(default=0)
+    costo_eur = models.DecimalField(max_digits=10, decimal_places=5, default=0)
+    secondi = models.FloatField(default=0)
+    esito = models.CharField(max_length=20)             # ok / errore / scartata
+    errore = models.CharField(max_length=500, blank=True)
+
+
+class Verifica(models.Model):
+    """Una lettura fatta sull'immagine (da Claude o a mano) che corregge un evento: i campi cambiati, i valori di prima e le note.
+    L'evento diventa «corretto a mano» e l'indicizzazione automatica non lo tocca più."""
+    evento = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name='verifiche')
+    campi = models.JSONField(default=dict)              # campi corretti, come inviati
+    prima = models.JSONField(default=dict)              # valori sostituiti, per poter tornare indietro
+    note = models.TextField(blank=True)
+    autore = models.CharField(max_length=100, blank=True)   # es. claude
+    data = models.CharField(max_length=30, blank=True)      # data dichiarata dall'autore
+    creato = models.DateTimeField(auto_now_add=True)
+    oracolo = models.CharField(max_length=30, blank=True)   # claude (lettura d'oracolo verificata sull'immagine)
+    # [{campo, letto, corretto, motivo, certezza, nota, line_id, bbox}] — una voce per campo corretto
+    correzioni = models.JSONField(default=list)
+
+
+CERTEZZE_LEGAME = ['documentato', 'dedotto', 'ipotesi']     # vuoto = importato da MyHeritage, da valutare
+
+
+class PersonaAlbero(models.Model):
+    """Una persona dell'albero di famiglia, dentro elParet (archivio di riferimento; MyHeritage resta per Smart Match e DNA).
+    Le date si tengono due volte: il testo originale (GEDCOM o atto: «anni dicianove mesi quattro») e la forma normalizzata."""
+    cognome = models.CharField(max_length=200, blank=True, db_index=True)
+    nomi = models.CharField(max_length=300, blank=True)
+    sesso = models.CharField(max_length=1, blank=True)
+    nascita = models.CharField(max_length=200, blank=True)  # testo originale della data
+    nascita_data = models.DateField(null=True, blank=True)
+    nascita_anno = models.IntegerField(null=True, blank=True, db_index=True)
+    nascita_luogo = models.CharField(max_length=300, blank=True)
+    morte = models.CharField(max_length=200, blank=True)
+    morte_data = models.DateField(null=True, blank=True)
+    morte_anno = models.IntegerField(null=True, blank=True)
+    morte_luogo = models.CharField(max_length=300, blank=True)
+    professione = models.CharField(max_length=300, blank=True)
+    domicilio = models.CharField(max_length=300, blank=True)   # contrada / residenza
+    soprannome = models.CharField(max_length=200, blank=True)  # detto, per il libro (colonna del capostipite)
+    vivente = models.BooleanField(null=True)
+    mh_id = models.CharField(max_length=50, blank=True, db_index=True)
+    gedcom_id = models.CharField(max_length=50, blank=True, db_index=True)   # @I234567@ del GEDCOM importato
+    gedcom_ordine = models.IntegerField(null=True, blank=True)   # posizione nel file: libri.py rompe le parità con quest'ordine
+    sincronizzato = models.DateTimeField(null=True, blank=True)  # ultimo import/applica da MyHeritage: dopo, se aggiornato è più
+                                                                 # recente, la persona è stata cambiata in elParet
+    origine = models.CharField(max_length=20, blank=True)    # myheritage (import) / elparet
+    note = models.TextField(blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+    # ciclo verso MyHeritage per le persone create in elParet: '' | 'da caricare' | 'caricata'
+    stato_mh = models.CharField(max_length=20, blank=True, db_index=True)
+    # proprietà dei campi: {campo: {'da': 'elparet', 'fonte': 'doc:pag', 'autore', 'quando'}}. L'import GEDCOM non tocca i campi
+    # di proprietà elparet (nemmeno per svuotarli) e scriverli non segna la persona come cambiata in elParet.
+    proprieta = models.JSONField(default=dict, blank=True)
+
+
+class Famiglia(models.Model):
+    """Una coppia (anche con un solo partner noto) e i suoi figli."""
+    partner1 = models.ForeignKey(PersonaAlbero, null=True, blank=True, on_delete=models.SET_NULL, related_name='famiglie_p1')
+    partner2 = models.ForeignKey(PersonaAlbero, null=True, blank=True, on_delete=models.SET_NULL, related_name='famiglie_p2')
+    matrimonio = models.CharField(max_length=200, blank=True)   # testo originale della data
+    matrimonio_data = models.DateField(null=True, blank=True)
+    matrimonio_anno = models.IntegerField(null=True, blank=True)
+    matrimonio_luogo = models.CharField(max_length=300, blank=True)
+    certezza = models.CharField(max_length=20, blank=True)      # della coppia: documentato / dedotto / ipotesi
+    gedcom_id = models.CharField(max_length=50, blank=True, db_index=True)
+    origine = models.CharField(max_length=20, blank=True)
+    note = models.TextField(blank=True)
+    sincronizzato = models.DateTimeField(null=True, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class FiglioFamiglia(models.Model):
+    famiglia = models.ForeignKey(Famiglia, on_delete=models.CASCADE, related_name='figli')
+    figlio = models.ForeignKey(PersonaAlbero, on_delete=models.CASCADE, related_name='famiglie_origine')
+    certezza = models.CharField(max_length=20, blank=True)      # del legame genitori-figlio
+    ordine = models.IntegerField(default=0)
+    nota = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        unique_together = ('famiglia', 'figlio')
+
+
+class NomeAlternativo(models.Model):
+    """Una grafia con cui la persona compare (Rossetti scritto Bossetti, Roseti…), un nome da sposata, un soprannome."""
+    persona = models.ForeignKey(PersonaAlbero, on_delete=models.CASCADE, related_name='nomi_alternativi')
+    cognome = models.CharField(max_length=200, blank=True, db_index=True)
+    nomi = models.CharField(max_length=300, blank=True)
+    tipo = models.CharField(max_length=30, blank=True)          # atto / sposata / soprannome / altro
+    evento = models.ForeignKey(Evento, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    nota = models.CharField(max_length=500, blank=True)
+
+
+class Evidenza(models.Model):
+    """La prova di una persona dell'albero: un atto dell'archivio (tipo «atto», con la persona come è scritta nell'atto)
+    o un indizio esterno (Smart Match, FamilySearch, Geni, record, fonte: tipo «indizio»)."""
+    ETICHETTE = ['atto', 'sm', 'fs', 'geni', 'rec', 'src', 'disc']
+    persona = models.ForeignKey(PersonaAlbero, on_delete=models.CASCADE, related_name='evidenze')
+    evento = models.ForeignKey(Evento, null=True, blank=True, on_delete=models.SET_NULL, related_name='evidenze')
+    persona_atto = models.ForeignKey(Persona, null=True, blank=True, on_delete=models.SET_NULL, related_name='evidenze')
+    ruolo = models.CharField(max_length=50, blank=True)         # ruolo nell'atto (Neonato, Padre, Testimone…)
+    tipo = models.CharField(max_length=20, default='atto')      # atto / indizio
+    certezza = models.CharField(max_length=20, blank=True)      # documentato / dedotto / ipotesi
+    etichetta = models.CharField(max_length=10, blank=True)     # atto / sm / fs / geni / rec / src / disc (libro)
+    titolo = models.CharField(max_length=300, blank=True)
+    url = models.CharField(max_length=500, blank=True)
+    testo = models.TextField(blank=True)
+    nota = models.TextField(blank=True)
+    annullata = models.BooleanField(default=False)              # al posto di cancellare: resta la traccia
+    autore = models.CharField(max_length=100, blank=True)
+    origine = models.CharField(max_length=20, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+
+
+class Ipotesi(models.Model):
+    STATI = ['aperta', 'confermata', 'smentita']
+    FORZE = ['forte', 'media', 'debole']
+    albero = models.ForeignKey(PersonaAlbero, on_delete=models.CASCADE, related_name='ipotesi')
+    altre = models.ManyToManyField(PersonaAlbero, blank=True, related_name='ipotesi_altre')   # le altre persone coinvolte
+    testo = models.TextField()
+    stato = models.CharField(max_length=20, default='aperta')
+    motivo = models.TextField(blank=True)
+    fonti = models.JSONField(default=list)              # id di eventi, link, citazioni
+    contro = models.TextField(blank=True)               # cosa non torna
+    decide = models.TextField(blank=True)               # il documento che la conferma o la smentisce
+    forza = models.CharField(max_length=10, blank=True)
+    nel_libro = models.BooleanField(null=True)          # vuoto = da rivedere (resta nei «Ragionamenti»); sì = sezione «Ipotesi»; no = mai stampata
+    ordine = models.PositiveSmallIntegerField(default=0)   # 1, 2, 3… prima delle altre; 0 = per forza
+    autore = models.CharField(max_length=100, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class CollegamentoIndiceAtto(models.Model):
+    """Una voce d'indice e l'atto che le corrisponde: la stessa persona scritta da due scrivani diversi."""
+    indice = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name='atti_collegati')
+    atto = models.ForeignKey(Evento, on_delete=models.CASCADE, related_name='indici_collegati')
+    autore = models.CharField(max_length=100, blank=True)
+    certezza = models.CharField(max_length=30, blank=True)  # verificato_immagine / dedotto / automatico
+    punteggio = models.FloatField(null=True, blank=True)
+    nota = models.CharField(max_length=500, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('indice', 'atto')
+
+
+class AliasLettura(models.Model):
+    """Decisione su un alias di lettura (grafia letta male → cognome giusto) di un comune: «escluso» quando la grafia è
+    anche un cognome vero (Ferraro, Ferrari), «confermato» quando va usato anche se sembra un cognome vero."""
+    comune = models.CharField(max_length=200)
+    letto = models.CharField(max_length=200)
+    giusto = models.CharField(max_length=200)
+    stato = models.CharField(max_length=20)               # escluso / confermato
+    autore = models.CharField(max_length=100, blank=True)
+    nota = models.CharField(max_length=500, blank=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('comune', 'letto', 'giusto')
+
+
+class VoceQuaderno(models.Model):
+    """Un documento del quaderno di ricerca (era il database dell'artefatto claude.ai): collezione + chiave, dati come erano.
+    Le collezioni restano libere (regole, persone, atti, decisioni, ipotesi, dna, fonti, fonti_online, libri_t, …)."""
+    collezione = models.CharField(max_length=60, db_index=True)
+    chiave = models.CharField(max_length=200)
+    dati = models.JSONField(default=dict)
+    origine = models.CharField(max_length=20, blank=True)            # artefatto (import) / elparet
+    versione_origine = models.IntegerField(null=True, blank=True)
+    aggiornato_origine = models.CharField(max_length=40, blank=True)  # updatedAt nell'artefatto
+    autore = models.CharField(max_length=100, blank=True)
+    archiviata = models.BooleanField(default=False)                   # al posto di cancellare
+    creato = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+    importato = models.DateTimeField(null=True, blank=True)           # se aggiornato > importato, è stata toccata in elParet
+
+    class Meta:
+        unique_together = ('collezione', 'chiave')
+
+
+# ---------------------------------------------------------------- contatti e richieste (v4 punto 8)
+STATI_RICHIESTA = ['proposta', 'in preparazione', 'da inviare', 'inviata', 'risposta', 'chiusa', 'sospesa']
+STATI_SOLO_BRUNO = {'inviata', 'risposta', 'chiusa'}     # nessun agente sposta una richiesta oltre «da inviare»
+
+
+class Contatto(models.Model):
+    """Persona o ente a cui si chiede un documento. L'indirizzo dedotto dal formato fa perdere settimane: verificato + fonte."""
+    nome = models.CharField(max_length=300)
+    tipo = models.CharField(max_length=30, blank=True)        # parrocchia / comune / archivio / ricercatore / altro
+    email = models.CharField(max_length=300, blank=True)
+    telefono = models.CharField(max_length=100, blank=True)
+    indirizzo = models.TextField(blank=True)
+    verificato = models.BooleanField(default=False)
+    fonte_verifica = models.CharField(max_length=500, blank=True)   # dove è stato verificato l'indirizzo (sito ufficiale, …)
+    id_artefatto = models.CharField(max_length=50, blank=True, db_index=True)   # id nella lista contatti dell'artefatto
+    note = models.TextField(blank=True)
+    autore = models.CharField(max_length=100, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class Richiesta(models.Model):
+    """Una richiesta di documento, che nasce con il PERCHÉ: quale persona o legame dell'albero serve a documentare."""
+    chiave = models.CharField(max_length=120, unique=True)       # es. comune_esempio_rossi
+    contatto = models.ForeignKey(Contatto, null=True, blank=True, on_delete=models.SET_NULL, related_name='richieste')
+    oggetto = models.TextField()
+    perche = models.TextField()
+    persona = models.ForeignKey(PersonaAlbero, null=True, blank=True, on_delete=models.SET_NULL, related_name='richieste')
+    famiglia = models.ForeignKey(Famiglia, null=True, blank=True, on_delete=models.SET_NULL, related_name='richieste')
+    stato = models.CharField(max_length=20, default='proposta')
+    proposta_da = models.CharField(max_length=100, blank=True)
+    evidenza = models.ForeignKey(Evidenza, null=True, blank=True, on_delete=models.SET_NULL, related_name='richieste')
+    altre_persone = models.ManyToManyField(PersonaAlbero, blank=True, related_name='richieste_collegate')
+    perche_confermato = models.BooleanField(default=True)   # False: perché ricostruito, da verificare (Contattatore/Ricercatore)
+    note = models.TextField(blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class StoricoRichiesta(models.Model):
+    richiesta = models.ForeignKey(Richiesta, on_delete=models.CASCADE, related_name='storico')
+    da_stato = models.CharField(max_length=20, blank=True)
+    a_stato = models.CharField(max_length=20)
+    autore = models.CharField(max_length=100, blank=True)
+    nota = models.TextField(blank=True)
+    quando = models.DateTimeField(auto_now_add=True)
+
+
+class Messaggio(models.Model):
+    richiesta = models.ForeignKey(Richiesta, on_delete=models.CASCADE, related_name='messaggi')
+    data = models.DateField(null=True, blank=True)
+    direzione = models.CharField(max_length=10)               # inviato / ricevuto / bozza
+    mezzo = models.CharField(max_length=20, blank=True)       # email / lettera / telefono / di persona / modulo web
+    testo = models.TextField(blank=True)
+    allegati = models.JSONField(default=list, blank=True)
+    thread_gmail = models.CharField(max_length=200, blank=True)
+    autore = models.CharField(max_length=100, blank=True)
+    creato = models.DateTimeField(auto_now_add=True)
+
+
+# ---------------------------------------------------------------- coda di lavoro per l'agente del browser (v4 punto 7)
+AZIONI_LAVORO = ['crea_persona', 'compila_campo', 'cambia_data', 'aggiungi_nota', 'aggiungi_foto', 'tagga_foto', 'aggiungi_fonte', 'aggiungi_fatto']
+STATI_LAVORO = ['da fare', 'in corso', 'fatto', 'fallito', 'annullato']
+
+
+class LavoroMH(models.Model):
+    """Un'istruzione completa per l'agente economico che carica su MyHeritage: non deve decidere niente.
+    Fuori dalla coda, sempre: unioni, scollegamenti, cancellazioni (il codice le rifiuta). I cambi di data (cambia_data) li mette
+    in coda solo il Ricercatore, con la fonte, senza altre approvazioni (deciso da Bruno il 16/12/2026)."""
+    profilo_mh = models.CharField(max_length=50, db_index=True, blank=True)   # vuoto per crea_persona
+    persona = models.ForeignKey(PersonaAlbero, null=True, blank=True, on_delete=models.SET_NULL, related_name='lavori')
+    mh_id_nuovo = models.CharField(max_length=50, blank=True)   # crea_persona: il profilo creato, riscritto sulla persona
+    azione = models.CharField(max_length=30)
+    campo = models.CharField(max_length=100, blank=True)
+    valore = models.TextField(blank=True)
+    foto = models.CharField(max_length=500, blank=True)          # percorso su C: (export elParet) o URL
+    istruzioni = models.TextField(blank=True)                    # passi precisi, se servono
+    stato = models.CharField(max_length=20, default='da fare')
+    esito = models.TextField(blank=True)
+    proposto_da = models.CharField(max_length=100, blank=True)
+    eseguito_da = models.CharField(max_length=100, blank=True)
+    evidenza = models.ForeignKey(Evidenza, null=True, blank=True, on_delete=models.SET_NULL, related_name='lavori')
+    data = models.DateTimeField(auto_now_add=True)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+# ---------------------------------------------------------------- revisioni dei libri di famiglia
+class RevisioneLibro(models.Model):
+    """Ogni volta che un libro esce da elParet (stampa, file, PDF): numero progressivo per libro, mai riusato, con i dati di quel
+    momento e il PDF. È un registro per controlli futuri: si aggiunge soltanto, non si modifica e non si cancella."""
+    sid = models.CharField(max_length=80, db_index=True)         # il libro (slug del cognome)
+    cognome = models.CharField(max_length=100)
+    numero = models.PositiveIntegerField()
+    data = models.DateTimeField(auto_now_add=True)
+    uscita = models.CharField(max_length=10)                     # stampa | pdf | html
+    nota = models.CharField(max_length=300, blank=True)
+    opzioni = models.JSONField(default=dict, blank=True)         # viventi nascosti, luoghi, atti, nostra linea
+    persone = models.PositiveIntegerField(default=0)
+    famiglie = models.PositiveIntegerField(default=0)
+    atti = models.PositiveIntegerField(default=0)                # atti citati, non per forza stampati
+    impronta = models.CharField(max_length=64)                   # sha256 dei dati del libro
+    pdf_impronta = models.CharField(max_length=64, blank=True)   # sha256 del PDF archiviato
+    autore = models.CharField(max_length=150, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['sid', 'numero'], name='revisione_libro_unica')]
+        ordering = ['sid', 'numero']
+
+    @property
+    def nome(self):
+        """AAAA.MM.DD_REVXXXX_NOMELIBRO"""
+        import re
+        import unicodedata
+        from django.utils import timezone
+        n = unicodedata.normalize('NFKD', self.cognome).encode('ascii', 'ignore').decode().upper()
+        return f'{timezone.localtime(self.data):%Y.%m.%d}_REV{self.numero:04d}_{re.sub(r"[^A-Z0-9]+", "-", n).strip("-") or "LIBRO"}'
+
+
+# ---------------------------------------------------------------- allegati di matrimonio: fascicoli, carte, stato
+class Fascicolo(models.Model):
+    """Le carte di uno stesso matrimonio in un registro di allegati. Ricostruibile (fascicoli.ricostruisci): non ci si scrive a mano."""
+    documento = models.ForeignKey('core.Document', on_delete=models.CASCADE, related_name='+')
+    chiave = models.CharField(max_length=40, unique=True)        # doc:prima pagina (48:57; 48:57b se due cominciano lì)
+    da_pagina = models.IntegerField()
+    a_pagina = models.IntegerField()
+    comune = models.CharField(max_length=200, blank=True)
+    anno = models.IntegerField(null=True, blank=True, db_index=True)
+    sposo_cognome = models.CharField(max_length=200, blank=True)
+    sposo_nomi = models.CharField(max_length=300, blank=True)
+    sposa_cognome = models.CharField(max_length=200, blank=True)
+    sposa_nomi = models.CharField(max_length=300, blank=True)
+    persone = models.JSONField(default=dict)                     # {'sposo': [[cognome, nomi], …grafie], 'padre sposo': …}
+    certezza = models.CharField(max_length=10)                   # certo / probabile
+    motivo = models.CharField(max_length=300, blank=True)
+    matrimonio = models.ForeignKey(Evento, null=True, blank=True, on_delete=models.SET_NULL, related_name='fascicoli')
+    matrimonio_certezza = models.CharField(max_length=10, blank=True)
+    altri_eventi = models.JSONField(default=list)                # pubblicazioni e voci d'indice della stessa coppia
+    non_lette = models.JSONField(default=list)                   # pagine del fascicolo mai lette
+    senza_carte = models.JSONField(default=list)                 # pagine lette in cui non comincia nessuna carta (spesso continuazioni)
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+class Carta(models.Model):
+    """Quello che il fascicolo aggiunge a un evento «Allegato»: si ricostruisce insieme al fascicolo."""
+    evento = models.OneToOneField(Evento, on_delete=models.CASCADE, related_name='carta')
+    fascicolo = models.ForeignKey(Fascicolo, null=True, blank=True, on_delete=models.SET_NULL, related_name='carte')
+    certezza = models.CharField(max_length=10, blank=True)       # certa / probabile / posizione
+    motivo = models.CharField(max_length=300, blank=True)
+    tipo = models.CharField(max_length=20, blank=True, db_index=True)   # battesimo / nascita / morte / consenso / pubblicazione / …
+    chi = models.CharField(max_length=60, blank=True)            # chi è l'intestatario per la coppia (padre della sposa…); vuoto = non si sa
+    ruoli = models.JSONField(default=dict)                       # {'Padre:1': {'di': 'sposo', 'come': …}}; chi manca = non si sa
+    luogo = models.CharField(max_length=200, blank=True)         # dove è successo il fatto, com'è scritto
+    luogo_norm = models.CharField(max_length=200, blank=True, db_index=True)
+    fuori_comune = models.BooleanField(null=True)                # il fatto è di un altro comune; None = luogo non letto
+    aggiornato = models.DateTimeField(auto_now=True)
+
+
+STATI_CARTA = ['da guardare', "letta sull'immagine", 'non è dei nostri', 'non leggibile']
+
+
+class StatoCarta(models.Model):
+    """Che cosa ne ha fatto chi l'ha guardata. Legato alla chiave dell'evento, non all'evento: sopravvive alle reindicizzazioni."""
+    chiave = models.CharField(max_length=200, unique=True)
+    stato = models.CharField(max_length=30, db_index=True)
+    motivo = models.TextField(blank=True)
+    autore = models.CharField(max_length=100, blank=True)
+    impronta = models.CharField(max_length=200, blank=True)      # che carta era: se la lettura cambia, lo si segnala
+    storico = models.JSONField(default=list)
+    creato = models.DateTimeField(auto_now_add=True)
     aggiornato = models.DateTimeField(auto_now=True)

@@ -7,6 +7,22 @@ x-goocr-volumes: &goocr-volumes
   - ./app/locale/it:/usr/src/app/locale/it:ro
   - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro
   - ./goocr_claude:/usr/src/app/apps/goocr_claude:ro
+  # Oracolo temporaneo Gemini: credenziali Google (ADC) in sola lettura; la cartella esiste anche senza login (nessun file creato)
+  - ${HOME}/.config/gcloud:/run/gcloud:ro
+
+# Oracolo temporaneo Gemini (Vertex AI): valori da .env, vedi oracolo-gemini.env.esempio e README-oracolo-gemini.md
+x-oracolo-gemini: &oracolo-gemini
+  - ORACOLO=${ORACOLO:-claude-chat}
+  - ORACOLO_SCADENZA=${ORACOLO_SCADENZA:-2027-01-03}
+  - ORACOLO_TETTO_EUR=${ORACOLO_TETTO_EUR:-200}
+  - ORACOLO_SOGLIA_CONF=${ORACOLO_SOGLIA_CONF:-0.80}
+  - ORACOLO_RIGHE_PER_CHIAMATA=${ORACOLO_RIGHE_PER_CHIAMATA:-15}
+  - GOOGLE_GENAI_USE_VERTEXAI=True
+  - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
+  - GOOGLE_CLOUD_LOCATION=${GOOGLE_CLOUD_LOCATION:-europe-west1}
+  - GEMINI_MODELLO_FLASH=${GEMINI_MODELLO_FLASH:-}
+  - GEMINI_MODELLO_PRO=${GEMINI_MODELLO_PRO:-}
+  - GOOGLE_APPLICATION_CREDENTIALS=/run/gcloud/application_default_credentials.json
 
 x-gpu: &gpu
   resources:
@@ -22,7 +38,24 @@ services:
   web:
     environment:
       - KRAKEN_INFERENCE_DEVICE=cuda:0
-    volumes: *goocr-volumes
+      - ORACOLO=${ORACOLO:-claude-chat}
+      - ORACOLO_SCADENZA=${ORACOLO_SCADENZA:-2027-01-03}
+      - ORACOLO_TETTO_EUR=${ORACOLO_TETTO_EUR:-200}
+      - ORACOLO_SOGLIA_CONF=${ORACOLO_SOGLIA_CONF:-0.80}
+      - ORACOLO_RIGHE_PER_CHIAMATA=${ORACOLO_RIGHE_PER_CHIAMATA:-15}
+      - GOOGLE_GENAI_USE_VERTEXAI=True
+      - GOOGLE_CLOUD_PROJECT=${GOOGLE_CLOUD_PROJECT:-}
+      - GOOGLE_CLOUD_LOCATION=${GOOGLE_CLOUD_LOCATION:-europe-west1}
+      - GEMINI_MODELLO_FLASH=${GEMINI_MODELLO_FLASH:-}
+      - GEMINI_MODELLO_PRO=${GEMINI_MODELLO_PRO:-}
+      - GOOGLE_APPLICATION_CREDENTIALS=/run/gcloud/application_default_credentials.json
+    volumes:
+      - ./app/locale/it:/usr/src/app/locale/it:ro
+      - ./override/settings.py:/usr/src/app/escriptorium/settings.py:ro
+      - ./goocr_claude:/usr/src/app/apps/goocr_claude:ro
+      - ${HOME}/.config/gcloud:/run/gcloud:ro
+      # API /goocr/claude/api/esporta: le immagini vanno direttamente in C:\Users\bruno\elparet_export (cartella letta da Claude)
+      - /mnt/c/Users/bruno/elparet_export:/esporta_windows
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/', timeout=5)"]
       interval: 30s
@@ -47,6 +80,7 @@ services:
     deploy: *gpu
   celery-low-priority:
     volumes: *goocr-volumes
+    environment: *oracolo-gemini
   celery-intensive-inference:
     volumes: *goocr-volumes
   celery-gpu:
@@ -56,11 +90,21 @@ services:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
     deploy: *gpu
+  # PDF navigabile dei libri di famiglia: lo chiama solo il servizio web (http://pdf:8010), nessuna porta verso l'esterno
+  pdf:
+    build: ./pdf_libro
+    image: elparet-pdf:latest
+    restart: unless-stopped
+    mem_limit: 4g
+    volumes:
+      - ${CARATTERI_LIBRO:-/mnt/c/Windows/Fonts}:/caratteri:ro
   flower:
     profiles: ["extra"]
   mail:
     profiles: ["extra"]
   nginx:
+    volumes:
+      - ./override/nginx.conf:/etc/nginx/conf.d/nginx.conf:ro   # i file di /media/ vogliono l'accesso
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/"]
       interval: 30s

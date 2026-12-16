@@ -326,10 +326,11 @@ def _stato_lotto(lotto):
     return min(fatte, tot), tot
 
 
-def importa_globale(user, testo, rif_nome=None, salva=True, filtra=False):
+def importa_globale(user, testo, rif_nome=None, salva=True, filtra=False, livello=None):
     """{"oracolo": "<modello>", "righe": {"<id riga>": "testo"}} su righe di qualsiasi documento accessibile.
     Ogni riga passa dal filtro (filtro_oracolo): entrano solo le letture allineate con la trascrizione di riferimento.
-    Ritorna (salvate, id mancanti, fonte, scartate {pk: (motivo, testo, riferimento)}). salva=False: solo la prova del filtro."""
+    Ritorna (salvate, id mancanti, fonte, scartate {pk: (motivo, testo, riferimento)}). salva=False: solo la prova del filtro.
+    livello: nome del livello di trascrizione (predefinito «Claude»; l'Oracolo Gemini usa il suo)."""
     from core.models import Line, LineTranscription, Transcription
     from .filtro_oracolo import filtra as filtra_oracolo
     dati = json.loads(testo[testo.index('{'):testo.rindex('}') + 1])
@@ -351,7 +352,7 @@ def importa_globale(user, testo, rif_nome=None, salva=True, filtra=False):
             continue
         doc = line.document_part.document
         if doc.pk not in trascr:
-            trascr[doc.pk], _ = Transcription.objects.get_or_create(document=doc, name=TRASCRIZIONE, archived=False)
+            trascr[doc.pk], _ = Transcription.objects.get_or_create(document=doc, name=livello or TRASCRIZIONE, archived=False)
         lt, creata = LineTranscription.objects.get_or_create(line=line, transcription=trascr[doc.pk])
         if not creata:
             lt.new_version()

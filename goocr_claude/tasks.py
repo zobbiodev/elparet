@@ -130,3 +130,37 @@ def progetti_cache():
         return f'aggiornati {aggiorna_progetti_cache()} utenti'
     except Exception as e:
         return f'errore: {type(e).__name__}: {e}'
+
+
+@shared_task(name='goocr_claude.oracolo_gemini')
+def oracolo_gemini(funzione, part_pk, profilo='flash', user_pk=None):
+    """Una pagina all'Oracolo temporaneo Gemini (funzione: pagina / correzione / tabella). Se Gemini non è più disponibile
+    (scadenza, tetto, errore di fatturazione) la pagina resta all'Oracolo claude-chat: si registra e non si ripete."""
+    import logging
+    from django.contrib.auth import get_user_model
+    from core.models import DocumentPart
+    from .oracolo_gemini import funzioni
+    from .oracolo_gemini.client import OracoloNonDisponibile
+    user = get_user_model().objects.get(pk=user_pk) if user_pk else get_user_model().objects.filter(is_superuser=True).first()
+    try:
+        if funzione == 'confronto':
+            return str(funzioni.confronta(user, pagine=part_pk or 5)['cer'])
+        part = DocumentPart.objects.select_related('document').get(pk=part_pk)
+        if funzione == 'correzione':
+            return f'{len(funzioni.correggi_righe(part, user, profilo))} righe corrette'
+        if funzione == 'atti':
+            atti = funzioni.estrai_atti(part, profilo)
+            from .indice import indicizza_parte
+            creati, _m, rimossi = indicizza_parte(part)
+            return f'{len(atti)} atti estratti, {creati} eventi scritti, {rimossi} rimossi'
+        if funzione == 'libera':
+            r = funzioni.trascrivi_pagina_libera(part, user, profilo)
+            return (f"{r['lette']} righe lette, {r['salvate']} abbinate alle {r['righe']} righe di elParet; "
+                    f"{r['senza_riga']} senza riga corrispondente, {r['righe_vuote']} righe di elParet senza lettura")
+        if funzione == 'tabella':
+            return f'{len(funzioni.estrai_tabella(part, profilo))} atti estratti'
+        r = funzioni.trascrivi_pagina(part, user, profilo)
+        return f"{r['salvate']} righe su {r['attese']}" + (f" ({'; '.join(r['avvisi'])})" if r['avvisi'] else '')
+    except OracoloNonDisponibile as e:
+        logging.getLogger('goocr').warning('goocr: pagina %s non mandata a Gemini (%s): resta all\'Oracolo claude-chat', part_pk, e)
+        return f'Gemini non disponibile: {e}'

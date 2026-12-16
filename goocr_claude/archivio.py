@@ -86,9 +86,10 @@ def _riga_vista(e):
     for r in e.relazioni.all():
         rel.setdefault((r.ruolo, r.ordine), r.persona)
     nome = lambda p: (f'{p.cognome} {p.nomi}'.strip() if p else '')
-    principale = {'Nascita': 'Neonato', 'Morte': 'Defunto'}.get(e.tipo, 'Coniuge')
-    return {'p': nome(rel.get((principale, 1))), 'padre': nome(rel.get(('Padre', 1))),
-            'madre': nome(rel.get(('Madre', 1))), 'coniuge': nome(rel.get(('Coniuge', 2)))}
+    from .models import ruoli_soggetto
+    sogg = next((rel[(r, 1)] for r in ruoli_soggetto(e.tipo) if (r, 1) in rel), None)
+    return {'p': nome(sogg), 'padre': nome(rel.get(('Padre', 1))),
+            'madre': nome(rel.get(('Madre', 1))), 'coniuge': nome(rel.get(('Coniuge', 2)) or rel.get(('Sposa', 1)))}
 
 
 @login_required

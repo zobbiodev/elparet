@@ -32,7 +32,7 @@ function righeV() {
 }
 function selezioneV() {
   var s = tabVer ? tabVer.scelte().filter(function (r) { return r.ark; }) : [];
-  el('v-sel').textContent = s.length ? s.length + ' righe scelte.' : 'Nessuna riga scelta.'; el('v-coda').disabled = !s.length; return s;
+  el('v-sel').textContent = s.length ? s.length + ' righe scelte.' : 'Nessuna riga scelta.'; el('v-coda').disabled = el('v-aggiungi').disabled = !s.length; return s;
 }
 function disegnaV() {
   var r = righeV(); el('v-info').textContent = r.length + ' righe'; el('t-ver').innerHTML = '';
@@ -52,12 +52,14 @@ function disegnaV() {
 el('v-scegli').onclick = function () {
   if (!tabVer) return; tabVer.righe.forEach(function (r) { if (r.ark && (r.stato === 'nuovo' || r.stato === 'mancano pagine')) tabVer.scelti[r.id] = 1; }); tabVer.disegna(); selezioneV();
 };
-el('v-coda').onclick = function () {
+el('v-coda').onclick = function () { mettiV(false); };
+el('v-aggiungi').onclick = function () { mettiV(true); };
+function mettiV(aggiungi) {
   var s = selezioneV(); if (!s.length) return;
-  var coda = s.map(function (x) { return { ark: x.ark, tit: x.titolo, seg: x.segnatura, fondo: x.fondo, conservato: x.conservato, localita: comuneV }; });
-  try { localStorage.setItem('elp_coda_scarico', JSON.stringify(coda)); } catch (e) { el('v-msg').textContent = 'Il browser non permette di salvare la coda.'; return; }
-  el('v-msg').innerHTML = '<b>' + coda.length + ' registri in coda.</b> Apri <a href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Antenati</a>, clicca il preferito «Scarica registri», premi «Collega elParet» e poi «Scarica tutti» (o «Conta pagine» per sapere solo quante pagine hanno).';
-};
+  var es = elpMettiInCoda(s.map(function (x) { return { ark: x.ark, tit: x.titolo, seg: x.segnatura, fondo: x.fondo, conservato: x.conservato, localita: comuneV }; }), aggiungi);
+  if (!es) { el('v-msg').textContent = 'Il browser non permette di salvare la coda.'; return; }
+  el('v-msg').innerHTML = (aggiungi ? 'Aggiunti ' + es.nuovi + (es.gia ? ' (' + es.gia + ' c\'erano già)' : '') + ': ' : '') + '<b>' + es.coda.length + ' registri in coda</b>' + (aggiungi ? '' : ', al posto di quelli di prima') + '. Apri <a href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Antenati</a>, clicca il preferito «Scarica registri», premi «Collega elParet» e poi «Scarica tutti» (o «Conta pagine» per sapere solo quante pagine hanno).';
+}
 el('v-agg').onclick = function () {
   if (!comuneV) return; el('v-msg').textContent = 'avvio…';
   fetch('/goocr/claude/antenati/raccolta/avvia.json', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': ELP.csrf() }, body: JSON.stringify({ comuni: comuneV.replace(/\s*\(.*$/, ''), pausa: 1.5 }) })

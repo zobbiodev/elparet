@@ -20,7 +20,7 @@ from datetime import timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.utils import timezone
 
@@ -258,6 +258,17 @@ def _riga(o, presente):
             'importato': timezone.localtime(o.creato).strftime('%Y-%m-%d'), 'link': f'{PORTALE}/ark:/12657/{o.ark}'}
 
 
+def _archivi():
+    """Quanti registri ha il catalogo per archivio e quando sono stati letti dal portale (il raggruppamento costa: in cache un'ora)."""
+    from .models import RegistroAntenati
+    r = cache.get('elparet:antenati:archivi')
+    if r is None:
+        r = [{'archivio': x['conservato'], 'registri': x['n'], 'letto': timezone.localtime(x['ult']).strftime('%d/%m/%Y')}
+             for x in RegistroAntenati.objects.exclude(conservato='').values('conservato').annotate(n=Count('pk'), ult=Max('creato')).order_by('-n')]
+        cache.set('elparet:antenati:archivi', r, 3600)
+    return r
+
+
 def _sommario():
     k = 'elparet:antenati:sommario'
     s = cache.get(k)
@@ -268,7 +279,7 @@ def _sommario():
         s = {'totale': tot, 'localita': RegistroAntenati.objects.exclude(localita='').values('localita').distinct().count() if tot else 0,
              'tipi': {(x['tipo'] or '(nessuno)'): x['n'] for x in RegistroAntenati.objects.values('tipo').annotate(n=Count('pk')).order_by('-n')},
              'ultimo': timezone.localtime(ultimo.creato).strftime('%d/%m/%Y %H:%M') if ultimo else '',
-             'ultimo_nuovi': ultimo.nuovi if ultimo else 0}
+             'ultimo_nuovi': ultimo.nuovi if ultimo else 0, 'archivi': _archivi() if tot else []}
         cache.set(k, s, 60)
     return s
 
@@ -556,6 +567,17 @@ def _modulo(nome_file):
         return f.read()
 
 
+def scarica_js(request):
+    """Lo stesso codice del preferito «Scarica registri» come file .js, per caricarlo da una scheda di Antenati con un tag script.
+    Senza accesso: dal sito Antenati i cookie di elParet non arrivano. È solo il programma (pubblico), senza dati."""
+    from django.http import HttpResponse
+    r = HttpResponse(_modulo('scarica_registri_antenati.js').replace('__ELPARET__', request.build_absolute_uri('/')[:-1]),
+                     content_type='application/javascript; charset=utf-8')
+    r['Access-Control-Allow-Origin'] = PORTALE
+    r['Cache-Control'] = 'no-cache'
+    return r
+
+
 @login_required
 def ricevi(request):
     """La finestra che riceve dal preferito (sul sito Antenati) le pagine dei registri e le carica sul server con la sessione dell'utente."""
@@ -668,6 +690,7 @@ e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cos
 <div class="small muted" style="margin:6px 2px 2px">Raccolte precedenti</div><div class="card flat" id="t-rac"></div></div>
 
 <div id="s-catalogo" class="an-s" style="display:none">
+<details class="card flat small" id="an-come" style="padding:8px 14px;max-width:1000px"><summary style="cursor:pointer"><b>Come si scarica</b></summary><div id="an-come-t" class="muted">carico…</div></details>
 <div class="card flat" style="padding:8px 12px"><div class="row wrap small" style="gap:8px;align-items:center">
 <label class="muted">Località <input id="f-loc" size="14"></label>
 <label class="muted">Tipo <select id="f-tipo"><option value="">tutti</option></select></label>
@@ -680,9 +703,12 @@ e riempie il catalogo. Puoi fermarla e riprenderla: ricorda dove era. Scegli cos
 <span class="muted" id="f-sel">Nessuna riga scelta.</span>
 <button class="btn btn-o btn-s" id="f-link" disabled>Copia i link</button>
 <button class="btn btn-o btn-s" id="f-man" disabled title="Apre la pagina di ciascun registro scelto sul portale e salva il link diretto di scarico">Ricava i link di scarico</button><span class="small muted" id="f-man-i"></span>
-<button class="btn btn-f btn-s" id="f-scarica" disabled title="Mette le righe scelte in coda: poi il preferito «Scarica registri» sul sito Antenati le scarica e le manda a elParet">Metti in coda per lo scarico</button>
+<button class="btn btn-f btn-s" id="f-scarica" disabled title="Mette le righe scelte in coda AL POSTO di quelle di prima: poi il preferito «Scarica registri» sul sito Antenati le scarica e le manda a elParet">Metti in coda per lo scarico</button>
+<button class="btn btn-o btn-s" id="f-aggiungi" disabled title="Aggiunge le righe scelte in fondo alla coda di adesso, senza togliere niente; quelle già in coda non si ripetono">Aggiungi alla coda</button>
+<span class="small" id="f-coda-ora"></span>
 <button class="btn btn-f btn-s" id="f-coda" disabled title="Un file da dare al preferito «Scarica registri» (pulsante Importa)">Prepara la coda di scarico</button>
-<button class="btn btn-o btn-s" id="f-tutti" style="display:none">Tutte le righe</button></div></div>
+<button class="btn btn-o btn-s" id="f-tutti" style="display:none">Tutte le righe</button></div>
+<div class="small muted" id="an-arch" style="margin-top:6px"></div></div>
 <div class="card flat" id="t-cat"></div></div>
 
 <div id="s-verifica" class="an-s" style="display:none">
@@ -699,7 +725,8 @@ non pagine aggiunte dopo da Antenati. Il confronto è fatto sul catalogo salvato
 <label class="muted"><input type="checkbox" id="v-extra"> anche seconde copie e allegati</label><label class="muted"><input type="checkbox" id="v-nov"> solo comparsi negli ultimi 30 giorni</label></div>
 <div class="row wrap small" style="gap:8px;align-items:center;margin-top:6px"><span class="muted" id="v-sel">Nessuna riga scelta.</span>
 <button class="btn btn-o btn-s" id="v-scegli">Scegli i nuovi e quelli con pagine mancanti</button>
-<button class="btn btn-f btn-s" id="v-coda" disabled>Metti in coda per lo scarico</button>
+<button class="btn btn-f btn-s" id="v-coda" disabled title="Al posto di quelli in coda adesso">Metti in coda per lo scarico</button>
+<button class="btn btn-o btn-s" id="v-aggiungi" disabled title="In fondo alla coda di adesso, senza togliere niente">Aggiungi alla coda</button>
 <button class="btn btn-o btn-s" id="v-agg" title="Rilegge dal portale i registri di questo comune e aggiorna il catalogo">Aggiorna il catalogo di questo comune</button><span class="small" id="v-msg"></span></div></div>
 <div class="card flat" id="t-ver"></div></div></div>
 
@@ -759,12 +786,14 @@ function colonneCat(){return ELP.tre([
  {k:'manifest',n:'Link di scarico',html:function(r){return r.manifest?'<a class="ap" target="_blank" rel="noopener" href="'+esc(r.manifest)+'" title="'+esc(r.manifest)+'">⬇ manifest</a>':'<span class="muted">da ricavare</span>'}}],
  {localita:'in',titolo:'in',segnatura:'in',fondo:'in',conservato:'in',tipo:'par',anni:'par'})}
 function filtri(){var p=new URLSearchParams();[['localita','f-loc'],['tipo','f-tipo'],['anno_da','f-da'],['anno_a','f-a'],['stato','f-stato'],['q','f-q']].forEach(function(x){var v=el(x[1]).value.trim();if(v)p.set(x[0],v)});return p}
-function selezione(){var r=tabCat?tabCat.scelte():[];el('f-sel').textContent=r.length?r.length+' righe scelte.':'Nessuna riga scelta.';el('f-link').disabled=el('f-coda').disabled=el('f-man').disabled=el('f-scarica').disabled=!r.length;return r}
+function selezione(){var r=tabCat?tabCat.scelte():[];el('f-sel').textContent=r.length?r.length+' righe scelte.':'Nessuna riga scelta.';el('f-link').disabled=el('f-coda').disabled=el('f-man').disabled=el('f-scarica').disabled=el('f-aggiungi').disabled=!r.length;return r}
 function catalogo(){var p=filtri();p.set('limite',limite);el('f-info').textContent='carico…';
  fetch('/goocr/claude/antenati/catalogo.json?'+p,{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(d){caricati.cat=1;
   var s=d.sommario,cont={};d.righe.forEach(function(r){cont[r.tipo]=(cont[r.tipo]||0)+1});   // per tipo: le righe mostrate, non l'intero catalogo
   var t=Object.keys(cont).sort(function(a,b){return cont[b]-cont[a]}).map(function(k){return k+' '+cont[k]}).join(' · ');
   el('an-somm').textContent=s.totale?s.totale.toLocaleString('it-IT')+' registri · '+s.localita.toLocaleString('it-IT')+' località'+(s.ultimo?' · ultimo import '+s.ultimo:''):'catalogo vuoto';
+  el('an-somm').title=(s.archivi||[]).map(function(x){return x.archivio+': '+x.registri.toLocaleString('it-IT')+' registri, letti il '+x.letto}).join('\n');
+  el('an-arch').textContent='Archivi nel catalogo: '+(s.archivi||[]).map(function(x){return x.archivio.replace('Archivio di Stato di ','')+' '+x.registri.toLocaleString('it-IT')+' ('+x.letto+')'}).join(' · ');
   var sel=el('f-tipo');if(sel.options.length<2)d.tipi.forEach(function(x){var o=document.createElement('option');o.value=o.textContent=x;sel.appendChild(o)});
   el('t-cat').innerHTML='';
   if(!d.righe.length){el('t-cat').innerHTML='<div class="small muted" style="padding:14px">'+(s.totale?'Nessun registro con questi filtri.':'Il catalogo è vuoto. Raccogli l\'elenco con il preferito «Raccogli catalogo» e caricalo nella scheda «Importa elenco».')+'</div>';el('f-info').textContent='';el('f-tutti').style.display='none';return}
@@ -791,10 +820,26 @@ el('f-man').onclick=function(){if(ricavando)return;var righe=selezione().filter(
  ricavaLink(righe,function(t){el('f-man-i').textContent=t},function(e){ricavando=false;el('f-man').disabled=false;el('f-man-i').textContent=(e.motivo?e.motivo+' · ':'Fatto: ')+e.fatti+' link ricavati.';if(tabCat)tabCat.disegna()})};
 /* coda per lo scarico: le righe scelte restano nel browser (localStorage) e la finestra «ricevi» le consegna al preferito sul sito Antenati */
 var CODA='elp_coda_scarico';
-el('f-scarica').onclick=function(){var r=selezione();if(!r.length)return;
- var coda=r.map(function(x){return {ark:x.ark,tit:x.titolo,seg:x.segnatura,fondo:x.fondo,conservato:x.conservato,localita:x.localita}});
- try{localStorage.setItem(CODA,JSON.stringify(coda))}catch(e){el('f-man-i').textContent='Il browser non permette di salvare la coda: usa «Prepara la coda di scarico».';return}
- el('f-man-i').innerHTML='<b>'+coda.length+' registri in coda</b> (peso indicativo: circa '+(coda.length*0.26).toFixed(2).replace('.',',')+' GB, ipotizzando 200 pagine a registro e 1,3 MB a pagina: il preferito lo corregge man mano). Ora apri <a href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Antenati</a>, clicca il preferito «Scarica registri» e premi «Collega elParet».'};
+function codaOra(){var c=[];try{c=JSON.parse(localStorage.getItem(CODA)||'[]')}catch(e){}
+ var l={};c.forEach(function(x){l[x.localita||'?']=(l[x.localita||'?']||0)+1});var k=Object.keys(l);
+ el('f-coda-ora').textContent=c.length?'In coda adesso: '+c.length+' registri ('+k.slice(0,3).map(function(x){return x+' '+l[x]}).join(', ')+(k.length>3?'…':'')+'). «Metti in coda» li sostituisce, «Aggiungi alla coda» li tiene.':'La coda è vuota.'}
+codaOra();window.addEventListener('storage',codaOra);
+/* istruzioni: la stessa voce del quaderno che legge l'agente (api/istruzioni), scritta in un posto solo */
+el('an-come').addEventListener('toggle',function(){if(!this.open||this.dataset.ok)return;var d=this;
+ fetch('/goocr/claude/api/istruzioni?argomento=scarico_antenati',{credentials:'same-origin'}).then(function(r){return r.json()}).then(function(j){
+  if(j.errore){el('an-come-t').textContent=j.errore;return}d.dataset.ok=1;var t=el('an-come-t'),i=j.istruzioni||{};t.textContent='';t.className='';
+  function lista(tit,a,tag){if(!a||!a.length)return;var h=document.createElement('b');h.textContent=tit;t.appendChild(h);var o=document.createElement(tag);o.style.cssText='margin:2px 0 8px 18px;line-height:1.5';
+   a.forEach(function(x){var li=document.createElement('li');li.textContent=x;o.appendChild(li)});t.appendChild(o)}
+  lista('Passi',i.passi_persona||i.passi,'ol');lista('Da sapere',i.trappole_persona||i.trappole,'ul')})});
+/* aggiungi=true: in fondo alla coda che c'è, senza doppioni (conta il codice Antenati). Ritorna {coda, nuovi, gia} o null se il browser non salva */
+window.elpMettiInCoda=function(scelti,aggiungi){var c=[];if(aggiungi){try{c=JSON.parse(localStorage.getItem(CODA)||'[]')}catch(e){}if(!Array.isArray(c))c=[]}
+ var ci={};c.forEach(function(x){ci[x.ark]=1});var n=0;scelti.forEach(function(x){if(!ci[x.ark]){ci[x.ark]=1;c.push(x);n++}});
+ try{localStorage.setItem(CODA,JSON.stringify(c))}catch(e){return null}codaOra();return {coda:c,nuovi:n,gia:scelti.length-n}};
+el('f-scarica').onclick=function(){metti(false)};el('f-aggiungi').onclick=function(){metti(true)};
+function metti(aggiungi){var r=selezione();if(!r.length)return;
+ var es=elpMettiInCoda(r.map(function(x){return {ark:x.ark,tit:x.titolo,seg:x.segnatura,fondo:x.fondo,conservato:x.conservato,localita:x.localita}}),aggiungi);
+ if(!es){el('f-man-i').textContent='Il browser non permette di salvare la coda: usa «Prepara la coda di scarico».';return}
+ var coda=es.coda;el('f-man-i').innerHTML=(aggiungi?'Aggiunti '+es.nuovi+(es.gia?' ('+es.gia+' c\'erano già)':'')+': ':'')+'<b>'+coda.length+' registri in coda</b> (circa 1,3 MB a pagina: un indice ha 5-15 pagine, un registro anche 200; il numero vero lo dà «Conta pagine» nel preferito). Ora apri <a href="https://antenati.cultura.gov.it/" target="_blank" rel="noopener">Antenati</a>, clicca il preferito «Scarica registri» e premi «Collega elParet».'};
 el('f-link').onclick=function(){var t=selezione().map(function(r){return r.link}).join('\n');
  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t).then(function(){el('f-info').textContent='Link copiati.'});else prompt('Copia con Ctrl+C:',t)};
 el('f-coda').onclick=function(){var r=selezione();if(!r.length)return;

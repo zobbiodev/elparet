@@ -46,9 +46,42 @@ def _mese_intestazione(t):
     return _data(t)
 
 
+def _lettura_gemini(part, testi):
+    """Se Gemini ha letto la pagina intera (oracolo_gemini/libera_<pk>_*.json) e nessuna riga è corretta a mano,
+    il testo nel SUO ordine di lettura: sulle doppie pagine l'ordine per posizione delle righe mescola le due colonne.
+    Restituisce (testo, spans) o None. Le letture senza riga di elParet entrano nel testo, con riga None."""
+    import json
+    import os
+    from django.conf import settings
+    if any(nome.startswith('Manuale - ') for _t, nome in testi.values()):
+        return None
+    cartella = os.path.join(settings.MEDIA_ROOT, 'oracolo_gemini')
+    for profilo in ('pro', 'flash'):
+        percorso = os.path.join(cartella, f'libera_{part.pk}_{profilo}.json')
+        if os.path.exists(percorso):
+            break
+    else:
+        return None
+    with open(percorso, encoding='utf-8') as f:
+        d = json.load(f)
+    riga_di = {i: int(pk) for pk, i in d.get('abbinate', {}).items()}
+    parti, spans, pos = [], [], 0
+    for i, r in enumerate(d.get('lette') or []):
+        t = (r.get('testo') or '').strip()
+        if not t:
+            continue
+        spans.append((pos, pos + len(t), None, riga_di.get(i)))
+        parti.append(t)
+        pos += len(t) + 1
+    return ' '.join(parti), spans
+
+
 def _testo_con_spans(part, testi):
     """Testo della pagina nell'ordine di lettura, e per ogni riga il suo intervallo nel testo e la confidenza."""
     from core.models import LineTranscription
+    gem = _lettura_gemini(part, testi)
+    if gem:
+        return gem
     lines = [l for l in part.lines.all() if (l.baseline or l.mask) and l.pk in testi]
     lines.sort(key=lambda l: (round(_y(l) / 40), _x(l)))
     nomi = {testi[l.pk][1] for l in lines}
@@ -139,6 +172,9 @@ def _mese_precedente(part):
 
 def righe_battesimi(part, testi):
     """Righe nel formato di tabella.righe_indice, una per atto di battesimo della pagina."""
+    gem = righe_atti_gemini(part)
+    if gem is not None:
+        return gem
     from core.models import DocumentPart
     from .tabella import info_registro, testi_pagina
     info = info_registro(part.document.name)
@@ -232,3 +268,71 @@ def righe_battesimi(part, testi):
 
 def e_battesimi(nome_registro):
     return 'battesim' in nome_registro.lower()
+
+
+def righe_atti_gemini(part):
+    """Se Gemini ha estratto gli atti della pagina (oracolo_gemini/atti_<pk>_*.json), le righe nel formato di
+    righe_indice, con i ruoli in più (nonni, padrini, levatrice, celebrante) in «altri». Altrimenti None."""
+    import json
+    import os
+    from django.conf import settings
+    from .tabella import info_registro
+    cartella = os.path.join(settings.MEDIA_ROOT, 'oracolo_gemini')
+    for profilo in ('pro', 'flash'):
+        percorso = os.path.join(cartella, f'atti_{part.pk}_{profilo}.json')
+        if os.path.exists(percorso):
+            break
+    else:
+        return None
+    with open(percorso, encoding='utf-8') as f:
+        d = json.load(f)
+    info = info_registro(part.document.name)
+    pulito = lambda x: re.sub(r'\s+', ' ', (x or '')).strip()
+    righe = []
+    for n, a in enumerate(d.get('atti') or [], 1):
+        avvisi = []
+        g = ms = an = None
+        iso = ''
+        m = re.match(r'\s*(\d{1,2})/(\d{1,2})/(\d{4})', a.get('data_battesimo') or '')
+        if m:
+            g, ms, an = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            try:
+                from datetime import date as D
+                iso = D(an, ms, g).isoformat()
+            except ValueError:
+                avvisi.append('data impossibile')
+        else:
+            avvisi.append('data non letta')
+        neo = a.get('neonato') or {}
+        pad, mad = a.get('padre') or {}, a.get('madre') or {}
+        cognome = pulito(a.get('cognome')) or pulito(pad.get('cognome'))
+        if a.get('data_nascita'):
+            avvisi.append(f"nato il {a['data_nascita']}" + (f" {a['ora_nascita']}" if a.get('ora_nascita') else ''))
+        if a.get('luogo'):
+            avvisi.append(f"luogo: {pulito(a['luogo'])}")
+        if a.get('incerto'):
+            avvisi.append(f"incerto: {pulito(a['incerto'])}")
+        altri = []
+        for chiave, ruolo, sesso in (('nonno_paterno', 'Nonno paterno', 'M'), ('nonno_materno', 'Nonno materno', 'M'),
+                                     ('padrino', 'Padrino', 'M'), ('madrina', 'Madrina', 'F'),
+                                     ('levatrice', 'Levatrice', 'F'), ('celebrante', 'Celebrante', 'M')):
+            x = a.get(chiave) or {}
+            nomi = pulito(' '.join(v for v in (x.get('titolo'), x.get('nomi')) if v))
+            if nomi or x.get('cognome'):
+                altri.append((ruolo, pulito(x.get('cognome')), nomi, sesso))
+        ids = a.get('righe_id') or []
+        righe.append({
+            'righe_ids': ','.join(str(i) for i in ids[:40]),
+            'tipo': info['tipo'], 'fonte': 'atto', 'comune': info['comune'], 'anni_registro': info['anni'],
+            'registro': part.document.name, 'pagina': part.order + 1,
+            'cognome': cognome, 'nomi': pulito(neo.get('nomi')), 'sesso': neo.get('sesso') or '',
+            'padre': pulito(pad.get('nomi')), 'padre_cognome': pulito(pad.get('cognome')) or cognome,
+            'madre': pulito(mad.get('nomi')), 'madre_cognome': pulito(mad.get('cognome')),
+            'coniuge_cognome': '', 'coniuge_nomi': '', 'data_iso': iso,
+            'giorno': g or '', 'mese': NOME_MESE[ms] if ms and 1 <= ms <= 12 else '', 'anno': an or '',
+            'foglio': '', 'atto': '', 'eta': '', 'nascita_stimata': '', 'professione': '', 'domicilio': '',
+            'avvisi': '; '.join(avvisi), 'testo_nome': '', 'testo_data': (a.get('data_battesimo') or '')[:300],
+            'trascrizione': f"Gemini {d.get('modello', '')}", 'altri': altri,
+            'id_righe': f'att{n}', 'link': f'/document/{part.document_id}/part/{part.pk}/edit/',
+        })
+    return righe

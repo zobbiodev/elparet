@@ -14,11 +14,21 @@ from .ui import guscio
 PRINCIPALI = ('Neonato', 'Defunto', 'Coniuge', 'Sposo', 'Sposa')
 MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre']
 # cognomi degli antenati (dal GEDCOM, come nel logo) -> generazione più vicina
-FAMIGLIA = {'Zobbio': 'Genitori', 'Camplani': 'Genitori', 'Bertoli': 'Nonni', 'Borghesi': 'Nonni',
-            'Rivadossi': 'Bisnonni', 'Montini': 'Bisnonni', 'Minelli': 'Bisnonni', 'Serioli': 'Bisnonni',
-            'Maratti': 'Trisnonni', 'Riboldi': 'Trisnonni', 'Bugatti': 'Trisnonni', 'Ottelli': 'Trisnonni', 'Mino': 'Trisnonni',
-            'Ghidini': 'Quadrisavoli', 'Pasotti': 'Quadrisavoli', 'Turelli': 'Quadrisavoli', 'Spagnoli': 'Quadrisavoli',
-            'Salghetti': 'Quadrisavoli', 'Ardesi': 'Quadrisavoli'}
+def _cognomi_famiglia():
+    """Dati di famiglia, fuori dal repository pubblico: media/elparet_albero/cognomi_famiglia.json ({cognome: generazione})."""
+    import json
+    import os
+    from django.conf import settings
+    try:
+        with open(os.path.join(settings.MEDIA_ROOT, 'elparet_albero', 'cognomi_famiglia.json'), encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+FAMIGLIA = _cognomi_famiglia()
+
+
 _UNITA = {'anni': 1, 'anno': 1, 'a': 1, 'mesi': 1 / 12, 'mese': 1 / 12, 'm': 1 / 12, 'settimane': 7 / 365, 'settimana': 7 / 365,
           'giorni': 1 / 365, 'giorno': 1 / 365, 'g': 1 / 365, 'gg': 1 / 365, 'ore': 1 / 8760, 'ora': 1 / 8760}
 _RX_TOK = re.compile(r'\d+(?:[.,]\d+)?|[a-zà-ù]+', re.I)

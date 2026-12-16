@@ -251,6 +251,7 @@ function ElTab(box,o){
   [].forEach.call(box.querySelectorAll(':scope>table>thead>tr,:scope>table>tbody>tr'),function(tr){var c=tr.children;if(tr.classList.contains('gr')||c.length<nfz||(c[0].colSpan||1)>1)return;
    for(var i=0;i<lefts.length;i++){c[i].classList.add('fz');c[i].style.left=lefts[i]+'px';c[i].classList.toggle('fzl',i===lefts.length-1)}})}
  su(window,'resize',function(){altezza();if(o.gruppi)larghezze();fissa()});
+ if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fissa);   // col carattere definitivo le colonne cambiano larghezza
  var val=function(r,k){return r[k]==null?'':String(r[k])};
  var tipo={};o.cols.forEach(function(c){tipo[c.k]=c.tipo||''});
  var chiave=function(k,v){return tipo[k]==='data'?v.split('/').reverse().join('-'):v};

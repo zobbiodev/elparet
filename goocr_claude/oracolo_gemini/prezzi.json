@@ -1,0 +1,43 @@
+{
+  "_nota": "Prezzi Vertex AI in dollari per milione di token (Standard, contesto <= 200.000). Fonte: pagina prezzi di Vertex AI, letta il 09/12/2026 dai riassunti di ricerca: DA RICONTROLLARE sulla pagina ufficiale. Il ragionamento (thinking) si paga come uscita. usd_eur = 1.0 sovrastima il costo in euro di proposito: il tetto scatta prima, mai dopo.",
+  "usd_eur": 1.0,
+  "modelli": {
+    "gemini-3.8-flash": [
+      {
+        "fino_al": "2026-12-31",
+        "ingresso": 0.75,
+        "uscita": 3.75
+      },
+      {
+        "fino_al": null,
+        "ingresso": 1.5,
+        "uscita": 7.5
+      }
+    ],
+    "gemini-3.5-flash": [
+      {
+        "fino_al": null,
+        "ingresso": 1.5,
+        "uscita": 9.0
+      }
+    ],
+    "gemini-3.1-pro": [
+      {
+        "fino_al": null,
+        "ingresso": 2.0,
+        "uscita": 12.0
+      }
+    ],
+    "gemini-3.1-pro-preview": [
+      {
+        "fino_al": null,
+        "ingresso": 2.0,
+        "uscita": 12.0
+      }
+    ]
+  },
+  "predefinito": {
+    "ingresso": 2.0,
+    "uscita": 12.0
+  }
+}

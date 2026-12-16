@@ -397,3 +397,13 @@ class PannelloMiddleware:
         except Exception:
             pass
         return response
+
+
+def entrato(request):
+    """Lo chiede nginx prima di dare un file di /media/: 204 se chi lo vuole è entrato (sessione o token dell'API), altrimenti 401."""
+    from django.http import HttpResponse
+    ok = request.user.is_authenticated
+    if not ok and request.headers.get('Authorization', '').startswith('Token '):
+        from rest_framework.authtoken.models import Token
+        ok = Token.objects.filter(key=request.headers['Authorization'][6:].strip(), user__is_active=True).exists()
+    return HttpResponse(status=204 if ok else 401)

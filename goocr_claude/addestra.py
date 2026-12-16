@@ -24,7 +24,8 @@ from .ui import tabella
 from .views import STILE, TRASCRIZIONE
 
 MANUALE = 'Manuale - '                   # correzioni a mano (Archivio, cognomi simili): valgono più di Oracolo
-STRATO = 'elParet addestramento'         # strato costruito a ogni addestramento: Manuale se c'è, altrimenti Claude
+STRATO = 'elParet addestramento'         # strato costruito a ogni addestramento: Manuale, poi Claude verificato, poi Claude
+CLAUDE_VERIFICATO = 'Claude verificato'
 
 
 def _strato(doc, parti):
@@ -36,6 +37,9 @@ def _strato(doc, parti):
     for lt in (LineTranscription.objects.filter(line__document_part__in=parti, transcription__document=doc,
                                                 transcription__name=TRASCRIZIONE).exclude(content='')):
         testi[lt.line_id] = lt.content
+    for lt in (LineTranscription.objects.filter(line__document_part__in=parti, transcription__document=doc,
+                                                transcription__name=CLAUDE_VERIFICATO).exclude(content='')):
+        testi[lt.line_id] = lt.content          # Claude verificato sull'immagine vale più di Claude, meno delle correzioni a mano
     man = LineTranscription.objects.filter(line__document_part__in=parti, transcription__document=doc,
                                            transcription__name__startswith=MANUALE).exclude(content='')
     try:
@@ -94,6 +98,10 @@ def _confronto(part_pks):
         if lt.content.strip():
             rif[lt.line_id] = lt.content
             cat[lt.line_id] = categoria_campagna(lt.line.document_part.document)
+    for lt in (LineTranscription.objects.filter(line__document_part__in=part_pks, transcription__name=CLAUDE_VERIFICATO)
+               .exclude(content='').select_related('line__document_part__document')):
+        rif[lt.line_id] = lt.content
+        cat[lt.line_id] = categoria_campagna(lt.line.document_part.document)
     for lt in (LineTranscription.objects.filter(line__document_part__in=part_pks, transcription__name__startswith=MANUALE)
                .exclude(content='').select_related('line__document_part__document').order_by('pk')):
         rif[lt.line_id] = lt.content            # la correzione a mano è il riferimento migliore

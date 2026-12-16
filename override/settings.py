@@ -522,3 +522,39 @@ TIME_ZONE = 'Europe/Rome'
 
 # goocr: dispositivo della rete neurale di segmentazione e trascrizione (prima mancava: kraken usava la CPU)
 KRAKEN_INFERENCE_DEVICE = os.getenv('KRAKEN_INFERENCE_DEVICE', 'cpu')
+
+
+# elParet (09/12/2026): allineamento minimo al codice di eScriptorium del 23/11 (immagine nuova).
+# Il codice nuovo usa webpack_loader nei template (login compreso) e drf_spectacular per lo schema dell'API.
+# Valori copiati da app/escriptorium/settings.py; l'allineamento completo si fa con le migrazioni core 0082-0087.
+for _app in ('webpack_loader', 'drf_spectacular', 'drf_spectacular_sidecar'):
+    if _app not in INSTALLED_APPS:
+        INSTALLED_APPS.insert(INSTALLED_APPS.index('goocr_claude'), _app)
+WEBPACK_LOADER = {
+    'DEFAULT': {
+        'BUNDLE_DIR_NAME': '',
+        'STATS_FILE': os.path.join(FRONTEND_DIR, 'webpack-stats.json'),
+        'POLL_INTERVAL': 0.1,
+        'IGNORE': [r'.+\.hot-update\.js', r'.+\.map'],
+        'CACHE': not DEBUG,
+    }
+}
+REST_FRAMEWORK['DEFAULT_SCHEMA_CLASS'] = 'drf_spectacular.openapi.AutoSchema'
+SPECTACULAR_SETTINGS = {'DISABLE_ERRORS_AND_WARNINGS': True, 'TITLE': 'eScriptorium API'}
+INTENSIVE_INFERENCE_MODEL_ARCHITECTURES = os.getenv('INTENSIVE_INFERENCE_MODEL_ARCHITECTURES', 'DFINEModel').split(',')
+KRAKEN_TRAINING_PRECISION = os.getenv('KRAKEN_TRAINING_PRECISION', '32')
+
+
+def _int_env_elparet(name):
+    v = os.getenv(name)
+    try:
+        return int(v) if v else None
+    except ValueError:
+        return None
+
+
+KRAKEN_TRAINING_BATCH_SIZE = _int_env_elparet('KRAKEN_TRAINING_BATCH_SIZE')
+KRAKEN_TRAINING_BATCH_SIZE_VGSL = _int_env_elparet('KRAKEN_TRAINING_BATCH_SIZE_VGSL')
+KRAKEN_TRAINING_BATCH_SIZE_PPOCR = _int_env_elparet('KRAKEN_TRAINING_BATCH_SIZE_PPOCR')
+KRAKEN_TRAINING_BATCH_SIZE_DFINE = _int_env_elparet('KRAKEN_TRAINING_BATCH_SIZE_DFINE')
+IMPORT_ALLOW_PRIVATE_ADDRESSES = os.getenv('IMPORT_ALLOW_PRIVATE_ADDRESSES', 'False').lower() in ('true', '1')

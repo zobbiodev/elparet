@@ -3,7 +3,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [('goocr_claude', '0003_ritagli'), ('core', '__latest__')]
+    dependencies = [('goocr_claude', '0003_ritagli'), ('core', '0076_alter_ocrmodel_file')]
 
     operations = [
         migrations.CreateModel(name='Interesse', fields=[

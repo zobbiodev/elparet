@@ -4,7 +4,7 @@ import django.db.models.deletion
 
 class Migration(migrations.Migration):
     initial = True
-    dependencies = [('core', '__latest__')]
+    dependencies = [('core', '0076_alter_ocrmodel_file')]   # fissa: non legata alle migrazioni future di eScriptorium
 
     operations = [
         migrations.CreateModel(name='Fonte', fields=[

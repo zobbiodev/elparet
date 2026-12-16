@@ -3,7 +3,7 @@ import django.db.models.deletion
 
 
 class Migration(migrations.Migration):
-    dependencies = [('goocr_claude', '0001_initial'), ('core', '__latest__')]
+    dependencies = [('goocr_claude', '0001_initial'), ('core', '0076_alter_ocrmodel_file')]
 
     operations = [
         migrations.AddField('fonte', 'tipo_documento', models.CharField(blank=True, max_length=50)),

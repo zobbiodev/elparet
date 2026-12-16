@@ -74,10 +74,11 @@ STRUMENTI = {'scarico': [('Catalogo e raccolta da Antenati', '/goocr/claude/ante
              'carico': [('Carica uno zip', '/goocr/claude/upload/')],
              'corr': [('Correzione a mano', '/goocr/claude/verifica/')],
              'camp': [('Campagne', '/goocr/claude/campagna/'), ('Nuova campagna', '/goocr/claude/campagna/nuova/')],
-             'orac': [('Campagne e risposte', '/goocr/claude/campagna/')],
+             'orac': [('Campagne e risposte', '/goocr/claude/campagna/'), ('Oracolo temporaneo Gemini', '/goocr/claude/oracolo-gemini/')],
              'addes': [('Avvia un addestramento', '/goocr/claude/addestra/')],
              'modelli': [('Modelli di eScriptorium', '/models/')],
-             'esporta': [('Dati tabellari (CSV)', '/goocr/claude/tabella/')]}
+             'esporta': [('Dati tabellari (CSV)', '/goocr/claude/tabella/')],
+             'albero': [('Persone e schede', '/goocr/claude/persone/'), ('Libri di famiglia', '/goocr/claude/libro/'), ('Quaderno di ricerca', '/goocr/claude/quaderno/'), ('Richieste e contatti', '/goocr/claude/richieste/'), ('Coda del browser', '/goocr/claude/lavori/'), ('Da allineare con MyHeritage', '/goocr/claude/lavori/allineare/'), ('Fascicoli di matrimonio', '/goocr/claude/fascicoli/')]}
 for _k in ('conv', 'rete', 'vett', 'pul', 'ind'):
     STRUMENTI.setdefault(_k, []).append(('Attività e storico (pagina precedente)', f'/goocr/claude/attivita/{_k}/'))
 
@@ -217,6 +218,8 @@ def _nome_modello(nome):
         return nome[len(PREFISSO_MANUALE):] or 'a mano', 'a mano'
     if nome == 'Claude':
         return 'Oracolo', 'Oracolo'
+    if nome == 'Claude verificato':
+        return 'Claude verificato', 'Oracolo'
     if nome == 'elParet addestramento':
         return nome, 'addestramento'
     return nome, ''

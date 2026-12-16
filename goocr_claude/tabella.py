@@ -69,17 +69,28 @@ def info_registro(nome):
 # ---------------------------------------------------------------- testo scelto per ogni riga
 def testi_pagina(part):
     """{line: testo} usando la trascrizione migliore disponibile per ogni riga:
-    correzione a mano («Manuale - utente»), poi Claude, poi il modello kraken più recente."""
+    correzione a mano («Manuale - utente»), poi Claude verificato sull'immagine, poi Gemini (pagina intera prima delle strisce) e Claude, poi il modello kraken più recente."""
     from core.models import LineTranscription
+    return _scegli_testi(LineTranscription.objects.filter(line__document_part=part))
+
+
+def testi_righe(ids):
+    """Come testi_pagina, ma solo per le righe indicate (anche di pagine diverse), in un colpo."""
+    from core.models import LineTranscription
+    return _scegli_testi(LineTranscription.objects.filter(line_id__in=ids))
+
+
+def _scegli_testi(qs):
     ver = lambda nome: int((re.findall(r'(\d+)$', nome) or ['0'])[-1])
     scelte = {}
-    for lt in LineTranscription.objects.filter(line__document_part=part).exclude(content='').select_related('transcription'):
-        nome = lt.transcription.name
-        prio = ((3, 0) if nome.startswith('Manuale - ') else (2, 0) if nome == 'Claude'
+    # solo le colonne che servono: «graphs» (un JSON enorme per riga) rendeva lenta ogni lettura
+    for line_id, testo, nome in qs.exclude(content='').values_list('line_id', 'content', 'transcription__name'):
+        prio = ((3, 0) if nome.startswith('Manuale - ') else (2, 5) if nome == 'Claude verificato' else (2, 0) if nome == 'Claude'
+                else (2, 2 if nome.endswith(' pagina') else 1) if nome.startswith('Oracolo Gemini')
                 else ((1, int(any(v in nome.lower() for v in ('indici', 'nati', 'morti', 'matrimoni', 'allegati'))), ver(nome))
                       if nome.startswith('kraken:') else (0, 0)))
-        if lt.line_id not in scelte or prio > scelte[lt.line_id][0]:
-            scelte[lt.line_id] = (prio, lt.content, nome)
+        if line_id not in scelte or prio > scelte[line_id][0]:
+            scelte[line_id] = (prio, testo, nome)
     return {k: (v[1], v[2]) for k, v in scelte.items()}
 
 

@@ -49,28 +49,77 @@ def _nome_pag(nome, n):
     return f'{nome}_pag{n:03d}.jpg'
 
 
-def _gia(user, cart, nome, tot):
-    """Il registro è già completo: in attesa di importazione nel lotto (cartella o zip), oppure già importato come documento di elParet."""
-    in_attesa = next((f for f in sorted(os.listdir(cart)) if f.startswith(nome + '_pag') and (f.lower().endswith('.zip') or os.path.isdir(os.path.join(cart, f)))), '')
-    if in_attesa:
-        return in_attesa
+def _documenti_con_nome(user, nome_doc):
+    """[(nome, ark o '')] dei documenti con quel nome: l'ark viene dal metadato «Link Antenati»."""
+    from core.models import DocumentMetadata
     from .archivio import _documenti
-    return next(iter(_documenti(user).filter(name=f'{nome}_pag1-{tot}').values_list('name', flat=True)[:1]), '')
+    pks = list(_documenti(user).filter(name=nome_doc).values_list('pk', flat=True))
+    ark = {d: (re.findall(r'an_ua\d+', v or '') or [''])[-1] for d, v in
+           DocumentMetadata.objects.filter(document__in=pks, key__name='Link Antenati').values_list('document_id', 'value')}
+    return [(nome_doc, ark.get(d, '')) for d in dict.fromkeys(pks)]
 
 
-def _presenti(parti, nome):
+def _in_attesa(cart, nome):
+    """[(file, ark o '')] dei registri completi che aspettano l'importazione nel lotto, con l'ark letto dal .json accanto."""
+    r = []
+    for f in sorted(os.listdir(cart)):
+        if not (f.startswith(nome + '_pag') and (f.lower().endswith('.zip') or os.path.isdir(os.path.join(cart, f)))):
+            continue
+        try:
+            with open(os.path.join(cart, re.sub(r'\.zip$', '', f, flags=re.I) + '.json'), encoding='utf-8') as m:
+                r.append((f, str(json.load(m).get('ark') or '')))
+        except (OSError, ValueError, AttributeError):
+            r.append((f, ''))
+    return r
+
+
+_RX_PARTE = re.compile(r'^\W*(parte\s+\w+|suppl\.?\s*\w+|(?:seconda|terza)\s+copia)\b', re.I)
+
+
+def _nome_unico(user, cart, ark, nome, tot):
+    """Il nome del registro, distinto da quello dei gemelli. Il nome del portale è solo comune, anno e tipo: «Parte 1» e «Parte 2», o il
+    supplemento, hanno lo stesso, e il secondo risultava «già in elParet» senza essere mai scaricato. Se nel catalogo c'è un gemello si
+    aggiunge la parte; se il nome è comunque occupato da un altro ark si aggiunge il codice del registro."""
+    from core.models import DocumentMetadata
+    from .archivio import _documenti
+    from .models import RegistroAntenati
+    # già importato (anche con il vecchio nome, prima che si aggiungesse la parte): il nome resta quello
+    mio = DocumentMetadata.objects.filter(key__name='Link Antenati', value__endswith='/' + ark, document__in=_documenti(user).values('pk'),
+                                          document__name__startswith=nome, document__name__endswith=f'_pag1-{tot}').values_list('document__name', flat=True).first()
+    if mio:
+        return mio[:-len(f'_pag1-{tot}')]
+    o = RegistroAntenati.objects.filter(ark=ark).first()
+    if o and RegistroAntenati.objects.filter(localita=o.localita, titolo=o.titolo, conservato=o.conservato).exclude(ark=ark).exists():
+        m = _RX_PARTE.match(o.fondo or '')
+        if m:
+            nome += '_' + re.sub(r'\W+', '_', m.group(1))
+    altri = [a for _, a in _documenti_con_nome(user, f'{nome}_pag1-{tot}') + _in_attesa(cart, nome)]
+    if any(a and a != ark for a in altri):
+        nome += '_reg' + ark[len('an_ua'):]
+    return nome
+
+
+def _gia(user, cart, nome, tot):
+    """Il registro (nome già reso unico) è completo: in attesa nel lotto, oppure già importato come documento di elParet."""
+    trovati = _in_attesa(cart, nome) or _documenti_con_nome(user, f'{nome}_pag1-{tot}')
+    return trovati[0][0] if trovati else ''
+
+
+def _pagine(parti, estensioni):
+    """La cartella è di un solo registro (ha il nome dell'ark): conta il numero di pagina, non il nome davanti."""
+    if not os.path.isdir(parti):
+        return []
+    rx = re.compile(r'_pag(\d+)\.(%s)$' % estensioni)
+    return sorted({int(m.group(1)) for m in (rx.search(f) for f in os.listdir(parti)) if m})
+
+
+def _presenti(parti):
     """Pagine già a posto: scaricate (jpg) oppure saltate perché il portale non le dà (marcatore .salta)."""
-    if not os.path.isdir(parti):
-        return []
-    rx = re.compile(re.escape(nome) + r'_pag(\d+)\.(jpg|salta)$')
-    return sorted({int(m.group(1)) for m in (rx.match(f) for f in os.listdir(parti)) if m})
+    return _pagine(parti, 'jpg|salta')
 
 
-def _saltate(parti, nome):
-    if not os.path.isdir(parti):
-        return []
-    rx = re.compile(re.escape(nome) + r'_pag(\d+)\.salta$')
-    return sorted(int(m.group(1)) for m in (rx.match(f) for f in os.listdir(parti)) if m)
+def _saltate(parti):
+    return _pagine(parti, 'salta')
 
 
 @login_required
@@ -81,8 +130,9 @@ def stato_registro(request):
     except ValueError as e:
         return JsonResponse({'errore': str(e)}, status=400)
     cart = _cartella(request.user)
+    nome = _nome_unico(request.user, cart, ark, nome, tot)
     pronto = _gia(request.user, cart, nome, tot)
-    return JsonResponse({'pronto': pronto, 'presenti': [] if pronto else _presenti(os.path.join(cart, DIR_PARTI, ark), nome)})
+    return JsonResponse({'pronto': pronto, 'presenti': [] if pronto else _presenti(os.path.join(cart, DIR_PARTI, ark))})
 
 
 @login_required
@@ -99,6 +149,7 @@ def pagina(request):
     except (TypeError, ValueError) as e:
         return JsonResponse({'errore': str(e) or 'dati non validi'}, status=400)
     cart = _cartella(request.user)
+    nome = _nome_unico(request.user, cart, ark, nome, tot)
     pronto = _gia(request.user, cart, nome, tot)
     if pronto:
         return JsonResponse({'zip': pronto, 'presenti': tot})
@@ -122,7 +173,7 @@ def pagina(request):
         with open(percorso + '.part', 'wb') as out:
             out.write(dati)
         os.replace(percorso + '.part', percorso)
-    presenti = _presenti(parti, nome)
+    presenti = _presenti(parti)
     if len(presenti) < tot:
         return JsonResponse({'zip': '', 'presenti': len(presenti)})
     # registro completo: la cartella di pagine diventa il registro da importare (niente zip), con accanto il .json dei metadati e del comune
@@ -134,14 +185,14 @@ def pagina(request):
         meta = json.loads(request.POST.get('meta') or '{}')
     except ValueError:
         meta = {}
-    saltate = _saltate(parti, nome)
+    saltate = _saltate(parti)
     meta = {k: str(meta.get(k) or '')[:300] for k in ('archivio', 'fondo', 'segnatura', 'ark', 'link', 'comune') if meta.get(k)}
     if saltate:
         meta['pagine_saltate'] = ', '.join(str(x) for x in saltate)
     o = RegistroAntenati.objects.filter(ark=ark).first()
     localita = (o.localita if o else '') or meta.get('comune', '')
     meta['progetto'] = antenati_import.progetto_per(request.user, localita, nome.split('_')[0])
-    for m in glob_marcatori(parti, nome):
+    for m in glob_marcatori(parti):
         os.remove(m)
     with open(finale + '.json', 'w', encoding='utf-8') as m:
         json.dump(meta, m, ensure_ascii=False)
@@ -153,7 +204,7 @@ def pagina(request):
     return JsonResponse({'zip': nome_reg, 'presenti': tot, 'saltate': saltate, 'progetto': meta['progetto'], 'importazione': importazione})
 
 
-def glob_marcatori(parti, nome):
+def glob_marcatori(parti):
     if not os.path.isdir(parti):
         return []
-    return [os.path.join(parti, f) for f in os.listdir(parti) if f.startswith(nome + '_pag') and f.endswith('.salta')]
+    return [os.path.join(parti, f) for f in os.listdir(parti) if f.endswith('.salta')]

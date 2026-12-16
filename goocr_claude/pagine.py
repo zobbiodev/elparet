@@ -18,6 +18,7 @@ from .tabella import info_registro
 from .ui import guscio
 
 PREFISSO_MANUALE = 'Manuale - '
+CLAUDE_VERIFICATO = 'Claude verificato'      # righe corrette dall'oracolo Claude guardando l'immagine (API oracolo)
 _ver = lambda nome: int((re.findall(r'(\d+)$', nome) or ['0'])[-1])
 
 
@@ -34,6 +35,8 @@ def priorita(nome):
     """Ordine di scelta della trascrizione: Manuale > Claude > kraken più recente."""
     if nome.startswith(PREFISSO_MANUALE):
         return (3, 0)
+    if nome == CLAUDE_VERIFICATO:                # Claude verificato sull'immagine: sopra gli oracoli, sotto le correzioni a mano
+        return (2, 5)
     if nome == 'Claude':
         return (2, 0)
     if nome.startswith('kraken:'):
@@ -46,6 +49,8 @@ def chiave_uso(nome, quando=None):
     numero di versione: un modello nuovo senza numero nel nome deve vincere su quelli vecchi)."""
     if nome.startswith(PREFISSO_MANUALE):
         return (3, 0)
+    if nome == CLAUDE_VERIFICATO:                # Claude verificato sull'immagine: sopra gli oracoli, sotto le correzioni a mano
+        return (2, 5)
     if nome == 'Claude':
         return (2, 0)
     if nome.startswith('kraken:'):
@@ -277,14 +282,23 @@ def _persone(e):
 
 @login_required
 def archivio_dati(request):
-    lista, righe, varianti = righe_archivio(request.user, request.GET.get('q', ''), int(request.GET.get('interesse') or 0))
+    from django.core.cache import cache as _cache
+    from . import archivio_cache
+    q, interesse = request.GET.get('q', ''), int(request.GET.get('interesse') or 0)
+    k = archivio_cache.chiave(request.user.pk, q, interesse)
+    gia = _cache.get(k)
+    if gia is not None:
+        return HttpResponse(gia, content_type='application/json')
+    lista, righe, varianti = righe_archivio(request.user, q, interesse)
     stat = ' · '.join(f'{d["tipo"]} {d["n"]}' for d in _eventi(request.user).values('tipo').order_by().annotate(n=Count('pk')).order_by('tipo'))
     avviso = ''
     if len(lista) >= LIMITE_ARCHIVIO:
         avviso = (f'Attenzione: sono mostrate solo le prime {LIMITE_ARCHIVIO} righe. '
                   'Restringi con la ricerca o con il filtro Documento per vedere le altre.')
-    return JsonResponse({'righe': righe, 'varianti': varianti[:40], 'avviso': avviso,
-                         'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'})
+    risposta = json.dumps({'righe': righe, 'varianti': varianti[:40], 'avviso': avviso,
+                           'stat': stat or 'archivio vuoto: premi «Aggiorna indice»'}, ensure_ascii=False)
+    _cache.set(k, risposta, archivio_cache.TTL)
+    return HttpResponse(risposta, content_type='application/json')
 
 
 # colonne della vista Archivio: le stesse nella pagina e nell'Excel
@@ -301,21 +315,26 @@ LIMITE_ARCHIVIO = 100000   # oltre questo numero di righe la vista mostra un avv
 def righe_archivio(user, q='', liv=0, limite=LIMITE_ARCHIVIO):
     """Gli eventi e le righe della vista Archivio (per la pagina e per l'Excel)."""
     from .interesse import STELLE, per_eventi, per_pagine
-    from .models import Interesse, InteresseEvento
+    from .models import Interesse, InteresseEvento, ruoli_soggetto
     ev, varianti = _cerca(user, q, '', '', '')
     if liv:
         from django.db.models import Q as Q_
         ev = ev.filter(Q_(chiave__in=InteresseEvento.objects.filter(livello__gte=liv).values('chiave')) |
                        Q_(fonte__parte__in=Interesse.objects.filter(manuale='si').values('parte'))
                        ).exclude(fonte__parte__in=Interesse.objects.filter(manuale='no').values('parte'))
-    lista = list(ev.select_related('fonte__documento').prefetch_related('relazioni__persona').order_by('anno', 'data', 'numero_atto')[:limite])
+    from django.db.models import Prefetch
+    from .models import Relazione
+    # una sola query per le persone (con il join), invece di due prefetch a cascata
+    lista = list(ev.select_related('fonte__documento')
+                 .prefetch_related(Prefetch('relazioni', queryset=Relazione.objects.select_related('persona')))
+                 .order_by('anno', 'data', 'numero_atto')[:limite])
     ie = per_eventi([e.chiave for e in lista])
     ip = per_pagine({e.fonte.parte_id for e in lista if e.fonte.parte_id})
     righe = []
     for e in lista:
         rel = _persone(e)
-        pr = rel.get(({'Nascita': 'Neonato', 'Morte': 'Defunto'}.get(e.tipo, 'Coniuge'), 1))
-        pd, co = rel.get(('Padre', 1)), rel.get(('Coniuge', 2))
+        pr = next((rel[(r, 1)] for r in ruoli_soggetto(e.tipo) if (r, 1) in rel), None)
+        pd, co = rel.get(('Padre', 1)), rel.get(('Coniuge', 2)) or rel.get(('Sposa', 1))
         f = e.fonte
         righe.append({'id': e.pk, 'tipo': e.tipo, 'data': _data(e),
                       'cognome': pr.cognome if pr else '', 'nome': pr.nomi if pr else '',

@@ -17,6 +17,8 @@ def _chiave(nome, quando):
     un modello nuovo senza numero nel nome deve vincere su quelli vecchi)."""
     if nome.startswith('Manuale'):
         return (3, 0)
+    if nome == 'Claude verificato':
+        return (2, 5)
     if nome == 'Claude':
         return (2, 0)
     if nome.startswith('kraken:'):
