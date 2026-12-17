@@ -21,6 +21,7 @@
     const html_atteso = /\/ark:\/|\/search-registry\//.test(url);
     const sospetta = r => r.status === 403 || (!html_atteso && e_html(r));
     let r = await fetch(url, Object.assign({ credentials: 'omit' }, opz || {}));
+    if (r.status === 429) { frena(r); throw Errore_portale('il portale chiede di rallentare (429): rallento e riprovo'); }
     // 403, oppure 200 con una pagina HTML (verifica o blocco di Cloudflare) invece dei dati: si riprova con i cookie
     if (sospetta(r)) {
       r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opz || {}));
@@ -29,6 +30,19 @@
     return r;
   };
   function Errore_portale(m) { return new Error(m); }
+  /* 429 = il portale chiede di rallentare: si dimezzano i registri insieme e si raddoppia la pausa tra le pagine, al massimo una volta
+     al minuto (le richieste già partite possono dare 429 tutte insieme). Vale per questa sessione: i valori scelti nel pannello restano. */
+  let frenatoIl = 0;
+  function frena(r) {
+    if (Date.now() - frenatoIl < 60000) return;
+    frenatoIl = Date.now();
+    par.conc = Math.max(1, Math.floor(par.conc / 2));
+    pausaPag = Math.min(tetto(), Math.max(pausaPag * 2, 1000));
+    const dopo = +(r.headers.get('retry-after') || 0);
+    if (dopo > 0) pausaPag = Math.min(60000, Math.max(pausaPag, dopo * 1000));
+    const i = document.getElementById('azd-info');
+    if (i) i.textContent = 'Il portale ha chiesto di rallentare (429): ora ' + par.conc + (par.conc > 1 ? ' registri insieme' : ' registro alla volta') + ', pausa ' + (pausaPag / 1000).toFixed(1).replace('.', ',') + ' s tra le pagine.';
+  }
   const pausa = ms => new Promise(r => setTimeout(r, ms));
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
   const oggi = () => new Date().toLocaleDateString('it-IT');
@@ -70,7 +84,7 @@
     '<div class="m" style="margin:4px 0">Tieni questa scheda in primo piano, oppure aggiungi antenati.cultura.gov.it alle eccezioni di «Risparmio memoria» (chrome://settings/performance): se Chrome la mette a riposo lo scarico si ferma. Per riprendere: preferito, «Collega elParet», «Scarica tutti».</div>' +
     '<div class="f"><span id="azd-stima" class="stima"></span><span id="azd-info" class="m" style="flex:1"></span>' +
     '<span id="azd-cont" class="m"></span><button class="g" id="azd-exp">Esporta</button><button class="g" id="azd-imp">Importa</button>' +
-    '<input type="file" id="azd-file" accept=".json" hidden><label id="azd-solo-l" style="display:none" title="Mostra e scarica solo i registri messi in coda dal Catalogo"><input type="checkbox" id="azd-solo"> solo coda elParet</label><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-conta" style="display:none" title="Legge solo il numero di pagine dei registri in coda (senza scaricare immagini) e lo manda a elParet, per la scheda Verifica">Conta pagine</button><label title="Quanti registri scaricare insieme (1-4). Ognuno ha la sua pausa tra le pagine: con 2 registri le richieste al portale raddoppiano.">insieme <input type="number" id="azd-conc" min="1" max="4" step="1" style="width:3.2em"></label><label title="Pausa tra una pagina e la successiva dello stesso registro, in secondi (0,5-10). Se il portale va in affanno il preferito la allunga da solo; cambiandola qui si riparte dal valore scritto.">pausa s <input type="number" id="azd-pau" min="0.5" max="10" step="0.5" style="width:3.8em"></label><label title="Se il portale limita le richieste, il preferito aspetta (5, 10, 20, 30 minuti) e riprende da solo"><input type="checkbox" id="azd-auto" checked> riprendi da solo</label><button id="azd-tutti">Scarica tutti</button></div>' +
+    '<input type="file" id="azd-file" accept=".json" hidden><label id="azd-solo-l" style="display:none" title="Mostra e scarica solo i registri messi in coda dal Catalogo"><input type="checkbox" id="azd-solo"> solo coda elParet</label><button id="azd-elp" title="Apre elParet e prende la coda del Catalogo: i registri vanno a elParet invece che nei Download">Collega elParet</button><button id="azd-conta" style="display:none" title="Legge solo il numero di pagine dei registri in coda (senza scaricare immagini) e lo manda a elParet, per la scheda Verifica">Conta pagine</button><label title="Quanti registri scaricare insieme (1-4). Ognuno ha la sua pausa tra le pagine: con 2 registri le richieste al portale raddoppiano.">insieme <input type="number" id="azd-conc" min="1" max="8" step="1" style="width:3.2em"></label><label title="Pausa tra una pagina e la successiva dello stesso registro, in secondi (0,5-10). Se il portale va in affanno il preferito la allunga da solo; cambiandola qui si riparte dal valore scritto.">pausa s <input type="number" id="azd-pau" min="0.2" max="10" step="0.1" style="width:3.8em"></label><label title="Se il portale limita le richieste, il preferito aspetta (5, 10, 20, 30 minuti) e riprende da solo"><input type="checkbox" id="azd-auto" checked> riprendi da solo</label><button id="azd-tutti">Scarica tutti</button></div>' +
     '<div class="l"><table id="azd-tab"><thead><tr><th>Registro</th><th>Fondo</th><th>Segnatura</th><th>Pagine</th><th>Stato</th><th></th><th></th></tr></thead><tbody id="azd-corpo-tab"></tbody></table></div></div>';
   document.body.appendChild(box);
 
@@ -79,7 +93,7 @@
   // parametri scelti nel pannello (registri insieme, pausa tra le pagine), ricordati nel browser
   const par = { conc: 3, pausa: 1 };      // ritmo provato il 16/12: circa 1.700 pagine l'ora senza errori
   try { Object.assign(par, JSON.parse(localStorage.getItem('azd-param') || '{}')); } catch (e) {}
-  const limita = () => { par.conc = Math.min(4, Math.max(1, Math.round(+par.conc || 1))); par.pausa = Math.min(10, Math.max(0.5, +par.pausa || 1.5)); };
+  const limita = () => { par.conc = Math.min(8, Math.max(1, Math.round(+par.conc || 1))); par.pausa = Math.min(10, Math.max(0.2, +par.pausa || 1.5)); };   // limiti alzati il 17/12/2026 (prima 4 e 0,5 s)
   limita();
   const base = () => par.pausa * 1000;
   const tetto = () => Math.max(8000, base());

@@ -15,7 +15,7 @@ import unicodedata
 
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
-from django.db.models import Count, Q
+from django.db.models import Count, Max, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
@@ -118,8 +118,9 @@ def _pattern(image_name, doc_pk):
 
 
 def _catalogo(user):
-    """Tutti i registri visibili all'utente, con anni, tipo, pagine e se hanno eventi nell'archivio (in cache 10 minuti)."""
-    k = f'elparet:api:catalogo:{user.pk}'
+    """Tutti i registri visibili all'utente, con anni, tipo, pagine e se hanno eventi nell'archivio (in cache 6 ore, rifatto appena un registro si aggiunge o si cancella)."""
+    impronta = _documenti(user).aggregate(n=Count('pk'), m=Max('pk'))   # registro nuovo, cancellato o appena condiviso: catalogo da rifare
+    k = f'elparet:api:catalogo:{user.pk}:{impronta["n"]}:{impronta["m"]}'
     c = cache.get(k)
     if c is not None:
         return c
@@ -1293,8 +1294,8 @@ ENDPOINT = [
 @require_GET
 def indice(request):
     from django.middleware.csrf import get_token
-    if cache.get(f'elparet:api:catalogo:{request.user.pk}') is None:     # prepara il catalogo per la prossima chiamata
-        threading.Thread(target=_catalogo, args=(request.user,), daemon=True).start()
+    # prepara il catalogo per la prossima chiamata (se è già in cache, _catalogo torna subito)
+    threading.Thread(target=_catalogo, args=(request.user,), daemon=True).start()
     base = '/goocr/claude/api/'
     return _json({
         'base': base,

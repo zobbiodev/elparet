@@ -28,6 +28,43 @@ def _cartella(user):
     return d
 
 
+def condividi_comune_nuovo(pk):
+    """Un comune appena creato (anche dall'importazione, che lo crea con l'utente che la avvia) si condivide con chi vede già
+    tutti gli altri comuni: prima restava visibile solo a chi l'aveva creato (Provaglio d'Iseo, 17/12/2026)."""
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+    from core.models import Project
+    p = Project.objects.filter(pk=pk).first()
+    if p is None:
+        return
+    altri = Project.objects.exclude(pk=pk)
+    n = altri.count()
+    if not n:
+        return
+    for u in get_user_model().objects.filter(is_active=True).exclude(pk=p.owner_id):
+        if altri.filter(Q(owner=u) | Q(shared_with_users=u) | Q(shared_with_groups__user=u)).distinct().count() == n:
+            p.shared_with_users.add(u)
+
+
+def chiudi_lotti_orfani():
+    """Le voci «lotto» ancora «in corso» quando nessuno script di importazione gira più: il processo è finito senza chiuderle
+    (riavvio del servizio, spegnimento del PC). Si chiudono come «interrotto»; quelle appena aperte (2 minuti) si lasciano stare."""
+    import datetime
+    from django.utils import timezone
+    from .models import Lavoro
+    base = os.path.join(settings.MEDIA_ROOT, 'elparet_lotto')
+    for u in (os.listdir(base) if os.path.isdir(base) else []):
+        try:
+            pid = int(open(os.path.join(base, u, 'lotto.pid')).read().strip())
+            with open(f'/proc/{pid}/stat') as s:
+                if s.read().split(') ', 1)[1][:1] != 'Z':
+                    return 0                           # un'importazione gira: le sue voci sono vere
+        except Exception:
+            continue
+    return Lavoro.objects.filter(tipo='lotto', stato='in_corso', inizio__lt=timezone.now() - datetime.timedelta(minutes=2)).update(
+        stato='interrotto', fine=timezone.now(), messaggio='Chiuso da solo: lo script di importazione non era più in funzione.')
+
+
 def _progetti(user):
     from django.db.models import Q
     from core.models import Project
@@ -236,6 +273,8 @@ def _stato_lotto(user):
             attivo = s.read().split(') ', 1)[1][:1] != 'Z'
     except Exception:
         attivo = False
+    if not attivo:
+        chiudi_lotti_orfani()
     from .lotto_antenati import analizza, elementi
     zips = []
     for percorso in elementi(d):

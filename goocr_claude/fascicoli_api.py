@@ -145,7 +145,7 @@ def stato_carta(request, pk):
 def _albero():
     """{id: scheda} delle persone con cognome e nome, con padre, madre e coniugi."""
     per = {p['id']: {**p, 'grafie': {p['cognome']}, 'padri': [], 'madri': [], 'coniugi': []} for p in PersonaAlbero.objects.values(
-        'id', 'cognome', 'nomi', 'sesso', 'nascita_data', 'nascita_anno', 'morte_data', 'morte_anno', 'mh_id')}
+        'id', 'cognome', 'nomi', 'sesso', 'nascita_data', 'nascita_anno', 'morte_data', 'morte_anno', 'mh_id', 'vivente')}
     for pid, c in NomeAlternativo.objects.exclude(cognome='').values_list('persona_id', 'cognome'):
         if pid in per:
             per[pid]['grafie'].add(c)
@@ -160,7 +160,75 @@ def _albero():
         for g in fam.get(fid, ()):
             if g in per and figlio in per:
                 per[figlio]['madri' if per[g]['sesso'] == 'F' else 'padri'].append(g)
+    _epoche(per)
     return per
+
+
+def _epoche(per):
+    """Aggiunge a ogni persona «nato_fra»: gli anni in cui può essere nata, ricavati da morte, nozze, figli, genitori e coniugi
+    quando la nascita non c'è. Finestre larghe: servono a escludere gli altri secoli, non a datare. None = non si sa niente."""
+    oggi = time.localtime().tm_year
+    nozze, figli = defaultdict(list), defaultdict(list)
+    for a, b, m in Famiglia.objects.filter(matrimonio_anno__isnull=False).values_list('partner1_id', 'partner2_id', 'matrimonio_anno'):
+        for x in (a, b):
+            nozze[x].append(m)
+    for t in per.values():
+        for g in t['padri'] + t['madri']:
+            figli[g].append(t['id'])
+    largo = {}
+    for i, t in per.items():
+        n, m = t['nascita_anno'], t['morte_anno']
+        lo, hi = (n, n) if n else (0, 9999)
+        if not n:
+            if m:
+                lo, hi = max(lo, m - 105), min(hi, m)
+            for a in nozze[i]:
+                lo, hi = max(lo, a - 75), min(hi, a - 13)
+            if t['vivente']:
+                lo = max(lo, oggi - 110)
+        largo[i] = (lo, hi)
+    for _giro in range(12):
+        mosso = False
+        for i, t in per.items():
+            if t['nascita_anno']:
+                continue
+            lo, hi = largo[i]
+            for g in t['padri'] + t['madri']:
+                a, b = largo[g]
+                lo, hi = max(lo, a + 13), min(hi, b + (52 if per[g]['sesso'] == 'F' else 80))
+            for f in figli[i]:
+                a, b = largo[f]
+                lo, hi = max(lo, a - (52 if t['sesso'] == 'F' else 80)), min(hi, b - 13)
+            for c in t['coniugi']:
+                a, b = largo[c]
+                lo, hi = max(lo, a - 50), min(hi, b + 50)
+            if (lo, hi) != largo[i] and lo <= hi:                  # date che si contraddicono nell'albero: non si stringe
+                largo[i], mosso = (lo, hi), True
+        if not mosso:
+            break
+    for i, t in per.items():
+        lo, hi = largo[i]
+        t['nato_fra'] = None if lo == 0 and hi == 9999 else (lo, hi)
+        t['ultimo_figlio'] = max((per[f]['nascita_anno'] for f in figli[i] if per[f]['nascita_anno']), default=None)
+
+
+def _fuori_epoca(chi, t):
+    """La carta parla di un'altra epoca rispetto alla persona dell'albero?"""
+    anno = lambda d: d[1] or d[0].year
+    if t['nascita_anno'] or not t['nato_fra']:                     # la nascita nota la controlla _confronta
+        return False
+    lo, hi = t['nato_fra']
+    if chi.get('nato') and not lo - 8 <= anno(chi['nato']) <= hi + 8:  # l'anno delle fedi è letto in automatico: sbaglia anche di 5
+        return True
+    if chi.get('sposato') and (lo > chi['sposato'] - 13 or hi < chi['sposato'] - 80):
+        return True
+    if chi.get('figlio_sposato') and lo > chi['figlio_sposato'] - 26:
+        return True
+    if chi.get('morto'):
+        m = anno(chi['morto'])
+        if not lo - 1 <= m <= hi + 106 or t['ultimo_figlio'] and m < t['ultimo_figlio'] - 1:
+            return True
+    return False
 
 
 def _confronta(chi, t, per):
@@ -170,6 +238,8 @@ def _confronta(chi, t, per):
     if c < .8 or not n:
         return None
     if chi.get('sesso') and t['sesso'] and chi['sesso'] != t['sesso']:
+        return None
+    if _fuori_epoca(chi, t):
         return None
     punti, perche = (1.0 if c >= .99 else .6) + (1.0 if n == 1 else .4), ['cognome e nome' if c >= .99 else 'nome, cognome simile']
     for campo, d in (('nascita', chi.get('nato')), ('morte', chi.get('morto'))):
@@ -246,6 +316,8 @@ def _persone_da_cercare(e):
             if f and x.chi in ('sposo', 'sposa'):
                 q['sposato'] = f.anno
                 q['coniuge'] = tuple(f.persone['sposa' if x.chi == 'sposo' else 'sposo'][0])
+        if f and x.chi.startswith(('padre', 'madre')):
+            q['figlio_sposato'] = f.anno
         if g:
             q['padre'] = g
         if uno('Madre'):
@@ -266,11 +338,15 @@ def _persone_da_cercare(e):
     return out
 
 
+def _fra(lo, hi):
+    return f'dopo il {lo}' if hi == 9999 else f'prima del {hi}' if not lo else f'{lo}-{hi}'
+
+
 def _candidati(user):
     """Tutte le somiglianze, in cache finché non cambiano albero o fascicoli."""
     segno = (PersonaAlbero.objects.aggregate(m=Max('aggiornato'))['m'], Famiglia.objects.aggregate(m=Max('aggiornato'))['m'],
              FiglioFamiglia.objects.count(), NomeAlternativo.objects.count(), Fascicolo.objects.aggregate(m=Max('aggiornato'))['m'])
-    chiave = f'elparet:carte-albero:{user.pk}'
+    chiave = f'elparet:carte-albero2:{user.pk}'
     gia = cache.get(chiave)
     if gia and gia[0] == str(segno):
         return gia[1]
@@ -304,7 +380,8 @@ def _candidati(user):
                 forte = p >= 6 and not any('divers' in m for m in perche) and not omonimi
                 out.append({'evento_id': e.pk, 'persona_id': i, 'punti': p, 'forza': 'forte' if forte else 'media' if p >= 4.5 else 'debole',
                             'nella_carta': f'{q["n"]} {q["c"]}'.strip(), 'come': q['chi'], 'nell_albero': f'{per[i]["nomi"]} {per[i]["cognome"]}',
-                            'anni': f'{per[i]["nascita_anno"] or "?"}-{per[i]["morte_anno"] or "?"}', 'mh_id': per[i]['mh_id'], 'motivo': ', '.join(perche),
+                            'anni': f'{per[i]["nascita_anno"] or "?"}-{per[i]["morte_anno"] or "?"}',
+                            'nato_fra': '' if per[i]['nascita_anno'] or not per[i]['nato_fra'] else _fra(*per[i]['nato_fra']), 'mh_id': per[i]['mh_id'], 'motivo': ', '.join(perche),
                             'omonimi': omonimi, 'cog': sorted({cog_di(q['c']), *(cog_di(g) for g in per[i]['grafie'] if g)}),
                             'nota': 'cognome preso dal fascicolo, nella carta non c\'è' if q.get('cognome_dal_fascicolo') else ''})
     cache.set(chiave, (str(segno), out), 6 * 3600)
@@ -361,7 +438,7 @@ def candidati(request):
             if g.get('guardate') != '1':
                 continue
         out.append(_pulisci({**{k: v for k, v in r.items() if k != 'cog'}, 'pagina': f'{d["doc_id"]}:{d["pagina"]}', 'comune': d.get('comune'), 'documento': d.get('documento'),
-                             'date': d.get('date'), 'fascicolo': (d.get('fascicolo') or {}).get('id'), 'sposi': (d.get('fascicolo') or {}).get('sposi'), 'stato': d['stato'],
+                             'date': d.get('date'), 'fascicolo': (d.get('fascicolo') or {}).get('id'), 'sposi': (d.get('fascicolo') or {}).get('sposi'), 'stato': d['stato'], 'stesso_foglio': d.get('stesso_foglio'), 'copia_di': d.get('copia_di'),
                              'gia_evidenza_di_questa_persona': usata, 'pagina_gia_usata_per': [u['persona'] for u in d.get('pagina_gia_usata', []) if u['persona_id'] != r['persona_id']]}))
     lim, off = _int(g.get('limite'), 100, 1, 500), _int(g.get('offset'), 0, 0)
     return _json({'totale': len(out), 'per_forza': {k: sum(r['forza'] == k for r in out) for k in ('forte', 'media', 'debole')}, 'gia_guardate_escluse': guardate if g.get('guardate') != '1' else 0,

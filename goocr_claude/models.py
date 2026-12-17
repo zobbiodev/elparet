@@ -644,7 +644,8 @@ class LavoroMH(models.Model):
 # ---------------------------------------------------------------- revisioni dei libri di famiglia
 class RevisioneLibro(models.Model):
     """Ogni volta che un libro esce da elParet (stampa, file, PDF): numero progressivo per libro, mai riusato, con i dati di quel
-    momento e il PDF. È un registro per controlli futuri: si aggiunge soltanto, non si modifica e non si cancella."""
+    momento e il PDF. È un registro per controlli futuri: si aggiunge soltanto, non si cancella e si corregge solo la nota
+    (le note di prima restano in opzioni['note_prima'])."""
     sid = models.CharField(max_length=80, db_index=True)         # il libro (slug del cognome)
     cognome = models.CharField(max_length=100)
     numero = models.PositiveIntegerField()
@@ -710,6 +711,14 @@ class Carta(models.Model):
     luogo_norm = models.CharField(max_length=200, blank=True, db_index=True)
     fuori_comune = models.BooleanField(null=True)                # il fatto è di un altro comune; None = luogo non letto
     aggiornato = models.DateTimeField(auto_now=True)
+
+
+class FoglioDoppio(models.Model):
+    """Lo stesso foglio di carta fotografato in più registri, riconosciuto dalle immagini (fogli_doppi.py). Ricostruibile."""
+    parte = models.OneToOneField('core.DocumentPart', on_delete=models.CASCADE, related_name='+')
+    gruppo = models.IntegerField(db_index=True)                  # la parte più bassa fra le foto dello stesso foglio
+    punti = models.IntegerField(default=0)                       # punti dell'immagine in comune
+    creato = models.DateTimeField(auto_now_add=True)
 
 
 STATI_CARTA = ['da guardare', "letta sull'immagine", 'non è dei nostri', 'non leggibile']

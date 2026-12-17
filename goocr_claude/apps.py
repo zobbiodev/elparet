@@ -123,6 +123,17 @@ class GoocrClaudeConfig(AppConfig):
         except Exception:
             log.exception('elParet: impossibile collegare le etichette automatiche')
         try:
+            from core.models import Project
+
+            def nuovo_comune(sender, instance, created, **kw):
+                if created:
+                    from django.db import transaction
+                    from .lotto import condividi_comune_nuovo
+                    transaction.on_commit(lambda: condividi_comune_nuovo(instance.pk))
+            post_save.connect(nuovo_comune, sender=Project, weak=False, dispatch_uid='elparet_comune_condiviso')
+        except Exception:
+            log.exception('elParet: impossibile collegare la condivisione dei comuni nuovi')
+        try:
             from . import ritagli
             ritagli.collega_segnali()
         except Exception:

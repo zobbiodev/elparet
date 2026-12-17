@@ -376,11 +376,14 @@ def righe_atto(e):
     if not ids and f.parte_id:
         fj = os.path.join(api.ORACOLO, f'estratti_{f.parte_id}_flash.json')
         if os.path.exists(fj):
-            for a in json.load(open(fj)).get('atti') or []:
-                if e.numero_atto and str(a.get('numero') or '').strip() == str(e.numero_atto):
-                    ids = a.get('righe_id') or []
-                    prima_ultima = (a.get('prima_riga'), a.get('ultima_riga'))
-                    break
+            atti = json.load(open(fj)).get('atti') or []
+            scelto = next((a for a in atti if e.numero_atto and str(a.get('numero') or '').strip() == str(e.numero_atto)), None)
+            k = re.fullmatch(rf'gem:{f.parte_id}:(\d+)', e.chiave or '')
+            if scelto is None and k and 0 < int(k.group(1)) <= len(atti):   # senza numero (allegati): la chiave dice quale atto della pagina
+                scelto = atti[int(k.group(1)) - 1]
+            if scelto is not None:
+                ids = scelto.get('righe_id') or []
+                prima_ultima = (scelto.get('prima_riga'), scelto.get('ultima_riga'))
     righe = []
     if ids:
         in_uso = testi_righe(ids)

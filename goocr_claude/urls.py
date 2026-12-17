@@ -123,6 +123,7 @@ urlpatterns = [
     path('libro/dati.json', libro.dati),
     path('libro/revisioni/', libro_revisioni.pagina, name='goocr-revisioni'),
     path('libro/revisioni/<int:pk>.pdf', libro_revisioni.scarica),
+    path('libro/revisioni/<int:pk>/nota', libro_revisioni.nota),
     path('libro/<str:sid>/revisione', libro_revisioni.nuova),
     path('libro/pdf', libro.pdf_crea),
     path('libro/pdf/<slug:idl>', libro.pdf_prendi),

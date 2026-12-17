@@ -612,6 +612,8 @@ def _righe_scarico(user, docs, opz):
 
 def _righe_carico(user, docs, opz):
     from goocr_claude.models import Lavoro
+    from goocr_claude.lotto import chiudi_lotti_orfani
+    chiudi_lotti_orfani()
     limite = opz.get('limite', LIMITE_RIGHE) or 0
     qs = Lavoro.objects.filter(tipo='lotto').order_by('-inizio')
     lotti = list(qs[:limite + 1] if limite else qs)

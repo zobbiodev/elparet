@@ -688,14 +688,19 @@ def _pagine_usate(parti):
 
 def arricchisci(eventi, righe):
     """Aggiunge alle righe dell'API, per gli allegati: fascicolo, chi è l'intestatario, di chi sono i genitori, luogo, stato, dove è già usata."""
+    from core.models import DocumentPart
+    from .fogli_doppi import copie_di
     from .models import Evidenza, StatoCarta
     coppie = [(e, r) for e, r in zip(eventi, righe) if e.tipo == 'Allegato']
     if not coppie:
         return
-    stati = {s.chiave: s for s in StatoCarta.objects.filter(chiave__in=[e.chiave for e, _r in coppie])}
-    usate = _pagine_usate({e.fonte.parte_id for e, _r in coppie})
+    fogli, doppie = copie_di({e.fonte.parte_id for e, _r in coppie if e.fonte.parte_id})
+    nome_pag = {k: f'{d}:{o + 1}' for k, d, o in DocumentPart.objects.filter(pk__in=list(fogli)).values_list('pk', 'document_id', 'order')}
+    altre = [x for v in doppie.values() for x in v]
+    stati = {s.chiave: s for s in StatoCarta.objects.filter(chiave__in={e.chiave for e, _r in coppie} | {x.chiave for x in altre})}
+    usate = _pagine_usate({e.fonte.parte_id for e, _r in coppie} | set(fogli))
     collegate = defaultdict(list)
-    for v in Evidenza.objects.filter(evento__in=[e.pk for e, _r in coppie], annullata=False).select_related('persona'):
+    for v in Evidenza.objects.filter(evento__in={e.pk for e, _r in coppie} | {x.pk for x in altre}, annullata=False).select_related('persona'):
         collegate[v.evento_id].append((v.persona_id, f'{v.persona.nomi} {v.persona.cognome}'.strip(), v.titolo or 'evidenza sull\'evento'))
     for e, r in coppie:
         c = getattr(e, 'carta', None)
@@ -728,9 +733,49 @@ def arricchisci(eventi, righe):
             r['stato'], r['stato_da'] = "letta sull'immagine", 'verifica o evidenza sulla carta'
         else:
             r['stato'] = 'da guardare'
+            for x in doppie.get(e.pk, ()):                     # la stessa carta, fotografata in un altro registro, è già stata guardata
+                sx = stati.get(x.chiave)
+                if sx and sx.stato in EREDITATI or not sx and (x.corretto_a_mano or collegate.get(x.pk)):
+                    r['stato'] = sx.stato if sx else EREDITATI[0]
+                    r['stato_da'] = f'copia {nome_pag.get(x.fonte.parte_id)}' + (f' ({sx.autore} {sx.aggiornato:%d/%m/%Y})' if sx else '')
+                    if sx and sx.motivo:
+                        r['stato_motivo'] = sx.motivo
+                    break
+        if fogli.get(e.fonte.parte_id):
+            r['stesso_foglio'] = [nome_pag[k] for k in fogli[e.fonte.parte_id] if k in nome_pag]
+            if doppie.get(e.pk):
+                r['copia_di'] = [x.pk for x in doppie[e.pk]]
         u = collegate.get(e.pk, []) + usate.get(e.fonte.parte_id, [])
+        u += [(p, n, f'{t} (sulla copia {nome_pag.get(k)})') for k in fogli.get(e.fonte.parte_id, ()) for p, n, t in usate.get(k, [])]
+        u += [(p, n, f'{t} (sulla copia {nome_pag.get(x.fonte.parte_id)})') for x in doppie.get(e.pk, ()) for p, n, t in collegate.get(x.pk, [])]
         if u:
             r['pagina_gia_usata'] = [{'persona_id': p, 'persona': n, 'evidenza': t} for p, n, t in dict.fromkeys(u)]
+
+
+EREDITATI = ("letta sull'immagine", 'non è dei nostri')            # «non leggibile» no: l'altra foto può leggersi meglio
+
+
+def _ereditati():
+    """{stato: {eventi}}: le carte senza uno stato proprio che lo prendono dalla copia dello stesso foglio. Stesse regole di arricchisci."""
+    from .fogli_doppi import copie_di
+    from .models import Evento, Evidenza, StatoCarta
+    _fogli, doppie = copie_di()
+    out = defaultdict(set)
+    if not doppie:
+        return out
+    ev = {e.pk: e for e in Evento.objects.filter(pk__in=list(doppie)).only('pk', 'chiave', 'corretto_a_mano')}
+    stati = dict(StatoCarta.objects.filter(chiave__in=[e.chiave for e in ev.values()]).values_list('chiave', 'stato'))
+    con = set(Evidenza.objects.filter(annullata=False, evento__in=list(doppie)).values_list('evento', flat=True))
+    segnata = lambda e: e.corretto_a_mano or e.pk in con
+    for pk, altre in doppie.items():
+        if ev[pk].chiave in stati or segnata(ev[pk]):
+            continue
+        for x in altre:
+            s = stati.get(x.chiave) or (EREDITATI[0] if segnata(x) else '')
+            if s in EREDITATI:
+                out[s].add(pk)
+                break
+    return out
 
 
 def filtra_stato(qs, stato):
@@ -739,12 +784,13 @@ def filtra_stato(qs, stato):
     qs = qs.filter(tipo='Allegato')
     altri = StatoCarta.objects.exclude(stato='da guardare').values('chiave')
     segnate = Q(corretto_a_mano=True) | Q(pk__in=Evidenza.objects.filter(annullata=False, evento__isnull=False).values('evento'))
+    eredi = _ereditati()
     if stato == 'da guardare':
-        return qs.exclude(chiave__in=altri).exclude(segnate & ~Q(chiave__in=StatoCarta.objects.filter(stato='da guardare').values('chiave')))
+        return qs.exclude(pk__in=set().union(*eredi.values())).exclude(chiave__in=altri).exclude(segnate & ~Q(chiave__in=StatoCarta.objects.filter(stato='da guardare').values('chiave')))
     giusti = Q(chiave__in=StatoCarta.objects.filter(stato=stato).values('chiave'))
     if stato == "letta sull'immagine":
         giusti |= segnate & ~Q(chiave__in=StatoCarta.objects.values('chiave'))
-    return qs.filter(giusti)
+    return qs.filter(giusti | Q(pk__in=eredi.get(stato, ())))
 
 
 def stato_da(s):

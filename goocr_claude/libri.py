@@ -331,6 +331,42 @@ def statistiche_gruppo(t, figli, mogli, code, g_of):
     }
 
 
+def distinta(sid_di):
+    """I cognomi degli antenati a livelli, come una distinta base: ogni libro una volta sola, sotto il cognome in cui è entrato con il
+    matrimonio più vicino a noi. sid_di = {cognome: sid} dei libri. Righe nell'ordine di lettura: nonno (4-7), livello, sid, l'uomo più
+    vicino a noi con quel cognome (o l'antenata, se lui non si conosce), chi è entrata e con chi è sposata."""
+    R = {n: i for i, n in AHN.items()}
+    cog = lambda n: surn(I[R[n]]) if n in R else ''
+    primo, uomo = {}, {}
+    for n in sorted(R):
+        S = cog(n)
+        if S in sid_di:
+            primo.setdefault(S, n)
+            if n >= 4 and n % 2 == 0:
+                uomo.setdefault(S, n)
+    sotto, radici = collections.defaultdict(list), []
+    for S, n in primo.items():                           # dal più vicino a noi
+        s = n >> 1
+        while s and cog(s) not in sid_di:                # chi non ha cognome non fa da ponte: si passa a chi viene dopo
+            s >>= 1
+        if n < 8 or not s:
+            q = n
+            while q < 4:
+                q *= 2
+            radici.append((q >> (q.bit_length() - 3), S))
+        else:
+            sotto[cog(s)].append((n, S))
+    out = []
+    def giu(S, liv, q):
+        n = primo[S]; u = uomo.get(S); c = R.get(n ^ 1) if n > 1 else None
+        out.append({'q': q, 'l': liv, 'sid': sid_di[S], 'chi': nm(R[u or n]), 'uomo': bool(u)}
+                   | ({'entra': full(R[n]), 'con': full(c) if c else ''} if liv and n % 2 else {}))
+        for _n, x in sorted(sotto[S]):
+            giu(x, liv + 1, q)
+    for q, S in sorted(radici):
+        giu(S, 0, q)
+    return out
+
 def build(S):
     mem = [i for i in I if surn(I[i]) == S]
     memset = set(mem)
@@ -352,6 +388,13 @@ def build(S):
     for r in roots:
         t = desc_tables(r)
         if t: groups.append((r, t))
+    # cognome entrato con un'antenata di cui non si conosce ancora il padre: il libro parte da lei, con marito e figli
+    madri = not groups
+    if madri:
+        groups = [(i, [i]) for i in mem if i in anc and has_children(i)]
+    def altro(f, x):                                     # l'altro della coppia: la moglie, o il marito se la famiglia è intestata a lei
+        o = F.get(f) or {}
+        return o.get('w') if o.get('w') != x else o.get('h')
     # ordina per numero di persone del gruppo (capifamiglia, mogli, figli), poi famiglie e anno: la nostra linea non ha precedenza
     def gkey(g):
         r, t = g
@@ -382,7 +425,7 @@ def build(S):
             dom = collections.Counter(I[x]['dom'] for x in list(t) + figli if I[x].get('dom'))
             if dom:
                 contrada, dedotta = dom.most_common(1)[0][0], True
-        mogli = {F.get(f, {}).get('w') for x in t for f in I[x]['fams']} - {None}
+        mogli = {altro(f, x) for x in t for f in I[x]['fams']} - {None}
         grp.append({'L': L, 'root': pinfo(r), 'n': len(t), 'persone': len(set(t) | set(figli) | mogli), 'anc': any(x in anc for x in t),
                     'stat': statistiche_gruppo(t, figli, mogli, code, g_of),
                     'luoghi': [p for p, _ in places.most_common(3)], 'da': min(yrs) if yrs else None, 'a': max(yrs) if yrs else None, 'da_d': min(yrd) if yrd else None, 'a_d': max(yrd) if yrd else None,
@@ -397,7 +440,7 @@ def build(S):
             fams = []
             for f in I[x]['fams']:
                 fa = F.get(f) or {}
-                w = fa.get('w')
+                w = altro(f, x)
                 mr = fa.get('MARR') or {}
                 kids = []
                 for c in children_of(x, f):
@@ -423,7 +466,7 @@ def build(S):
             tables.append({'pa': pinfo(fo['h'], False) if fo.get('h') else None, 'mo': pinfo(fo['w'], False) if fo.get('w') else None,
                            'leg': next((APP['legami'][(f, x)] for f in I[x]['famc'] if (f, x) in APP['legami']), None),
                            'c': code[x], 'g': groups[gi][1].index(x) if False else None, 'h': h, 'f': code.get(ft) if ft else None,
-                           'line': line, 'fam': fams})
+                           'line': line, 'fam': fams} | ({'madre': 1} if madri else {}))
     # linea della radice: dal capostipite del cognome tra gli antenati fino alla radice
     ancS = [i for i in anc if surn(I[i]) == S]
     nostra = []
@@ -453,7 +496,7 @@ def build(S):
         idx.append({'n': t['h']['n'], 'y': year(t['h'].get('b')), 'c': t['c'], 'k': 'capo'} | ({'v': 1} if t['h'].get('viv') else {}))
         for f in t['fam']:
             for k in f['ch']:
-                if not k.get('t'):
+                if not k.get('t') and not madri:          # qui i figli portano il cognome del padre: stanno nel suo libro
                     idx.append({'n': k['n'], 'y': year(k.get('b')), 'c': t['c'], 'k': 'figlio'} | ({'v': 1} if k.get('viv') else {}))
     idx.sort(key=lambda o: (o['n'].lower(), o['y'] or 9999))
     allp = collections.Counter(place(ev(I[i], 'BIRT').get('p')) for i in mem if place(ev(I[i], 'BIRT').get('p')))
@@ -463,7 +506,8 @@ def build(S):
     return {'cognome': S, 'persone': len(mem), 'tavole': len(tables), 'gruppi': grp, 'tables': tables, 'nostra': nostra,
             'isolati': iso, 'indice': idx, 'luoghi': [[p, n] for p, n in allp.most_common(8)],
             'da': min(yrs) if yrs else None, 'a': max(yrs) if yrs else None, 'da_d': min(yrd) if yrd else None, 'a_d': max(yrd) if yrd else None, 'soprannomi': nick,
-            'gen_radice': min([anc[i] for i in ancS]) if ancS else None, 'antenati': len(ancS)}
+            'gen_radice': min([anc[i] for i in ancS]) if ancS else None, 'antenati': len(ancS)} \
+        | ({'madri': [nm(r) for r, _t in groups], 'genitori': [full(p) for r, _t in groups for p in parents(r)]} if madri else {})
 
 def genera():
     """Tutti i libri: [(sid, dati del libro con 'tables')], nell'ordine di libri.py (prima i cognomi più vicini alla radice)."""

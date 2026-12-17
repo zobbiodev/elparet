@@ -1,4 +1,5 @@
-"""Ricostruisce i fascicoli di matrimonio dai registri di allegati. manage.py fascicoli [--tutti] [--documento 48]
+"""Ricostruisce i fascicoli di matrimonio dai registri di allegati. manage.py fascicoli [--tutti] [--documento 48] [--doppi]
+--doppi cerca i fogli fotografati in più registri dello stesso anno (confronto fra immagini, una decina di minuti).
 Da rifare con --tutti quando entrano nuovi atti di matrimonio o pubblicazioni: danno i nomi delle coppie."""
 from core.models import Document
 from django.core.management.base import BaseCommand
@@ -13,7 +14,13 @@ class Command(BaseCommand):
         p.add_argument('--tutti', action='store_true')
         p.add_argument('--documento', type=int)
 
+        p.add_argument('--doppi', action='store_true')
+
     def handle(self, *a, **o):
+        if o['doppi']:
+            from goocr_claude.fogli_doppi import ricostruisci_copie
+            self.stdout.write(f'{ricostruisci_copie(self.stdout.write)} fotografie di fogli doppi')
+            return
         from goocr_claude.models import Evento
         if o['documento']:
             pk = [o['documento']]

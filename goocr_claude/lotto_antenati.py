@@ -331,8 +331,7 @@ def main():
         tentati = set(filter(None, os.environ.get('ELP_TENTATI', '').split('|'))) | {os.path.basename(z) for z in zips}
         if any(os.path.basename(z) not in tentati and analizza(z) for z in elementi(a.cartella)):
             os.environ['ELP_TENTATI'] = '|'.join(sorted(tentati))
-            sys.stdout.flush()
-            os.execv(sys.executable, [sys.executable, '-u'] + sys.argv)
+            raise Riparti()                  # prima si chiude la voce di questo lotto, poi si riparte (sotto, in __main__)
         return
     if a.recupera:
         log('RECUPERO: cerco i documenti con pagine mai segmentate o mai trascritte' + (f' nel comune {a.progetto}' if a.solo_comune else ''))
@@ -439,6 +438,11 @@ def main():
     log(f'Tutto finito: {finiti}/{totale} registri.')
 
 
+class Riparti(Exception):
+    """Importazione finita ma sono arrivati altri zip: lo script riparte da capo. Prima ripartiva con execv dentro main(),
+    e la voce del lotto restava «in corso» per sempre (17/12/2026: 66 voci aperte)."""
+
+
 def _registro_avvio(cartella):
     """Apre la voce «lotto» nel registro dei lavori (v13, R3). Se il sito non risponde, il lotto va comunque avanti."""
     try:
@@ -461,8 +465,11 @@ if __name__ == '__main__':
     _cart = next((a for i, a in enumerate(sys.argv) if i and sys.argv[i - 1] == '--cartella'), '.')
     _api, _pk = _registro_avvio(_cart)
     _stato, _msg = 'fatto', 'completato'
+    _riparti = False
     try:
         main()
+    except Riparti:
+        _riparti, _msg = True, 'completato; arrivati altri zip, riparte un nuovo lotto'
     except SystemExit as e:
         _stato = 'fatto' if e.code in (None, 0) else 'errore'
         _msg = '' if e.code in (None, 0) else str(e.code)
@@ -472,3 +479,6 @@ if __name__ == '__main__':
         raise
     finally:
         _registro_fine(_api, _pk, _stato, _msg or 'completato')
+    if _riparti:
+        sys.stdout.flush()
+        os.execv(sys.executable, [sys.executable, '-u'] + sys.argv)

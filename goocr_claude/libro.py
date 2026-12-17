@@ -69,9 +69,10 @@ def ipotesi_stampate():
 
 @login_required
 def dati(request):
+    from .libri import distinta
     libri, _ = libri_calcolati()
     return _json({'libri': [{k: v for k, v in b.items() if k != 'tables'} for b in libri.values()],
-                  'calcolo_secondi': _CACHE.get('secondi')})
+                  'distinta': distinta({b['cognome']: k for k, b in libri.items()}), 'calcolo_secondi': _CACHE.get('secondi')})
 
 
 def _mh_del_libro(b):
@@ -132,7 +133,9 @@ def _documento(e, mh):
     return {'ev': e.pk, 'mh': mh, 'tipo': e.tipo, 'data': e.data.strftime('%d/%m/%Y') if e.data else e.data_testo,
             'anno': e.anno, 'numero': e.numero_atto, 'comune': f.comune, 'registro': f.registro, 'doc': f.documento_id, 'pagina': n,
             'indice': voce_indice(e),
-            'img': f'/goocr/claude/api/img/evento/{e.pk}?w=1400' if f.parte_id else f'{pagina}?w=1400' if pagina else '',
+            # un allegato è un foglio a sé (bolli e timbri compresi): nel libro va intero, a tutta pagina
+            'img': f'{pagina}?w=1800' if e.tipo == 'Allegato' and pagina else
+                   f'/goocr/claude/api/img/evento/{e.pk}?w=1400' if f.parte_id else f'{pagina}?w=1400' if pagina else '',
             'img_pagina': f'{pagina}?w=1400' if pagina else '',          # ripiego se il ritaglio dell'atto non si trova
             'righe': [r.get('testo') or '' for r in righe_atto(e)], 'verificato': e.corretto_a_mano,
             'persone': [{'ruolo': r.ruolo, 'n': f'{r.persona.nomi} {r.persona.cognome}'.strip(), 'eta': r.persona.eta,
@@ -228,6 +231,7 @@ def pdf_prendi(request, idl):
 def pagina(request):
     import json
     from .api_albero import impostazioni
+    from .libro_revisioni import NOTA_CSS, NOTA_JS
     from .models import Evidenza, Famiglia, PersonaAlbero
     from .ui import guscio
     cfg = json.dumps(impostazioni(), ensure_ascii=False).replace('</', '<\\/')
@@ -235,20 +239,18 @@ def pagina(request):
     num = [('Persone', PersonaAlbero.objects.count(), 'nell\'albero'), ('Famiglie', Famiglia.objects.count(), 'coppie e genitori'),
            ('Atti collegati', ev.filter(tipo='atto').count(), 'evidenze su atti'), ('Indizi', ev.filter(tipo='indizio').count(), 'fonti esterne'),
            ('Senza evidenze', PersonaAlbero.objects.filter(evidenze__isnull=True).count(), 'persone')]
-    cont = ''.join(f'<div class="lbk-n"><b>{n:,}</b><span>{t}</span><small>{d}</small></div>'.replace(',', '.') for t, n, d in num)
-    corpo = ('<style id="libro-css">' + PAGINA_CSS + CSS + '</style><section class="sec" id="sec-libri"><div class="lbk-testa">'
-             '<div class="lbk-cont">' + cont + '<div class="lbk-n" id="lbk-libri"><b>–</b><span>Libri</span><small>cognomi</small></div>'
-             '<div class="lbk-n lbk-cur" id="lbk-cur"><b>–</b><span>Famiglie nel libro</span><small></small></div>'
-             '<div class="lbk-n lbk-cur" id="lbk-per"><b>–</b><span>Persone nel libro</span><small></small></div>'
-             '<span class="grow"></span><div class="bkbar lbk-azioni"><button id="bkp">Stampa</button><button id="bkd">Scarica</button><button id="bkpdf" title="Crea un PDF da sfogliare: segnalibri a lato, codici delle famiglie e atti cliccabili">PDF</button><a href="/goocr/claude/libro/revisioni/" style="font-size:12px">Revisioni</a>'
-             '<label><input type="checkbox" id="bkv"> nascondi viventi</label><label><input type="checkbox" id="bkpl" checked> luoghi</label><label><input type="checkbox" id="bkat"> mostra atti</label><label><input type="checkbox" id="bknl"> la nostra linea</label>'
+    cont = ''.join(f'<span title="{d}"><b>{n:,}</b> {t.lower()}</span>'.replace(',', '.') for t, n, d in num)
+    corpo = ('<style>' + NOTA_CSS + '</style><style id="libro-css">' + PAGINA_CSS + CSS + '</style><section class="sec" id="sec-libri">'
+             '<div class="lbk-testa"><div class="lbk-riga"><div id="lbk-ora"></div><span class="grow"></span>'
+             '<div class="bkbar lbk-azioni"><button id="bkp">Stampa</button><button id="bkd">Scarica</button><button id="bkpdf" title="Crea un PDF da sfogliare: segnalibri a lato, codici delle famiglie e atti cliccabili">PDF</button><a href="/goocr/claude/libro/revisioni/" style="font-size:12px">Revisioni</a>'
+             '<label class="lbk-chip"><input type="checkbox" id="bkv"><span>nascondi viventi</span></label><label class="lbk-chip"><input type="checkbox" id="bkpl" checked><span>luoghi</span></label><label class="lbk-chip"><input type="checkbox" id="bkat"><span>mostra atti</span></label><label class="lbk-chip"><input type="checkbox" id="bknl"><span>la nostra linea</span></label>'
              '<span class="lbk-info" title="Un libro per cognome, impostato come il libro di famiglia: copertina, introduzione, la linea diretta, '
              'poi una pagina per ogni famiglia (capofamiglia) con i figli numerati, i coniugi e il rimando alla famiglia dei figli maschi che ne hanno una. '
              'Codice famiglia = lettera del gruppo + numero (A01, A02…). Generato dall\'albero di elParet. Stampa: A4 orizzontale. '
              'Dei viventi compaiono nome e anno di nascita; con «nascondi viventi» non compaiono.">?</span></div></div>'
-             '<div class="bkbar" id="bkl">Caricamento…</div><div id="bks" class="note"></div></div>'
+             '<div id="bkl" hidden></div><div class="lbk-cont" id="lbk-cont" hidden><span title="cognomi"><b id="lbk-libri">–</b> libri</span>' + cont + '</div><div id="bks" class="note"></div></div>'
              '<div id="book"></div></section>')
-    return guscio(request, 'Libri di famiglia', 'albero', corpo, 'const CFG=' + cfg + ';' + JS)
+    return guscio(request, 'Libri di famiglia', 'albero', corpo, 'const CFG=' + cfg + ';' + NOTA_JS + JS)
 
 
 PAGINA_CSS = """
@@ -257,18 +259,57 @@ PAGINA_CSS = """
 #sec-libri .bkbar button{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important}
 #sec-libri .bkbar button.on{background:var(--acc)!important;color:#fff!important;border-color:var(--acc)!important}
 .lbk-testa{position:sticky;top:var(--barh,44px);z-index:5;background:var(--bg2,#f1f3f4);border-bottom:1px solid var(--line);padding:6px 12px 4px;box-shadow:0 2px 4px rgba(0,0,0,.06)}
-.lbk-cont{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
-.lbk-n{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:3px 10px;min-width:78px;line-height:1.15}
-.lbk-n b{font-size:17px;font-weight:500}.lbk-n span{font-size:11px;color:var(--ink)}.lbk-n small{font-size:10px;color:var(--mut)}
-.lbk-cur{border-color:var(--acc)}
+#bkl .lbk-cont{display:flex;flex-wrap:wrap;gap:2px 20px;margin:0 18px 12px;font-size:12px;color:var(--mut)}#bkl .lbk-cont b{font-size:13px;font-weight:500;color:var(--ink)}
+.lbk-riga{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
 .lbk-azioni{margin:0!important;gap:8px!important}.lbk-azioni label{font-size:12px;white-space:nowrap}
 .lbk-info{display:inline-flex;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);align-items:center;justify-content:center;font-size:12px;color:var(--mut);cursor:help;background:var(--card)}
-#sec-libri #bkl{gap:3px!important;margin:5px 0 2px!important}
-#sec-libri #bkl button{min-height:0!important;padding:1px 7px!important;font-size:12px!important;border-radius:12px!important}
-#sec-libri #bkl button small{font-size:10px}
-#sec-libri .lbk-azioni button{min-height:0!important;padding:3px 10px!important}
+/* Material 3: superfici tonali al posto dei bordi, un tono per nonno (--q testo, --qc contenitore, --qs scheda) */
+#sec-libri{--q:#444746;--qc:#e1e3e1;--qs:#f3f4f4}
+#sec-libri [data-q="4"]{--q:#0b4a8f;--qc:#d3e3fd;--qs:#f3f7fe}#sec-libri [data-q="5"]{--q:#8a3516;--qc:#ffdbcf;--qs:#fff6f3}
+#sec-libri [data-q="6"]{--q:#1d5737;--qc:#c9ecd3;--qs:#f2faf4}#sec-libri [data-q="7"]{--q:#652d7a;--qc:#f1dafa;--qs:#fbf5fd}
+#sec-libri button:focus-visible,#sec-libri .lbk-chip:focus-within{outline:2px solid var(--q);outline-offset:2px}
+#lbk-ora{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:13px}
+#lbk-ora button{font:inherit;cursor:pointer;border:0;color:#444746;background:transparent;border-radius:20px;height:40px;padding:0}
+#lbk-ora .lbk-scegli{display:inline-flex;align-items:center;gap:12px;padding:0 16px 0 20px;background:var(--qc);color:var(--q);font-size:16px;font-weight:500}
+#lbk-ora .lbk-scegli:hover{box-shadow:inset 0 0 0 40px color-mix(in srgb,var(--q) 8%,transparent)}
+#lbk-ora .lbk-scegli i{width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);transition:transform .2s}
+#lbk-ora .lbk-scegli[aria-expanded="true"] i{transform:translateY(2px) rotate(225deg)}
+#lbk-ora .lbk-via{width:40px;font-size:22px;line-height:36px}#lbk-ora .lbk-via:hover{background:rgba(68,71,70,.08)}
+#lbk-ora .lbk-dove{margin-left:6px;color:var(--mut);line-height:1.35}#lbk-ora .lbk-dove b{font-weight:500;color:var(--q)}
+#bkl{position:absolute;left:12px;right:12px;top:calc(100% + 4px);background:#fff;border-radius:24px;box-shadow:0 2px 6px 2px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.24);padding:14px;max-height:calc(100vh - 190px);overflow:auto;box-sizing:border-box}
+#bkl[hidden],#bkl [hidden]{display:none!important}
+#bkl .lbk-cerca{display:flex;align-items:center;gap:12px;height:44px;padding:0 18px;margin-bottom:12px;border-radius:22px;background:#eef0f1}
+#bkl .lbk-cerca svg{flex:none;width:20px;height:20px;fill:none;stroke:#444746;stroke-width:2;stroke-linecap:round}
+#bkl .lbk-cerca input{flex:1;min-width:0;height:100%;border:0!important;outline:0;box-shadow:none!important;background:transparent!important;font:inherit;font-size:15px;color:var(--ink)}
+#bkl .lbk-cerca span{font-size:12px;color:var(--mut)}
+#bkl .lbk-cerca:focus-within{box-shadow:inset 0 0 0 2px #444746}
+#bkl .lbk-fam{columns:3 300px;column-gap:12px}
+#bkl .lbk-nonno{break-inside:avoid;background:var(--qs);border-radius:16px;padding:10px 8px 8px;margin:0 0 12px}
+#bkl h3{margin:0 12px 4px;font-size:12px;font-weight:500;letter-spacing:.02em;color:var(--q)}
+#bkl ul{list-style:none;margin:0;padding:0}
+#bkl ul ul{margin-left:17px;padding-left:5px;border-left:1px solid color-mix(in srgb,var(--q) 20%,transparent)}
+#bkl button{font:inherit;display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 12px;text-align:left;cursor:pointer;color:var(--ink);background:transparent;border:0;border-radius:14px}
+#bkl button b{font-size:14px;font-weight:500;white-space:nowrap}
+#bkl button i{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-style:normal;color:var(--mut)}
+#bkl button small{font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+#bkl button em{font-style:normal;font-size:11px;color:var(--q);background:var(--qc);border-radius:8px;padding:1px 7px;white-space:nowrap}
+#bkl button:hover{background:color-mix(in srgb,var(--q) 8%,transparent)}
+#bkl button.on{background:var(--qc);color:var(--q)}#bkl button.on i,#bkl button.on small{color:var(--q)}#bkl button.on em{background:#fff}
+#bkl button.no{opacity:.45}
+#bkl .lbk-vuoto{margin:8px 18px;color:var(--mut);font-size:13px}
+#sec-libri .lbk-chip{position:relative;cursor:pointer;display:inline-flex}
+#sec-libri .lbk-chip input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+#sec-libri .lbk-chip span{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:8px;box-shadow:inset 0 0 0 1px #c4c7c5;color:#444746;font-size:13px}
+#sec-libri .lbk-chip input:checked+span{background:#dde3ea;box-shadow:none;color:#1f1f1f}
+#sec-libri .lbk-chip input:checked+span::before{content:'';width:5px;height:10px;margin:-3px 9px 0 2px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#sec-libri .lbk-chip:hover span{background:#eceeef}
+#sec-libri .rvn{cursor:pointer}#sec-libri .rvn:hover,#sec-libri .rvn:focus-visible{background:#eef0f1}
+@media screen{#sec-libri .rvn::after{content:' ✎';color:#0b57d0}#sec-libri .rvn:empty::after{content:'aggiungi una nota ✎'}}
+#sec-libri .lbk-azioni button{height:32px;border-radius:16px!important;padding:0 14px!important;font-weight:500}
+@media(max-width:700px){#bkl{left:4px;right:4px;border-radius:16px;padding:8px}#bkl .lbk-cerca span{display:none}}
+#sec-libri .lbk-azioni button{min-height:0!important}
 #sec-libri #book{padding:12px}
-#book [id^="tav-"]{scroll-margin-top:160px}
+#book [id^="tav-"]{scroll-margin-top:110px}
 @media print{.appbar,.side,.foot,.lbk-testa{display:none!important}.main{padding:0!important}}
 """
 
@@ -356,6 +397,15 @@ CSS = r"""
 #book .docx.lungo .docb{display:block}#book .docx.lungo .doct{columns:3;column-gap:6mm;margin-top:3mm}#book .docx.lungo .doci img{max-height:70mm}
 #book.misura .pg{min-height:0}#book .ttp{columns:2;column-gap:8mm}#book .ttr{height:17px;line-height:17px;font-size:11px;white-space:nowrap;overflow:hidden;break-inside:avoid}#book .ttr>i{font:13px/17px Consolas,"DejaVu Sans Mono",monospace;white-space:pre;color:#999}#book .ttr .cd{line-height:1.2;font-size:10px}
 #book .docx.solo .doci img{max-height:172mm}#book .doci.senza{height:24mm!important;align-items:center;border:1px dashed #bbb;font-size:11px;color:#666;font-style:italic}#sec-libri .lbk-guasto{background:#fdecea;color:#8a1c12;border:1px solid #d9534a;border-radius:8px;padding:7px 11px;margin:6px 0;font-size:14px}#sec-libri .lbk-guasto button{margin-left:8px;border:1px solid #8a1c12!important;background:#fff!important;color:#8a1c12!important;border-radius:6px;padding:2px 10px!important;min-height:0!important;cursor:pointer}
+#book .pgal{display:flex;gap:6mm;align-items:stretch}
+#book .pgal .alf{flex:0 1 auto;display:flex;align-items:center;justify-content:center;height:192mm;max-width:178mm}
+#book .pgal .alf img{max-height:192mm;max-width:178mm;width:auto;height:auto;object-fit:contain;border:1px solid #ccc}
+#book .pgal .alf.senza{width:120mm;border:1px dashed #bbb;font-size:11px;color:#666;font-style:italic}
+#book .pgal .alt{flex:1 1 85mm;min-width:85mm;height:192mm;overflow:hidden;font-size:12.5px;line-height:1.4}
+#book .pgal h2{font-size:17px;margin:0 0 1mm}#book .pgal .alint{font-size:11px;color:#555;margin:0 0 3mm;text-align:left}
+#book .pgal .doch{border-top:2px solid #1b1b1b;padding-top:2mm;margin-bottom:1mm}#book .pgal .alr{font-size:11px;margin-bottom:1.5mm}
+#book .pgal ol.docr{margin:2mm 0 3mm;font-size:13.5px;line-height:1.45}#book .pgal table.docp{font-size:11.5px}
+@media print{#book .pgal{height:192mm;overflow:hidden}}
 #book.misura .doci{height:80mm}#book.misura .solo .doci{height:172mm}
 #book table.dst tr.segue td{border:0;background:none!important;font-size:11px;font-weight:700;color:var(--fc);padding:0 0 3px}
 #book h2 small{font-size:12px;color:#666}
@@ -444,14 +494,39 @@ function gcol(code){const L=String(code||'').replace(/\d+$/,'')||'A';const k='AB
 function cd(code){if(!code)return'';return `<a class="cd" href="#tav-${E(code.replace(/ /g,'_'))}" data-tav="${E(code)}" style="color:${gcol(code)}">${E(code.replace(' ',' '))}</a>`}
 function dt(p,pl){if(!p)return'';if(p.viv)return p.b?'n. '+p.b+(pl&&p.bp?' '+p.bp:''):'';let s='';if(p.b)s+='n. '+p.b+(pl&&p.bp?' '+p.bp:'');if(p.d&&p.d!=='†')s+=(s?' – ':'')+'† '+p.d+(pl&&p.dp&&p.dp!==p.bp?' '+p.dp:'');else if(p.d==='†'&&s)s+=' †';return s}
 async function getj(u){const r=await fetch(u,{credentials:'same-origin'});if(!r.ok)throw new Error('elParet: '+r.status);return r.json()}
-function lbkCur(b){const x=(BL||[]).find(y=>y.sid===CUR)||{};b=Object.assign({},x,b);const s=(id,v,d)=>{const e=document.getElementById(id);e.querySelector('b').textContent=v;e.querySelector('small').textContent=d||''};s('lbk-cur',b.tavole,b.cognome);s('lbk-per',b.persone,(b.da||'')+(b.a?'–'+b.a:''))}
+let DIS=[];
+const NONNI={4:'Nonno paterno',5:'Nonna paterna',6:'Nonno materno',7:'Nonna materna',0:'Altri'},una=(n,s,p)=>n+' '+(n===1?s:p);
+const anniB=b=>b.da?(b.da+(b.a&&b.a!==b.da?'–'+b.a:'')):'',senza=b=>b.madri&&!(b.genitori||[]).length,IN_ORDINE=()=>DIS.map(x=>x.sid);
+function strada(sid){const k=DIS.findIndex(x=>x.sid===sid),out=[];if(k<0)return out;for(let i=k,l=DIS[k].l+1;i>=0&&l>0;i--)if(DIS[i].l<l){l=DIS[i].l;out.unshift(DIS[i])}return out}   // i cognomi da attraversare per arrivarci
+function elenco(apri){const p=document.getElementById('bkl'),c=document.querySelector('.lbk-scegli');p.hidden=!apri;if(c)c.setAttribute('aria-expanded',String(apri));if(apri){p.azzera();document.getElementById('lbk-q').focus({preventScroll:true});const on=p.querySelector('button.on');if(on)p.scrollTop=Math.max(0,on.offsetTop-p.clientHeight/2)}}
+function lbkCur(b){const x=(BL||[]).find(y=>y.sid===CUR)||{};b=Object.assign({},x,b);const via=strada(CUR),q=via.length?via[0].q:0,e=document.getElementById('lbk-ora'),aperto=!document.getElementById('bkl').hidden;
+ document.querySelectorAll('#bkl button').forEach(y=>{const on=y.dataset.bk===CUR;y.classList.toggle('on',on);y.setAttribute('aria-pressed',on)});e.dataset.q=q;
+ e.innerHTML=`<button class="lbk-scegli" aria-expanded="${aperto}" aria-controls="bkl" title="Scegli un altro libro">${E(x.cognome)}<i></i></button><button class="lbk-via" data-va="-1" title="Libro precedente" aria-label="Libro precedente">‹</button><button class="lbk-via" data-va="1" title="Libro successivo" aria-label="Libro successivo">›</button>`
+  +`<span class="lbk-dove">${q?`<b>${NONNI[q]}</b> ${via.length>1?' › '+via.slice(0,-1).map(v=>E((BL.find(y=>y.sid===v.sid)||{}).cognome)).join(' › '):''}<br>`:''}${senza(b)?'genitori ancora da trovare':[una(b.tavole,'famiglia','famiglie'),una(b.persone,'persona','persone'),anniB(b)].filter(Boolean).join(' · ')}</span>`}
 window.libriInit=async function(){
- const bar=document.getElementById('bkl');
- if(!BL){try{BL=(await getj('/goocr/claude/libro/dati.json')).libri.sort((a,b)=>(a.ord||0)-(b.ord||0))}catch(e){bar.textContent=e.message;return}}
- document.querySelector('#lbk-libri b').textContent=BL.length;
- if(!BL.length){bar.textContent='Nessun libro: l\'albero è vuoto o manca la persona radice.';return}
- bar.innerHTML=BL.map(b=>`<button data-bk="${E(b.sid)}" class="${CUR===b.sid?'on':''}">${E(b.cognome)} <small>${b.tavole} fam.</small></button>`).join('');
- const q=new URLSearchParams(location.search).get('cognome');if(!CUR){CUR=(q&&BL.some(b=>b.sid===q))?q:BL[0].sid;bar.querySelector(`[data-bk="${CUR}"]`).classList.add('on');render()}
+ const bar=document.getElementById('bkl'),ora=document.getElementById('lbk-ora');ora.textContent='Caricamento…';
+ if(!BL){try{const j=await getj('/goocr/claude/libro/dati.json');DIS=j.distinta||[];BL=j.libri.sort((a,b)=>(a.ord||0)-(b.ord||0))}catch(e){ora.textContent=e.message;return}}
+ document.querySelector('#lbk-libri').textContent=BL.length;
+ if(!BL.length){ora.textContent='Nessun libro: l\'albero è vuoto o manca la persona radice.';return}
+ const perSid=Object.fromEntries(BL.map(b=>[b.sid,b]));
+ const riga=x=>{const b=perSid[x.sid],manca=senza(b);
+  const t=`${x.chi} ${b.cognome}`+(x.entra?`. Entra con ${x.entra}${x.con?', moglie di '+x.con:''}`:'')+(manca?'. Genitori ancora da trovare':'. '+[una(b.tavole,'famiglia','famiglie'),una(b.persone,'persona','persone'),una(b.antenati,'antenato diretto','antenati diretti'),anniB(b)].filter(Boolean).join(', '));
+  return `<button data-bk="${E(b.sid)}" data-cerca="${E(b.cognome.toLowerCase())}" title="${E(t)}"><b>${E(b.cognome)}</b><i>${E(x.chi)}</i>${manca?'<em>da cercare</em>':`<small>${b.tavole}</small>`}</button>`};
+ const livelli=(L,l)=>{let h='';for(let i=0;i<L.length;){let j=i+1;while(j<L.length&&L[j].l>l)j++;h+=`<li>${riga(L[i])}${j>i+1?livelli(L.slice(i+1,j),l+1):''}</li>`;i=j}return `<ul>${h}</ul>`};
+ bar.innerHTML=`<div class="lbk-cerca"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/></svg><input type="search" id="lbk-q" placeholder="Cerca un cognome" aria-label="Cerca un cognome" autocomplete="off"><span>famiglie per libro</span></div>`
+  +'<div class="lbk-fam">'+[4,5,6,7].map(q=>[q,DIS.filter(x=>x.q===q)]).filter(x=>x[1].length).map(([q,L])=>`<section class="lbk-nonno" data-q="${q}"><h3>${NONNI[q]}</h3>${livelli(L,0)}</section>`).join('')+'</div><p class="lbk-vuoto" hidden>Nessun libro con questo cognome.</p>';
+ const num=document.getElementById('lbk-cont');num.hidden=false;bar.querySelector('.lbk-cerca').after(num);
+ const cerca=document.getElementById('lbk-q'),voci=()=>[...bar.querySelectorAll('button')].filter(x=>x.offsetParent);
+ const filtra=()=>{const t=cerca.value.trim().toLowerCase();bar.classList.toggle('cercando',!!t);let n=0;
+  [...bar.querySelectorAll('li')].reverse().forEach(li=>{const b=li.querySelector('button'),si=b.dataset.cerca.includes(t);n+=si;b.classList.toggle('no',!si);li.hidden=!si&&!li.querySelector('li:not([hidden])')});   // dal fondo: chi contiene un risultato resta, attenuato
+  bar.querySelectorAll('section').forEach(x=>x.hidden=!x.querySelector('li:not([hidden])'));bar.querySelector('.lbk-vuoto').hidden=n>0};
+ cerca.addEventListener('input',filtra);
+ bar.addEventListener('keydown',e=>{const L=voci().filter(x=>!x.classList.contains('no')),k=L.indexOf(document.activeElement);
+  if(e.key==='Enter'&&e.target===cerca&&cerca.value.trim()&&L[0]){e.preventDefault();L[0].click()}
+  else if(e.key==='ArrowDown'){e.preventDefault();(L[k+1]||L[0]||cerca).focus()}
+  else if(e.key==='ArrowUp'){e.preventDefault();(k>0?L[k-1]:cerca).focus()}});
+ bar.azzera=()=>{cerca.value='';filtra()};
+ const q=new URLSearchParams(location.search).get('cognome');if(!CUR){CUR=(q&&BL.some(b=>b.sid===q))?q:BL[0].sid;lbkCur({});if(!q)elenco(true);render()}
 };
 async function load(sid){if(CACHE[sid])return CACHE[sid];const r=await getj('/goocr/claude/libro/'+encodeURIComponent(sid)+'.json');const m=r.libro;const T=m.tables;const fD=v=>typeof v!=='string'?v:v.replace(/\b(\d{1,2})\.(\d{1,2})\.(\d{3,4})\b/g,(_,g,mm,a)=>g.padStart(2,'0')+'/'+mm.padStart(2,'0')+'/'+a).replace(/\b(\d{1,2})\.(\d{4})\b/g,(_,mm,a)=>mm.padStart(2,'0')+'/'+a);
  const walk=o=>{if(Array.isArray(o))o.forEach(walk);else if(o&&typeof o==='object')for(const k in o){if((k==='b'||k==='d'||k==='m')&&typeof o[k]==='string')o[k]=fD(o[k]);else walk(o[k])}};walk(T);walk(m);
@@ -494,7 +569,7 @@ function famTree(t,hd,pad,col){
     g+=`<line x1="${Math.min(...xs,m)}" y1="${yb-dy}" x2="${Math.max(...xs,m)}" y2="${yb-dy}" stroke="#444"/>`;
     g+=`<line x1="${m}" y1="${r?yBar:yM+(mid[fi]===undefined?bh/2:0)}" x2="${m}" y2="${yb-dy}" stroke="#444"${r?' stroke-dasharray="2 2"':''}/>`;
     xs.forEach(x=>{g+=`<line x1="${x}" y1="${yb-dy}" x2="${x}" y2="${y}" stroke="#444"/>`})}
-   sl.forEach(({k,fi},i)=>{const x=x0+i*(bw+gap);g+=box(x,y,bw,k.n,[wives.length>1?LT[fi]:'',anni(k)].filter(Boolean).join(' '),k.t?col:'',k.t||'')})}}
+   sl.forEach(({k,fi},i)=>{const x=x0+i*(bw+gap);g+=box(x,y,bw,t.madre?nome(k):k.n,[wives.length>1?LT[fi]:'',anni(k)].filter(Boolean).join(' '),k.t?col:'',k.t||'')})}}
  return `<div class="ftree"><div class="ftl">Albero della famiglia</div><svg viewBox="0 0 ${W} ${H}" width="100%" style="max-height:${Math.round(H*0.9)}px" font-family="Georgia,serif">${g}</svg></div>`}
 // ---- caricamento: avanzamento vero (atti scaricati su atti totali), con l'atto appena arrivato in primo piano
 let GIRO=0,GUASTO='',PRONTO=false,REV=null;
@@ -571,7 +646,8 @@ function impagina(box){
  // atti: due per pagina quando basta rimpicciolirli poco; quelli lunghissimi col testo in colonne sotto l'immagine
  const META=(H-5*mm)/2,entra=(x,h,min)=>{const alt=()=>x.getBoundingClientRect().height;for(let z=1;z>=min;z-=.03){x.style.zoom=z.toFixed(2);if(alt()<=h)return true}x.style.zoom=1;return false};
  box.querySelectorAll('.docx').forEach(x=>{if(entra(x,META,.72))return;x.classList.add('solo');if(!entra(x,H,.75)){x.classList.remove('solo');x.classList.add('lungo');entra(x,H,.6)}});
- [...box.children].filter(x=>x.matches('.pg:not(.cov)')).forEach(scorri);
+ box.querySelectorAll('.pgal .alt').forEach(x=>{const c=x.firstElementChild;for(let z=1;z>=.55&&c.getBoundingClientRect().height>x.getBoundingClientRect().height;z-=.03)c.style.zoom=z.toFixed(2)});   // si rimpicciolisce il testo, non la colonna
+ [...box.children].filter(x=>x.matches('.pg:not(.cov):not(.pgal)')).forEach(scorri);
  box.classList.remove('misura');adatta()}
 function adatta(){const box=document.getElementById('book'),pg=box&&box.querySelector('.pg');if(!pg)return;box.style.zoom=1;
  const cs=getComputedStyle(box),av=box.parentElement.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight)-4;box.style.zoom=Math.min(1,av/pg.offsetWidth).toFixed(3)}
@@ -597,7 +673,7 @@ async function disegna(){if(!BL||!CUR)return;
  let DOCS=[],avviso='',guasto='';PRONTO=false;if(AT){Carica.fase('Libro '+cogn,'Cerco gli atti nei registri…');
   const u='/goocr/claude/libro/'+encodeURIComponent(sid)+'/documenti.json';let j=null;
   try{j=await getj(u)}catch(e){if(!vivo())return;await new Promise(x=>setTimeout(x,2500));if(!vivo())return;try{j=await getj(u)}catch(e2){guasto=`Gli atti non si sono caricati (${e2.message}): il libro qui sotto è senza l'appendice degli atti.`}}
-  if(j){DOCS=j.documenti||[];if((j.saltati||[]).length)guasto=`${j.saltati.length} atti su ${DOCS.length+j.saltati.length} non si sono caricati e mancano dall'appendice.`}
+  if(j){DOCS=(j.documenti||[]).sort((a,b)=>(a.tipo==='Allegato')-(b.tipo==='Allegato'));if((j.saltati||[]).length)guasto=`${j.saltati.length} atti su ${DOCS.length+j.saltati.length} non si sono caricati e mancano dall'appendice.`}
   if(!vivo())return;
   if(!DOCS.length&&!guasto)avviso='Nessun atto collegato alle persone di questo libro.';
   if(DOCS.length){Carica.fase('Libro '+cogn,'Apro i registri e ritaglio gli atti');Carica.avanza(0,DOCS.length);await scaricaAtti(DOCS,vivo);if(!vivo())return;const m=DOCS.filter(d=>d.rotta).length;if(m)guasto=(guasto?guasto+' ':'')+`Di ${m} atti non si è caricata l'immagine: c'è solo il testo.`}}
@@ -611,11 +687,13 @@ async function disegna(){if(!BL||!CUR)return;
  const STI=[['aperta','Da verificare'],['confermata','Confermate'],['smentita','Smentite']],IPL=STI.flatMap(([k])=>b.ipotesi.filter(x=>x.stato===k&&!(hideV&&x.v))),IPO={};
  IPL.forEach((x,i)=>{x.num=i+1;x.persone.forEach(p=>(IPO[p.k]=IPO[p.k]||[]).push(x))});
  let h='';
- h+=`<div class="pg cov"><h1>${E(SU)}</h1><div class="s1">Libro di famiglia</div><div class="s2">Le famiglie ${E(S)}${luoghi.length?' di '+E(luoghi.slice(0,3).join(', ')):''}<br>${b.da||''}${b.a?' – '+b.a:''}</div><div class="s3">${CFG.curatore?'a cura di '+E(CFG.curatore)+' · ':''}${E(oggi)}<br>dall'albero di famiglia in elParet<br><b class="revn">${revt()}</b></div></div>`;
- if(b.revisioni.length)h+=`<div class="pg"><h2>Indice delle revisioni</h2><p>Ogni volta che questo libro viene stampato o salvato prende un numero progressivo. Qui c'è la sua storia, dalla prima uscita. Gli atti sono quelli citati nelle famiglie.</p><table class="gt zb ix"><tr><th class="c">Rev.</th><th class="c">Data e ora</th><th>Uscita</th><th class="c">Persone</th><th class="c">Famiglie</th><th class="c">Atti</th><th>Rispetto alla precedente</th><th>Nota</th></tr>${b.revisioni.map(r=>`<tr><td class="c"><b>${E(r.rev)}</b></td><td class="c">${E(r.data)}</td><td>${E(r.uscita)}</td><td class="c">${r.persone}</td><td class="c">${r.famiglie}</td><td class="c">${r.atti}</td><td>${E(r.cambiato)}</td><td>${E(r.nota)}</td></tr>`).join('')}</table></div>`;
+ h+=`<div class="pg cov"><h1>${E(SU)}</h1><div class="s1">Libro di famiglia</div><div class="s2">${b.madri?'La famiglia di '+E(b.madri.join(' e '))+' '+E(S):'Le famiglie '+E(S)}${luoghi.length?' di '+E(luoghi.slice(0,3).join(', ')):''}<br>${b.da||''}${b.a?' – '+b.a:''}</div><div class="s3">${CFG.curatore?'a cura di '+E(CFG.curatore)+' · ':''}${E(oggi)}<br>dall'albero di famiglia in elParet<br><b class="revn">${revt()}</b></div></div>`;
+ if(b.revisioni.length)h+=`<div class="pg"><h2>Indice delle revisioni</h2><p>Ogni volta che questo libro viene stampato o salvato prende un numero progressivo. Qui c'è la sua storia, dalla prima uscita. Gli atti sono quelli citati nelle famiglie.</p><table class="gt zb ix"><tr><th class="c">Rev.</th><th class="c">Data e ora</th><th>Uscita</th><th class="c">Persone</th><th class="c">Famiglie</th><th class="c">Atti</th><th>Rispetto alla precedente</th><th>Nota</th></tr>${b.revisioni.map(r=>`<tr><td class="c"><b>${E(r.rev)}</b></td><td class="c">${E(r.data)}</td><td>${E(r.uscita)}</td><td class="c">${r.persone}</td><td class="c">${r.famiglie}</td><td class="c">${r.atti}</td><td>${E(r.cambiato)}</td><td class="rvn" data-rvn="${r.id}" tabindex="0">${E(r.nota)}</td></tr>`).join('')}</table></div>`;
  const G=b.gruppi||[],LUO={},lu=x=>{LUO[x]=(LUO[x]||0)+1;return E(x)};   // luoghi davvero stampati: solo questi vanno in appendice
  if(b.intro)h+=`<div class="pg pgintro">${md(b.intro)}</div>`;
- h+=`<div class="pg"><h2>Introduzione</h2><p>Questo libro raccoglie i ${b.persone} ${E(S)} presenti nell'albero di famiglia, dal ${b.da||'?'} al ${b.a||'?'}, ordinati per linea paterna. ${b.antenati?`Del cognome ${E(S)} sono nostri antenati diretti ${b.antenati} persone; il più vicino a noi è alla generazione ${b.gen_radice} (0 = ${E(CFG.nome_radice||'la radice dell\'albero')}).`:''}</p><p>Ogni <b>famiglia</b> ha la sua pagina, intestata al capofamiglia: in alto il suo nome con le date, a destra il codice della famiglia. Sotto, per ogni matrimonio (I° letto, II° letto…), i figli numerati in ordine di nascita con le date, il coniuge e, per i maschi che hanno avuto figli, il rimando alla loro famiglia. Il codice è formato dalla lettera del <b>gruppo</b> e da un numero progressivo: A01, A02…</p><p>Un gruppo riunisce le famiglie che discendono da uno stesso capostipite documentato. Gruppi diversi possono essere parenti tra loro: semplicemente le fonti consultate finora non hanno ancora mostrato il collegamento. Le date indicate con «c.» sono stimate; «†» senza data indica una morte certa ma non datata.${hideV?' Per riservatezza, le persone viventi non compaiono.':''}</p>
+ if(b.madri){const MA=b.tables.map(t=>{const m=t.fam.map(f=>f.w).filter(w=>w&&!(hideV&&w.viv));return `<b>${E(t.h.n)} ${E(S)}</b>${m.length?', moglie di '+m.map(w=>{const l=(BL||[]).find(x=>x.cognome===w.cg&&!x.madri);return E(w.n+' '+(w.cg||''))+(l?` (vedi il libro <a href="?cognome=${E(l.sid)}">${E(l.cognome)}</a>)`:'')}).join(' e di '):''}`});
+  h+=`<div class="pg"><h2>Introduzione</h2><p>Il cognome ${E(S)} è entrato nella nostra famiglia con ${MA.join('; ')}. ${b.genitori.length?'I suoi genitori nell\'albero sono '+b.genitori.map(E).join(' e ')+': il cognome è scritto in modo diverso, e potrebbe essere lo stesso. Con questa grafia':'Dei suoi genitori non sappiamo ancora niente: per questo'} il libro comincia da lei, con il marito e i figli, che portano il cognome del padre.</p><p>È alla generazione ${b.gen_radice} (0 = ${E(CFG.nome_radice||'la radice dell\'albero')}). ${b.genitori.length?'':'Quando si troveranno i suoi genitori, questo diventerà da solo un libro come gli altri, ordinato per linea paterna.'}</p><p>Le date indicate con «c.» sono stimate; «†» senza data indica una morte certa ma non datata.${hideV?' Per riservatezza, le persone viventi non compaiono.':''}</p></div>`}
+ else h+=`<div class="pg"><h2>Introduzione</h2><p>Questo libro raccoglie i ${b.persone} ${E(S)} presenti nell'albero di famiglia, dal ${b.da||'?'} al ${b.a||'?'}, ordinati per linea paterna. ${b.antenati?`Del cognome ${E(S)} sono nostri antenati diretti ${b.antenati} persone; il più vicino a noi è alla generazione ${b.gen_radice} (0 = ${E(CFG.nome_radice||'la radice dell\'albero')}).`:''}</p><p>Ogni <b>famiglia</b> ha la sua pagina, intestata al capofamiglia: in alto il suo nome con le date, a destra il codice della famiglia. Sotto, per ogni matrimonio (I° letto, II° letto…), i figli numerati in ordine di nascita con le date, il coniuge e, per i maschi che hanno avuto figli, il rimando alla loro famiglia. Il codice è formato dalla lettera del <b>gruppo</b> e da un numero progressivo: A01, A02…</p><p>Un gruppo riunisce le famiglie che discendono da uno stesso capostipite documentato. Gruppi diversi possono essere parenti tra loro: semplicemente le fonti consultate finora non hanno ancora mostrato il collegamento. Le date indicate con «c.» sono stimate; «†» senza data indica una morte certa ma non datata.${hideV?' Per riservatezza, le persone viventi non compaiono.':''}</p>
  <table class="gt"><tr><th class="c">Gruppo</th><th>Capostipite</th>${G.some(g=>g.root.nick)?'<th>Detto</th>':''}<th class="c">Famiglie</th><th class="c">Persone</th><th>Periodo</th><th>Luoghi principali</th><th>Contrada</th><th>Nostra linea</th></tr>${G.map(g=>`<tr><td class="c"><a class="cd gl" href="#grp-${E(g.L)}" data-grp="${E(g.L)}" title="vai al gruppo ${E(g.L)}" style="color:${GC[('ABCDEFGHJKLMNOPQRSTUVWZ'.indexOf(g.L[0])+GC.length)%GC.length]}">${E(g.L)}</a></td><td>${E(g.root.n)} ${E(g.root.cg)}${g.root.b?' ('+E(g.root.b)+')':''}</td>${G.some(g=>g.root.nick)?`<td><i>${E(g.root.nick||'')}</i></td>`:''}<td class="c">${g.n}</td><td class="c">${g.persone??""}</td><td>${g.da||''}${g.a&&g.a!==g.da?'–'+g.a:''}</td><td>${E((g.luoghi||[]).join(', '))}</td><td>${g.contrada?(g.contrada_dedotta?'<i title="dedotta dagli atti di figli e discendenti, non del capostipite">'+E(g.contrada)+' (dedotta)</i>':E(g.contrada)):''}</td><td>${g.anc?'sì':''}</td></tr>`).join('')}</table>
  ${(b.soprannomi||[]).length?`<p>Soprannomi noti: ${E(b.soprannomi.join(', '))}.</p>`:''}
  <p class="ft">Fonte: albero di famiglia in elParet ${CFG.nome_albero_myheritage?'(importato da MyHeritage «'+E(CFG.nome_albero_myheritage)+'»'+(CFG.data_import?' il '+E(CFG.data_import):'')+')':''}, atti di stato civile e parrocchiali trascritti. I numeri di profilo MyHeritage compaiono solo a schermo.</p></div>`;
@@ -633,7 +711,7 @@ async function disegna(){if(!BL||!CUR)return;
  const colL=L=>GC[('ABCDEFGHJKLMNOPQRSTUVWZ'.indexOf(L[0])+GC.length)%GC.length];
  if((b.nostra||[]).length&&document.getElementById('bknl').checked){h+=`<div class="pg"><h2>La nostra linea</h2><p>Dal più antico ${E(S)} nostro antenato fino a ${E(CFG.nome_radice||'noi')}. La colonna «Famiglia» rimanda alla sua pagina.</p><table class="gt zb"><tr><th class="c">Gen.</th><th class="c">N. Sosa</th><th>Persona</th><th class="c">Nato</th><th class="c">Famiglia</th></tr>`+b.nostra.map((x,k)=>`<tr><td class="c">${b.nostra.length-1-k}</td><td class="c">${x.ahn||''}</td><td>${x.sur?'<b>'+E(x.n)+' '+E(S)+'</b>':'<i>'+E(x.n)+'</i>'}</td><td class="c">${x.y||''}</td><td class="c">${x.c?cd(x.c):''}</td></tr>`).join('')+`</table><div style="text-align:center"><div class="stamp" style="color:${gcol(b.nostra[0].c)}">${E(S)}</div></div></div>`}
  const byG={};for(const t of b.tables){const L=t.c.replace(/\d+$/,'');(byG[L]=byG[L]||[]).push(t)}
- h+=`<div class="pg"><h2>Riepilogo delle famiglie</h2><table class="gt zb ix"><tr><th class="c">Famiglia</th><th>Capofamiglia</th><th class="c">Anni</th><th>Coniuge</th><th class="c">Figli</th><th class="c">Figlio di</th></tr>`;
+ h+=`<div class="pg"><h2>Riepilogo delle famiglie</h2><table class="gt zb ix"><tr><th class="c">Famiglia</th><th>${b.madri?'Antenata':'Capofamiglia'}</th><th class="c">Anni</th><th>Coniuge</th><th class="c">Figli</th><th class="c">Figlio di</th></tr>`;
  for(const g of G){for(const t of (byG[g.L]||[])){const hd=t.h;if(hideV&&hd.viv)continue;const nk=t.fam.reduce((a,f)=>a+f.ch.length,0);const w=t.fam.map(f=>f.w?(f.w.viv&&hideV?'':E(f.w.n+' '+(f.w.cg||''))):'').filter(Boolean).join('; ');h+=`<tr><td class="c">${cd(t.c)}</td><td><b>${E(hd.n)}</b>${hd.occ?' <i>'+E(hd.occ)+'</i>':''}</td><td class="c">${span(hd)}</td><td>${w}</td><td class="c">${nk}</td><td class="c">${t.f?cd(t.f):''}</td></tr>`}}
  h+=`</table></div>`;
  for(const g of G){const T=byG[g.L]||[];if(!T.length)continue;const col=colL(g.L);
@@ -642,7 +720,7 @@ async function disegna(){if(!BL||!CUR)return;
   const node=t=>(hideV&&t.h.viv)?'':`<li>${cd(t.c)}<span class="an">${E(t.h.n)}</span> <span style="font-size:10px">${span(t.h)}</span>${(kids[t.c]||[]).length?'<ul>'+kids[t.c].map(node).join('')+'</ul>':''}</li>`;
   const st=g.stat||{},pc=(x,n)=>n?Math.round(100*x/n)+'%':'–',num=(v,l,d)=>`<div class="gs-n"><b>${v??'–'}</b><span>${l}</span>${d?`<small>${d}</small>`:''}</div>`;
   const nmax=Math.max(1,...(st.nascite||[]).map(x=>x[1]));{const m=new Map(st.nascite||[]),k=[...m.keys()];st.nascite=k.length?Array.from({length:(Math.max(...k)-Math.min(...k))/25+1},(_,i)=>{const y=Math.min(...k)+25*i;return [y,m.get(y)||0]}):[]}
-  h+=`<div class="pg pggrp" id="grp-${E(g.L)}" style="--fc:${col}"><div class="gsep"><div class="stamp" style="color:${col}">Gruppo ${E(g.L)}</div><p><b>${E(S)}</b> · discendenti di ${E(g.root.n)} ${E(S)}${g.root.nick?' detto <i>'+E(g.root.nick)+'</i>':''}${g.root.b?' (n. '+E(g.root.b)+')':''}${(g.luoghi||[]).length?' – '+E(g.luoghi.join(', ')):''}${g.contrada?' · contrada '+E(g.contrada)+(g.contrada_dedotta?' <i>(dedotta)</i>':''):''}</p></div>
+  h+=`<div class="${b.madri?'':'pg '}pggrp" id="grp-${E(g.L)}" style="--fc:${col}${b.madri?';display:none':''}"><div class="gsep"><div class="stamp" style="color:${col}">Gruppo ${E(g.L)}</div><p><b>${E(S)}</b> · discendenti di ${E(g.root.n)} ${E(S)}${g.root.nick?' detto <i>'+E(g.root.nick)+'</i>':''}${g.root.b?' (n. '+E(g.root.b)+')':''}${(g.luoghi||[]).length?' – '+E(g.luoghi.join(', ')):''}${g.contrada?' · contrada '+E(g.contrada)+(g.contrada_dedotta?' <i>(dedotta)</i>':''):''}</p></div>
   <div class="gs-grid">${num(g.persone,'persone',(st.sangue??'–')+' '+E(S)+' di nascita · '+(st.mogli??'–')+' mogli')}${num(T.length,'famiglie',(st.matrimoni??'–')+' matrimoni'+(st.seconde_nozze?' · '+st.seconde_nozze+' con seconde nozze':''))}${num(st.generazioni,'generazioni',g.da?(g.da+(g.a&&g.a!==g.da?'–'+g.a:'')):'')}${num(st.figli_media!=null?String(st.figli_media).replace('.',','):null,'figli per famiglia',st.piu_numerosa?'la più numerosa: '+cd(st.piu_numerosa.c)+' '+E(st.piu_numerosa.n)+', '+st.piu_numerosa.figli+' figli':'')}${num(st.maschi!=null?st.maschi+' / '+st.femmine:null,'maschi / femmine','')}${num(st.vita_media_adulti&&st.adulti_con_eta>=10?st.vita_media_adulti+' anni':null,'vita media',st.adulti_con_eta>=10?'di chi ha superato i 15 anni ('+st.adulti_con_eta+' casi)':'troppo pochi casi ('+(st.adulti_con_eta||0)+')')}${num(st.con_eta?(st.con_eta>=10?pc(st.morti_bambini,st.con_eta):st.morti_bambini):null,'morti prima dei 5 anni',st.con_eta?(st.con_eta>=10?st.morti_bambini+' ':'')+'su '+st.con_eta+' con date note':'')}${num(st.piu_longevo?st.piu_longevo.eta+' anni':null,'il più longevo',st.piu_longevo?E(st.piu_longevo.n)+' '+(st.piu_longevo.c?cd(st.piu_longevo.c)+' ':'')+st.piu_longevo.da+'–'+st.piu_longevo.a:'')}${num(st.antenati||0,'nostri antenati',g.anc?'la nostra linea passa di qui':'')}${num(st.con_atti??0,'con atti',(st.sangue>=10?pc(st.con_atti,st.sangue)+' dei '+st.sangue:'su '+st.sangue)+' di nascita'+(st.solo_indizi?' · altri '+st.solo_indizi+' con soli indizi':''))}${num(st.viventi??0,'viventi',hideV?'non compaiono nel libro':'')}</div>
   <div class="gs-row"><div class="gs-box"><h3>Nascite per quarto di secolo</h3><div class="gs-bars">${(st.nascite||[]).map(([y,n])=>`<div class="gs-bar" title="${y}–${y+24}: ${n}"><i style="height:${Math.round(100*n/nmax)}%;background:${col}"></i><b>${n}</b><span>${y}</span></div>`).join('')||'<span class="dpl">nessuna data</span>'}</div></div>
   <div class="gs-box"><h3>Nomi più usati</h3><p><b>Maschi:</b> ${E((st.nomi_m||[]).join(', ')||'–')}</p><p><b>Femmine:</b> ${E((st.nomi_f||[]).join(', ')||'–')}</p><h3>Mestieri</h3><p>${E((st.mestieri||[]).join(', ')||'non indicati')}</p></div></div>
@@ -670,21 +748,21 @@ async function disegna(){if(!BL||!CUR)return;
    const pad=t.f&&!(hideV&&t.pa&&t.pa.viv)?t.line[t.line.length-2]:null;
    const dcel=(d,pp)=>d?(d==='†'?'†':E(d))+(pl&&pp?`<br><span class="dpl">${lu(pp)}</span>`:''):'';
    const rig=(ruolo,p,nome,mat,ult)=>`<tr><th>${ruolo}</th><td>${nome}</td><td class="c">${p?dcel(p.b,p.bp):''}</td><td class="c">${p&&!p.viv?dcel(p.d,p.d&&p.dp!==p.bp?p.dp:''):''}</td><td class="c">${mat||''}</td><td class="c">${ult||''}</td></tr>`;
-   let hr=rig('Capofamiglia',hd,`<span class="gn">${E(hd.n)} ${E(S)}</span>${ahn(hd)}${hd.nick?` <i>detto ${E(hd.nick)}</i>`:''}${hd.occ||hd.dom?`<br><span class="dpl">${[hd.occ,hd.dom?'contrada '+hd.dom:''].filter(Boolean).map(E).join(' · ')}</span>`:''}`,'',mhL(hd.mh));
-   t.fam.forEach((f,fi)=>{const w=f.w&&!(hideV&&f.w.viv)?f.w:null;const lab=(one?'':['I°','II°','III°','IV°','V°'][fi]+' ')+'Moglie';
-    hr+=rig(lab,w,w?`<b>${E(w.n)} ${E(w.cg||'')}</b>${ahn(w)}`:'<span class="dpl">ignota</span>',f.m&&!(hd.viv||(w&&w.viv))?E(f.m)+(pl&&f.mp?`<br><span class="dpl">${lu(f.mp)}</span>`:''):'',w?mhL(mhOf(w)):'')});
+   let hr=rig(t.madre?'Antenata':'Capofamiglia',hd,`<span class="gn">${E(hd.n)} ${E(S)}</span>${ahn(hd)}${hd.nick?` <i>detto ${E(hd.nick)}</i>`:''}${hd.occ||hd.dom?`<br><span class="dpl">${[hd.occ,hd.dom?'contrada '+hd.dom:''].filter(Boolean).map(E).join(' · ')}</span>`:''}`,'',mhL(hd.mh));
+   t.fam.forEach((f,fi)=>{const w=f.w&&!(hideV&&f.w.viv)?f.w:null;const lab=(one?'':['I°','II°','III°','IV°','V°'][fi]+' ')+(t.madre?'Marito':'Moglie');
+    hr+=rig(lab,w,w?`<b>${E(w.n)} ${E(w.cg||'')}</b>${ahn(w)}`:`<span class="dpl">${t.madre?'ignoto':'ignota'}</span>`,f.m&&!(hd.viv||(w&&w.viv))?E(f.m)+(pl&&f.mp?`<br><span class="dpl">${lu(f.mp)}</span>`:''):'',w?mhL(mhOf(w)):'')});
    if(pad)hr+=rig('Padre',null,`${leg(t.leg)} ${E(pad.n)} ${E(S)}`,'',`fam. ${cd(t.f)}`);
    {const a=hd.viv?'':prove(hd,'span'),i=hd.viv?'':indizi(hd,'span');if(a)hr+=`<tr><th>Atti</th><td colspan="5" class="dat">${a}</td></tr>`;if(i)hr+=`<tr><th>Indizi</th><td colspan="5" class="dat">${i}</td></tr>`;nota(hd);t.fam.forEach(f=>{if(f.w&&!(hideV&&f.w.viv))nota(f.w,f.w.cg)})}
    h+=`<div class="tv3" style="--fc:${col}" id="tav-${E(t.c.replace(/ /g,'_'))}"><table class="dst">${COLS}<thead><tr class="dh"><td colspan="9"><div class="dhw"><a class="dcode" href="#tav-${E(t.c.replace(/ /g,'_'))}" style="color:${col};border-color:${col}">${E(t.c)}</a><table class="dht"><colgroup><col style="width:11%"><col style="width:31%"><col style="width:17%"><col style="width:17%"><col style="width:16%"><col style="width:8%"></colgroup><tr class="dhh"><th></th><th>Nome</th><th class="c">Nascita</th><th class="c">Morte</th><th class="c">Matrimonio</th><th class="c">Fam. / MH</th></tr>${hr}</table></div>${famTree(t,hd,pad,col)}`;
    h+=`</td></tr><tr><th class="c">N°</th><th>Figlio/a</th><th class="c">MH</th><th class="c">Nascita</th><th class="c">Morte</th><th>Coniuge</th><th class="c">Matrimonio</th><th>Atti e indizi</th><th class="c">Fam.</th></tr></thead><tbody>`;
    let nn=0;
    t.fam.forEach((f,fi)=>{const kids2=f.ch.filter(k=>!(hideV&&k.viv));
-    if(!one){const w=f.w&&!(hideV&&f.w.viv)?`sp. <b>${E(f.w.n)} ${E(f.w.cg||'')}</b>${dt(f.w,pl)?' ('+E(dt(f.w,pl))+')':''}`:'sp. ignota';h+=`<tr class="let"><td colspan="9">${['I°','II°','III°','IV°','V°'][fi]||(fi+1)+'°'} letto – ${w}${f.m?' · matr. '+E(f.m):''}</td></tr>`}
+    if(!one){const w=f.w&&!(hideV&&f.w.viv)?`sp. <b>${E(f.w.n)} ${E(f.w.cg||'')}</b>${dt(f.w,pl)?' ('+E(dt(f.w,pl))+')':''}`:t.madre?'sp. ignoto':'sp. ignota';h+=`<tr class="let"><td colspan="9">${['I°','II°','III°','IV°','V°'][fi]||(fi+1)+'°'} letto – ${w}${f.m?' · matr. '+E(f.m):''}</td></tr>`}
     if(!kids2.length){h+=`<tr><td></td><td colspan="8" class="nk">nessun figlio noto</td></tr>`;return}
     for(const k of kids2){nn++;nota(k);const SP=(k.sp||[]).filter(x=>!(hideV&&x.viv));if(!k.t)SP.forEach(x=>rinvio(x,x.cg));
      const sps=SP.map(x=>`${E(x.n)} ${E(x.cg||'')}${spDates(x)}`).join('<hr class="sps">');
      const mrs=SP.map(x=>x.m&&!(x.viv||k.viv)?E(x.m)+(pl&&x.mp?`<br><span class="dpl">${lu(x.mp)}</span>`:''):'&nbsp;').join('<hr class="sps">');
-     h+=`<tr${k.t?' class="hast"':''}><td class="c">${nn}</td><td>${leg(k.leg)} <b>${E(k.n)}</b>${ahn(k)}${k.occ?` <i>(${E(k.occ)})</i>`:''}</td><td class="c">${mhL(mhOf(k))}</td><td class="c">${cel(k.b,k.bp)}</td><td class="c">${k.viv?'':cel(k.d,k.d&&k.dp!==k.bp?k.dp:'')}</td><td>${sps}</td><td class="c">${mrs}</td><td class="fat">${atti(k)}</td><td class="c">${k.t?cd(k.t):''}</td></tr>`}
+     h+=`<tr${k.t?' class="hast"':''}><td class="c">${nn}</td><td>${leg(k.leg)} <b>${E(k.n)}${t.madre?' '+E(k.cg||''):''}</b>${ahn(k)}${k.occ?` <i>(${E(k.occ)})</i>`:''}</td><td class="c">${mhL(mhOf(k))}</td><td class="c">${cel(k.b,k.bp)}</td><td class="c">${k.viv?'':cel(k.d,k.d&&k.dp!==k.bp?k.dp:'')}</td><td>${sps}</td><td class="c">${mrs}</td><td class="fat">${atti(k)}</td><td class="c">${k.t?cd(k.t):''}</td></tr>`}
    });
    h+=`</tbody></table></div>`;
    if(NOTE.length){const sez=(k,t)=>{const L=NOTE.filter(x=>x[0]===k);return L.length?`<p><i>${t}</i> ${L.map(x=>x[1]).join(' ')}</p>`:''};
@@ -708,12 +786,20 @@ async function disegna(){if(!BL||!CUR)return;
   const who={};for(const t of b.tables){const add=(p,c)=>{const m=p&&mhOfG(p);if(m&&!who[m])who[m]={n:(p.n||'')+' '+(p.cg||S),c,viv:p.viv}};add(t.h,t.c);t.fam.forEach(f=>{add(f.w,t.c);f.ch.forEach(k=>add(k,k.t||t.c))})}
   const vis=DOCS.filter(d=>!d.mh.every(m=>who[m]&&who[m].viv));   // atti di soli viventi: mai nel libro
   h+=`<div class="pg"><h2>Atti</h2><p>Gli atti di stato civile e parrocchiali citati nelle famiglie, nell'ordine degli anni. Per ognuno: il ritaglio dell'atto dalla pagina del registro e il testo letto riga per riga${vis.some(d=>!d.verificato)?' (letture automatiche non ancora verificate a mano: possono contenere errori)':''}. Nelle famiglie il rimando è «Atto N».</p><table class="gt zb ix"><tr><th class="c">N.</th><th>Atto</th><th class="c">Data</th><th>Riguarda</th><th>Registro</th></tr>${vis.map(d=>`<tr><td class="c"><a href="#doc-${d.ev}">${DN[d.ev]}</a></td><td>${E(d.tipo)}${d.numero?' n. '+d.numero:''}</td><td class="c">${E(d.data||'')}</td><td>${d.mh.map(m=>who[m]?E(who[m].n)+' '+cd(who[m].c):'').filter(Boolean).join(', ')}</td><td>${E(d.registro)}${d.pagina?", pag. "+d.pagina:""}</td></tr>`).join('')}</table></div>`;
-  if(vis.length){h+=`<div class="pg pgdoc">`;
-   for(const d of vis){const rg=d.mh.map(m=>who[m]?E(who[m].n)+' '+cd(who[m].c):'').filter(Boolean).join(', ');
+  const AL=vis.filter(d=>d.tipo==='Allegato'),AT2=vis.filter(d=>d.tipo!=='Allegato');
+  if(AT2.length){h+=`<div class="pg pgdoc">`;
+   for(const d of AT2){const rg=d.mh.map(m=>who[m]?E(who[m].n)+' '+cd(who[m].c):'').filter(Boolean).join(', ');
     h+=`<div class="docx" id="doc-${d.ev}"><div class="doch"><span class="docn">Atto ${DN[d.ev]}</span> <b>${E(d.tipo)}${d.numero?' n. '+d.numero:''}</b> · ${E(d.data||'')} · ${E(d.comune||'')} · <span class="dpl">${E(d.registro)}${d.pagina?', pag. '+d.pagina:''}${d.indice?' (voce d\'indice)':''}</span>${rg?' · riguarda '+rg:''}${d.verificato?' · <i>verificato</i>':''}</div>
     <div class="docb"><div class="doci${d.src?'':' senza'}">${d.src?`<img src="${E(d.src)}" alt="atto">`:`<span>${d.img?'Immagine non caricata':'Pagina del registro non indicata: nessuna immagine'}</span>`}</div><div class="doct"><ol class="docr">${d.righe.filter(Boolean).map(r=>`<li>${E(r)}</li>`).join('')||'<li class="dpl">testo non disponibile</li>'}</ol>
     <table class="docp">${d.persone.map(p=>`<tr><th>${E(p.ruolo)}</th><td>${E(p.n)}${p.eta?', '+E(p.eta):''}${p.occ?', '+E(p.occ):''}${p.dom?' <span class="dpl">'+E(p.dom)+'</span>':''}</td></tr>`).join('')}</table></div></div></div>`}
-   h+=`</div>`}}
+   h+=`</div>`}
+  // allegati di matrimonio: una pagina ciascuno, il foglio intero a tutta altezza e accanto la lettura
+  AL.forEach((d,k)=>{const rg=d.mh.map(m=>who[m]?E(who[m].n)+' '+cd(who[m].c):'').filter(Boolean).join(', ');
+   h+=`<div class="pg pgal" id="doc-${d.ev}"><div class="alf${d.src?'':' senza'}">${d.src?`<img src="${E(d.src)}" alt="allegato ${DN[d.ev]}">`:`<span>${d.img?'Immagine non caricata':'Pagina del registro non indicata: nessuna immagine'}</span>`}</div>
+   <div class="alt"><div class="alin">${k?'':`<h2>Allegati di matrimonio</h2><p class="alint">I documenti che gli sposi portavano in Comune per sposarsi: fedi di battesimo e di morte, consensi, certificati. Ogni foglio è riprodotto intero${AL.some(d=>!d.verificato)?'; la lettura è automatica e non ancora verificata a mano, può contenere errori':''}.</p>`}
+   <div class="doch"><span class="docn">Atto ${DN[d.ev]}</span> <b>Allegato</b> · ${E(d.data||'')} · ${E(d.comune||'')}</div><div class="dpl alr">${E(d.registro)}${d.pagina?', pag. '+d.pagina:''}${d.verificato?' · <i>verificato</i>':''}</div>${rg?`<div class="alr">Riguarda ${rg}</div>`:''}
+   <ol class="docr">${d.righe.filter(Boolean).map(r=>`<li>${E(r)}</li>`).join('')||'<li class="dpl">testo non disponibile</li>'}</ol>
+   <table class="docp">${d.persone.map(p=>`<tr><th>${E(p.ruolo)}</th><td>${E(p.n)}${p.eta?', '+E(p.eta):''}${p.occ?', '+E(p.occ):''}${p.dom?' <span class="dpl">'+E(p.dom)+'</span>':''}</td></tr>`).join('')}</table></div></div></div>`})}
  box.innerHTML=h;stampaCss(S);Carica.e.style.display='none';impagina(box);{const P=box.querySelectorAll(':scope>.pg');P.forEach((x,i)=>x.insertAdjacentHTML('beforeend',`<div class="pgn">Pag. ${i+1} di ${P.length}</div>`))}Carica.chiudi();GUASTO=guasto;PRONTO=true;if(guasto)st.innerHTML=`<div class="lbk-guasto" role="alert"><b>Libro incompleto.</b> ${E(guasto)} <button type="button" id="bkr">Riprova</button></div>`;else st.textContent=avviso;lbkCur(b);
 }
 // ---- PDF navigabile: le pagine già impaginate, con una barra di collegamenti in alto e i segnalibri; lo stampa il servizio «pdf»
@@ -727,6 +813,11 @@ html,body{margin:0!important;background:#fff!important}#book{padding:0!important
 async function riduci(src){   // immagine dell'atto a misura di stampa: il file resta maneggevole
  const im=new Image();im.src=src;await im.decode();const k=Math.min(1,1400/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');
  c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.7)}
+// La nota di una revisione si corregge dall'indice: la pagina resta ferma, cambia solo la cella
+async function cambiaNota(td){const sid=CUR,L=((CACHE[sid]||{}).revisioni)||[],r=L.find(x=>String(x.id)===td.dataset.rvn);if(!r)return;
+ const n=await notaRevisione(r.id,`${BL.find(x=>x.sid===sid).cognome} ${r.rev}: nota`,r.nota);if(n===null)return;r.nota=n;td.textContent=n}
+document.addEventListener('click',e=>{const td=e.target.closest('#sec-libri .rvn');if(td)cambiaNota(td)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches&&e.target.matches('#sec-libri .rvn')){e.preventDefault();cambiaNota(e.target)}});
 // Un'uscita del libro: prima si registra la revisione, poi si ricompone il libro col suo numero e si stampa o si salva
 async function esci(uscita){
  const sid=CUR,S=BL.find(x=>x.sid===sid).cognome,st=document.getElementById('bks'),BT=['bkp','bkd','bkpdf'].map(x=>document.getElementById(x));
@@ -759,7 +850,7 @@ async function creaPdf(rev,soloArchivio){
   for(const a of cp.querySelectorAll('a[href]')){const h=a.getAttribute('href');if(h[0]==='#'){if(h.length<2||!cp.querySelector('#'+CSS.escape(h.slice(1))))a.removeAttribute('href');continue}
    const u=new URL(h,location.href);if(u.origin===location.origin||!/^https?:$/.test(u.protocol))a.removeAttribute('href')}
   const tx=x=>x.textContent.replace(/\s+/g,' ').trim(),sez=(p,i,t,breve)=>{SEG.push([0,t,i]);if(breve){if(!p.id)p.id='sez-'+i;VAI.push([breve,p.id])}};
-  const BREVI={'Introduzione':'Introduzione','La nostra linea':'La nostra linea','Riepilogo delle famiglie':'Famiglie','Indice dei nomi':'Nomi','Atti':'Atti','Ipotesi da verificare':'Ipotesi'};
+  const BREVI={'Allegati di matrimonio':'Allegati','Introduzione':'Introduzione','La nostra linea':'La nostra linea','Riepilogo delle famiglie':'Famiglie','Indice dei nomi':'Nomi','Atti':'Atti','Ipotesi da verificare':'Ipotesi'};
   let gruppo=null;const GR=[];
   P.forEach((p,i)=>{if(i&&p.classList.contains('pggrp')&&p.id){const L=p.id.slice(4);gruppo=[`Gruppo ${L}`,p.id];SEG.push([0,`Gruppo ${L}`,i])}
    else if(i)for(const h of p.querySelectorAll('h2')){if(/\(segue\)\s*$/.test(tx(h))||h.closest('.blocco'))continue;gruppo=null;sez(p,i,tx(h),BREVI[tx(h)])}
@@ -777,7 +868,11 @@ async function creaPdf(rev,soloArchivio){
   if(!r.ok)await err(r);const f=await r.blob();if(!soloArchivio){const l=document.createElement('a');l.href=URL.createObjectURL(f);l.download=rev.nome+'.pdf';l.click();setTimeout(()=>URL.revokeObjectURL(l.href),60000)}
   if(GIRO===giro)st.textContent=`${soloArchivio?rev.rev+' registrata, copia in archivio':'PDF salvato'}: ${rev.nome}.pdf, ${P.length} pagine, ${(f.size/1048576).toFixed(1).replace('.',',')} MB.`;
  }catch(x){console.error(x);if(GIRO===giro)st.innerHTML=`<div class="lbk-guasto" role="alert"><b>PDF non creato.</b> ${E(x.message||x)}. ${E(rev.rev)} resta registrata con i suoi dati, senza PDF.${soloArchivio?'':' Puoi usare «Stampa» e scegliere «Salva come PDF»: i collegamenti restano, senza segnalibri.'}</div>`}}
-document.addEventListener('click',async e=>{const bt=e.target.closest('#bkl button');if(bt){CUR=bt.dataset.bk;document.querySelectorAll('#bkl button').forEach(x=>x.classList.toggle('on',x===bt));history.replaceState(null,'','?cognome='+encodeURIComponent(CUR));render();return}
+document.addEventListener('click',async e=>{const t=e.target,va=t.closest('[data-va]'),bt=t.closest('#bkl button');
+ if(t.closest('.lbk-scegli')){elenco(document.getElementById('bkl').hidden);return}
+ if(!t.closest('#bkl'))elenco(false);
+ if(bt||va){if(va){const L=IN_ORDINE();CUR=L[(L.indexOf(CUR)+Number(va.dataset.va)+L.length)%L.length]}else CUR=bt.dataset.bk;
+  elenco(false);lbkCur({});history.replaceState(null,'','?cognome='+encodeURIComponent(CUR));scrollTo(0,0);render();return}
  const gl=e.target.closest('#book a.gl');if(gl){e.preventDefault();const el=document.getElementById('grp-'+gl.dataset.grp);if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
  const a=e.target.closest('#book a.cd');if(a){e.preventDefault();const el=document.getElementById('tav-'+a.dataset.tav.replace(/ /g,'_'));if(el)el.scrollIntoView({behavior:'smooth',block:'start'});return}
  if(e.target.id==='bkr'){render();return}
@@ -785,6 +880,7 @@ document.addEventListener('click',async e=>{const bt=e.target.closest('#bkl butt
   if(GUASTO&&!confirm('Libro incompleto. '+GUASTO+'\n\nContinuo lo stesso?'))return}
  if({bkp:1,bkd:1,bkpdf:1}[e.target.id])esci({bkp:'stampa',bkd:'html',bkpdf:'pdf'}[e.target.id])
 });
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('bkl').hidden){elenco(false);document.querySelector('.lbk-scegli').focus()}});
 ['bkv','bkpl','bkat','bknl'].forEach(id=>document.getElementById(id).addEventListener('change',render));
 libriInit();
 })();
